@@ -6,3 +6,4 @@ THIRD_PARTY_NOTICES.md -text
 assets/logo.svg -text
 *.png binary
 *.webp binary
+*.mp4 binary

@@ -1,0 +1,93 @@
+<div align="center">
+
+<img src="../assets/logo.svg" alt="Obsidian Prism" width="88" height="88">
+
+# Obsidian Prism for Codex
+
+**为 Windows 版 Codex Desktop 打造的光效与交互套件**
+
+[English](../README.md) · **简体中文**
+
+右侧 Prism Dock · 像素伙伴 · 对话区涟漪 · 动态壁纸 · 模型配额 · 上下文与缓存试管
+
+[快速安装指南](#快速安装指南) · [观看演示](../assets/demo/prism-codex.mp4) · [版本下载](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [反馈问题](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](../LICENSE)
+
+[![新聊天看板、像素伙伴与输入框](../assets/demo/overview.png)](../assets/demo/prism-codex.mp4)
+
+<sub>约 23 秒的演示使用本项目的实际界面代码录制。工作区、对话和用量数据均为示例。[下载 MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4)</sub>
+
+</div>
+
+照常打开 Codex，点击右上角棱镜图标，或按 **Alt+Shift+P** 展开控制坞。默认界面为简体中文，可在 **系统 → 面板语言** 切换为英文。
+
+本项目由 Xiayuxuann 于 2026 年 12 月 15 日基于 [RMvdesi 与贡献者开发的 Obsidian Prism](https://github.com/RMvdesi/obsidian-prism) 独立移植。项目由社区维护，未经 OpenAI 或原项目官方背书。
+
+## 功能亮点
+
+- **新聊天看板** 提供概览、模型和配额三个视图，汇总本机 Token 用量、可选模型和 Codex 返回的剩余额度。
+- **上下文试管** 显示最近一次上报的上下文用量占模型窗口的比例。点击后可查看缓存命中率，切换最近一次与会话平均。
+- **像素伙伴** 常驻输入框上方，支持拖动、切换阵容、加入迷你伙伴，还可以开启冬日装扮和打字落雪。
+- **对话区光效** 将辉光、字符涟漪和本地图片或视频壁纸限制在聊天区域。可调节强度、限制帧率，或在窗口失焦时暂停。
+- **右侧 Prism Dock** 提供六个页签、搜索和宽度调节。主题通过 Codex 自身的外观设置切换。模型和推理强度在点击保存后写入 Codex 默认配置。
+
+## 界面预览
+
+### 模型与配额
+
+![五小时与每周配额示例](../assets/demo/quotas.png)
+
+配额池、统计周期和重置时间以 Codex 实际返回为准。多个模型可能共用一个额度池。如果当前连接要求使用 ChatGPT 登录，配额页会直接提示。缺失的数据会显示 `--` 或不可用原因。
+
+### 上下文与缓存
+
+![缓存命中率、Token 明细和配额浮窗](../assets/demo/usage.png)
+
+**最近一次** 使用最新一条用量记录。**会话平均** 用累计缓存输入 Token 除以累计输入 Token，反映输入内容的复用比例。如果 Codex 返回账户余额，浮窗会单独显示。
+
+### 像素伙伴与控制坞
+
+![四个伙伴和右侧互动设置](../assets/demo/companions.png)
+
+## 快速安装指南
+
+适用于 **Windows x64 商店版 Codex Desktop**，需要 Microsoft Edge WebView2 Runtime。安装根目录为 `~/.gemini/config/plugins/obsidian-prism`。保留现有 Codex 快捷方式和安装文件。
+
+### 方式一 · Windows 图形安装包
+
+1. 从 [GitHub Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) 下载 `obsidian-prism-codex-installer.exe` 和 `SHA256SUMS.txt`。社区构建暂未签名，请用 `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256` 核对校验值。
+2. 运行安装器，按需勾选「登录 Windows 时启动 Prism」，点击「安装」。再次打开同一个安装器可更新、修复或卸载。
+3. 从原来的入口打开 Codex。没有开启自启动时，之后可用安装器中的「启动 Prism」手动启动。
+
+### 方式二 · 源码部署
+
+准备好 Git、Node.js 22 或更高版本及 Windows .NET Framework 4.x 工具，在 PowerShell 中执行
+
+```powershell
+git clone https://github.com/Xiayuxuann/obsidian-prism-codex.git
+cd obsidian-prism-codex
+npm run install:plugin -- --startup
+npm run status
+```
+
+首次构建从 NuGet 下载固定版本的 WebView2 SDK，并校验 SHA-256。安装插件无需运行 `npm install`。使用 `--no-startup` 可关闭登录自启动，省略参数会保留原有选择。
+
+### 更新与卸载
+
+```powershell
+git pull --ff-only
+npm run install:plugin
+```
+
+运行 `npm run uninstall:plugin` 可卸载 Prism 并移除自启动项。个人偏好和本地壁纸数据保留在 `Prism.Data`，其他插件和现有 Codex 设置保持不变。
+
+## 数据来源与兼容性
+
+**用量从哪里来？** Codex 自带的 app-server 提供模型、默认配置、账号活动和限额。开启本地统计时，Prism 读取 `CODEX_HOME` 或 `~/.codex` 下的会话索引和近期 `token_count` 记录。概览最多汇总最近修改的 100 个已索引且有用量数据的会话。当前会话按标题唯一匹配，缺失或重名时不显示对应数字。只有会话统计数值传给界面。可在 **AI → 读取本地会话统计** 关闭。
+
+**窗口如何跟随 Codex？** Windows 辅助进程通过 UI Automation 读取对话区和输入框的位置，在已有窗口上方绘制 WebView2 透明层。保留原生启动入口，无需额外的 Codex 启动器。当前尚未内嵌到 Codex DOM，快速缩放可能有短暂延迟。客户端升级改变控件结构后，定位与主题操作可能需要适配。
+
+**找不到图标怎么办？** 打开 Codex 后运行 `npm run status`，检查 `installed`、`daemonAlive` 和 `attached`。按 **Alt+Shift+P** 打开控制坞，在 **工作区 → 棱镜图标右边距** 调整位置。新聊天看板和试管可在 **AI → 用量显示** 分别开关。
+
+## 许可与致谢
+
+Copyright (C) 2026 RMvdesi 与上游贡献者。Xiayuxuann 于 2026 年 12 月 15 日修改并移植到 Codex Desktop。项目按 [GPL-3.0-only](../LICENSE) 发布，详见 [作者声明](../NOTICE)、[第三方许可](../THIRD_PARTY_NOTICES.md) 和 [移植记录](../PORT.md)。
