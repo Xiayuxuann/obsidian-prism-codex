@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Community port for Codex, 2026-12-15. GPL-3.0-only. -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Obsidian Prism for Codex</title>
+  <link rel="stylesheet" href="surface.css">
+</head>
+<body>
+  <div id="light" aria-hidden="true"><div id="wall"></div><canvas id="horizon"></canvas><canvas id="waves"></canvas></div>
+  <div id="companions" class="ag-cs-dual-stage"></div>
+  <button id="prism" type="button" title="Prism Dock (Alt+Shift+P)" aria-label="Prism Dock" aria-expanded="false"></button>
+  <div id="dock" data-dock-layout="overlay" data-dock-open="0"></div>
+  <script src="../upstream/vendor/prism-dock/dock-host-trigger.js"></script>
+  <script src="../upstream/src/runtime/mascot-bond-core.js"></script>
+  <script src="../upstream/src/runtime/mascot-bond-i18n.js"></script>
+  <script src="../upstream/src/runtime/mascot-codex-ui.js"></script>
+  <script src="../upstream/src/runtime/mascot-hop-transition.js"></script>
+  <script src="../upstream/src/runtime/mascot-winter-decor.js"></script>
+  <script src="../upstream/dual-mascot-rig.js"></script>
+  <script src="../upstream/ripple-core.js"></script>
+  <script src="surface.js"></script>
+  <script src="modules.js"></script>
+  <script src="dock.js"></script>
+</body>
+</html>

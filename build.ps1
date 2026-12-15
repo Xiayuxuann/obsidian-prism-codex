@@ -1,0 +1,40 @@
+# Independent Codex port, 2026-12-15. GPL-3.0-only.
+param([switch]$RuntimeOnly)
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath $PSScriptRoot
+$framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+$compiler = Join-Path $framework 'csc.exe'
+$sdk = '1.0.4402.50'
+$hash = 'CE932A5FC2E49A050839434EEC3D31F8FF0B7CB8E2FFCC79CB541B256F4B1F2B'
+$build = Join-Path $PSScriptRoot 'build'
+$out = Join-Path $build 'Prism.Windows'
+$package = Join-Path $build 'webview2.nupkg'
+$lib = Join-Path $build $sdk
+foreach ($path in $build, $out, 'dist') { [void](New-Item -ItemType Directory -Force -Path $path) }
+if (!(Test-Path -LiteralPath $package)) {
+    $uri = "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$sdk/microsoft.web.webview2.$sdk.nupkg"
+    Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $package
+}
+function Get-PrismDigest([string]$FileName) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $inputStream = [IO.File]::OpenRead($FileName)
+    try { [BitConverter]::ToString($sha.ComputeHash($inputStream)).Replace('-','') }
+    finally { $inputStream.Dispose(); $sha.Dispose() }
+}
+if ((Get-PrismDigest $package) -ne $hash) { throw 'WebView2 SDK digest mismatch.' }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+if (!(Test-Path -LiteralPath $lib)) { [IO.Compression.ZipFile]::ExtractToDirectory($package, $lib) }
+Copy-Item -LiteralPath "$lib\lib\net462\Microsoft.Web.WebView2.Core.dll", "$lib\lib\net462\Microsoft.Web.WebView2.Wpf.dll", "$lib\build\native\x64\WebView2Loader.dll" -Destination $out
+Copy-Item -LiteralPath "$lib\LICENSE.txt" -Destination "$out\WebView2-LICENSE.txt"
+Copy-Item -LiteralPath 'LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','PORT.md','assets','upstream','ui' -Destination $out -Recurse -Force
+$flags = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', '/win32manifest:windows/prism.manifest')
+$refs = 'WindowsBase','PresentationCore','PresentationFramework','UIAutomationClient','UIAutomationTypes' | ForEach-Object { "/r:$framework\WPF\$_.dll" }
+& $compiler @flags @refs /r:System.Xaml.dll /r:System.Web.Extensions.dll /r:System.Drawing.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.Wpf.dll" "/out:$out\Prism.Windows.exe" windows\CodexWindow.cs windows\Prism.cs windows\Surface.cs
+if ($LASTEXITCODE) { throw 'Prism build failed.' }
+if ($RuntimeOnly) { return }
+$payload = Join-Path $build 'payload.zip'
+if (Test-Path -LiteralPath $payload) { Remove-Item -LiteralPath $payload }
+[IO.Compression.ZipFile]::CreateFromDirectory($out, $payload)
+& $compiler @flags /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$payload,prism.zip" /out:dist\obsidian-prism-codex-installer.exe windows\Setup.cs
+if ($LASTEXITCODE) { throw 'Installer build failed.' }
+Get-PrismDigest (Join-Path $PSScriptRoot 'dist\obsidian-prism-codex-installer.exe')

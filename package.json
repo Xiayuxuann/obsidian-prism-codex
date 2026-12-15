@@ -1,0 +1,17 @@
+{
+  "name": "obsidian-prism-codex",
+  "version": "0.1.0",
+  "description": "Independent Windows community port of Obsidian Prism for Codex Desktop",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "repository": "github:Xiayuxuann/obsidian-prism-codex",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node tools/install-plugin.cjs --build",
+    "install:plugin": "node tools/install-plugin.cjs --install",
+    "uninstall:plugin": "node tools/install-plugin.cjs --uninstall",
+    "status": "node tools/install-plugin.cjs --status",
+    "test": "node --test tests/*.test.cjs",
+    "test:ui": "node tests/ui.cjs"
+  }
+}

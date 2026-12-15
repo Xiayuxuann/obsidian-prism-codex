@@ -1,0 +1,38 @@
+// Codex adapter for the Prism CLI workflow, 2026-12-15. GPL-3.0-only.
+'use strict';
+const { existsSync,readFileSync }=require('node:fs');
+const { spawn,spawnSync }=require('node:child_process');
+const { join,resolve }=require('node:path');
+const { homedir }=require('node:os');
+const root=resolve(__dirname,'..');
+const folder=join(homedir(),'.gemini','config','plugins','obsidian-prism');
+const binary=join(folder,'Prism.Windows','Prism.Windows.exe');
+const status=join(folder,'Prism.Data','status.txt');
+const installer=join(root,'dist','obsidian-prism-codex-installer.exe');
+const mode=process.argv[2];
+const run=(file,args,opts={})=>{
+  const res=spawnSync(file,args,{stdio:'inherit',cwd:root,encoding:'utf8',...opts});
+  if (res.error) throw res.error;
+  if (res.status!==0) throw Error(`${file} exited with ${res.status}`);
+  return res.stdout;
+};
+if (process.platform!=='win32' || process.arch!=='x64') throw Error('Windows x64 required');
+if (mode==='--status') {
+  const installed=existsSync(binary);
+  const cmd=`$installedPath=$env:PRISM_EXE
+  $daemon=Get-Process -Name Prism.Windows -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $installedPath } | Select-Object -First 1
+  $target=Get-Process -Name ChatGPT,Codex -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -like '*WindowsApps\\OpenAI.Codex_*' } | Select-Object -First 1
+  [pscustomobject]@{daemonAlive=[bool]$daemon;codexWindow=[long]$target.MainWindowHandle} | ConvertTo-Json -Compress`;
+  const state=JSON.parse(run('powershell.exe',['-NoProfile','-Command',cmd],{stdio:'pipe',env:{...process.env,PRISM_EXE:binary}}));
+  const info=installed && state.daemonAlive && existsSync(status)?readFileSync(status,'utf8').trim():'';
+  const parent=Number(info.match(/Ready child=\d+ parent=(\d+)/)?.[1]);
+  console.log(JSON.stringify({installed,...state,attached:!!parent && parent===state.codexWindow,folder,info},null,2));
+} else if (['--install','--uninstall','--build'].includes(mode)) {
+  if(mode!=='--uninstall'||!existsSync(installer)) run('powershell.exe',['-NoProfile','-File',join(root,'build.ps1')]);
+  if(mode!=='--build') run(installer,[mode]);
+  if(mode==='--install') {
+    const child=spawn(binary,process.argv.includes('--verify')?['--verify']:[],{stdio:'ignore',detached:true,cwd:folder});
+    child.unref();
+    console.log('Prism installed at '+folder);
+  }
+} else throw Error('Expected --build, --install, --uninstall or --status');
