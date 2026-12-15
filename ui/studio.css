@@ -4,8 +4,8 @@
   --subtle:#30394e0d; --good:#169876; --tag:#225fbe; --shadow:#22315212;
 }
 [data-ag-cs-theme=dark] #conversation {
-  --ink:#ececf0; --muted:#a6a7b1; --surface:#18191cfc; --line:#ffffff1c;
-  --subtle:#ffffff0b; --good:#5fc6ad; --tag:var(--accent); --shadow:#05050536;
+  --ink:#f5f6f8; --muted:#b1b6bf; --surface:#0b0c0ef7; --line:#ffffff20;
+  --subtle:#ffffff0c; --good:#71d5bb; --tag:var(--accent); --shadow:#00000070;
 }
 :is(#studio,#telemetry,#meter) {
   position:absolute; pointer-events:auto; z-index:24; box-sizing:border-box; color:var(--ink);

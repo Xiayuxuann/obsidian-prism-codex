@@ -170,7 +170,7 @@ internal sealed class Composer : IDisposable {
                     if (origin.X!=start.X || origin.Y!=start.Y) { moved=true; return; }
                     input = Rect.Offset(b, -origin.X, -origin.Y);
                     pane = Rect.Offset(t, -origin.X, -origin.Y);
-                    box = !outer.IsEmpty && outer.Contains(b) && outer.Height<=b.Height+160 ? Rect.Offset(outer,-origin.X,-origin.Y) : input;
+                    box = !outer.IsEmpty && outer.Contains(b) && outer.Height<=b.Height*4+8 ? Rect.Offset(outer,-origin.X,-origin.Y) : input;
                     label = CurrentTitle();
                     return;
                 } catch (Exception) { input=pane=box=Rect.Empty; Detach(); }

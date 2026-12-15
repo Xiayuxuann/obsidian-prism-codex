@@ -40,7 +40,11 @@ function closeTelemetry() {
 }
 function positionStudio() {
   const box=composerBox || editor;
-  const visible=pane && box && !prefs.hideAI && !open && box.x>=pane.x-1 && box.x+box.w<=pane.x+pane.w+1 && box.y>pane.y;
+  const anchor=editor || box;
+  const inset=3;
+  const visible=pane && box && anchor && !prefs.hideAI && !open &&
+    anchor.x>=pane.x-inset && anchor.x+anchor.w<=pane.x+pane.w+inset &&
+    anchor.y>=pane.y-inset && anchor.y+anchor.h<=pane.y+pane.h+inset && box.y>pane.y;
   studio.hidden=!(visible && home && prefs.dashboard && pane.w>=266 && box.y-pane.y>=144);
   meter.hidden=!(visible && !home && prefs.meter && pane.w>=220 && pane.h>=145);
   if (meter.hidden) closeTelemetry();

@@ -1,5 +1,16 @@
 /* Codex controls for the upstream Prism Dock, 2026-12-15. GPL-3.0-only. */
 :host { --dock-titlebar-inset:32px; --radius-group:8px; --ag-prism-rim-gradient:linear-gradient(90deg,transparent,#579df3,#ae84cd,#f6bd64,#56c5af,transparent) }
+:host([data-theme=dark]) {
+  color-scheme:dark;
+  --rail-bg:#08090b; --dock-bg:#0b0c0e; --dock-solid:#0b0c0e; --group-bg:#101114; --group-hover:#191b1f;
+  --swiss-shell:#08090b; --swiss-canvas:#0d0e10; --swiss-stage:#15171a; --swiss-stage-inner:#1d2024;
+  --swiss-stage-bar:#111214; --swiss-notice:#141619;
+  --ink-primary:#f7f8fa; --ink-secondary:#d4d8df; --ink-muted:#a5abb5;
+  --swiss-seam:#ffffff19; --swiss-baseline:#ffffff2a; --hairline:#ffffff19; --hairline-strong:#ffffff2a;
+  --swiss-qpill:#ffffff0c; --swiss-qpill-hover:#ffffff12; --sw-surf:#ffffff07; --sw-surf-bd:#ffffff16;
+  --sw-trk:#ffffff0a; --sw-trk-bd:#ffffff18; --sw-thmb:#ffffff20; --sw-thmb-bd:#ffffff2a;
+  --seg-active-bg:#1b1d21; --rail-active-bg:#ffffff0b;
+}
 :host([data-theme=light][data-dark-tone=warm]) { --swiss-canvas:#fbf7ef; --swiss-shell:#f4eee3; --sw-surf:#fffaf4; --ink-primary:#302c26 }
 .prism-dock { width:min(var(--dock-width),100vw); max-width:100vw; transition:none; grid-template-rows:auto minmax(0,1fr); border-radius:8px 0 0 0 }
 .dock-group { border-radius:8px; flex-shrink:0 }

@@ -133,7 +133,7 @@ internal sealed partial class Prism {
         SyncPosition();
         if (!ready) return;
         var now=DateTime.UtcNow;
-        if (now>=moveUntil && ((active && composer.Changed) || now >= probe)) {
+        if (now>=moveUntil && (composer.Changed || now >= probe)) {
             probe = now.AddMilliseconds(!active ? 950 : thread.IsEmpty ? 115 : now<resizeUntil ? 16 : 48);
             composer.Measure((input,pane,box,isHome,label) => {
                 if (editor == input && pane == thread && box == composerBox && home == isHome && conversationTitle==label) return;
