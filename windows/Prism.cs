@@ -124,7 +124,10 @@ internal sealed partial class Prism {
             string data;
             try {
                 data = await surface.CoreWebView2.ExecuteScriptAsync(
-                    "({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,active,icon:trigger.getBoundingClientRect().toJSON(),pane,composer:editor,actors:[...pets.querySelectorAll('.ag-v2-mascot-actor')].map(a=>({...a.getBoundingClientRect().toJSON(),moving:a.dataset.dragging==='1'})),field:field?.mode,glow:glow?.mode,open,tab,quota:typeof usage==='undefined'?null:usage?.limits?.length})");
+                    "({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,active,icon:trigger.getBoundingClientRect().toJSON(),pane,composer:editor,box:composerBox,"+
+                    "actors:[...pets.querySelectorAll('.ag-v2-mascot-actor')].map(a=>({...a.getBoundingClientRect().toJSON(),moving:a.dataset.dragging==='1'})),"+
+                    "field:field?.mode,glow:glow?.mode,open,tab,quota:usage?.limits?.length,models:usage?.models?.length,account:usage?.status,"+
+                    "studio:!studio.hidden,meter:!meter.hidden,readings:!!stats,context:contextFill()!=null,popup:!telemetry.hidden,revision})");
             } catch (InvalidOperationException) { return; }
             if (!ready || web != surface) return;
             Status("Ready child=" + child.Handle + " parent=" + Native.GetParent(child.Handle) + " zones=" + zones.Length + " interactive=" + interactive + " dragging=" + dragging + " " + data);

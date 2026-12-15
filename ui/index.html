@@ -7,12 +7,16 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Obsidian Prism for Codex</title>
   <link rel="stylesheet" href="surface.css">
+  <link rel="stylesheet" href="studio.css">
 </head>
 <body>
   <div id="conversation" hidden>
     <div id="light" aria-hidden="true"><div id="wall"></div><canvas id="horizon"></canvas><canvas id="waves"></canvas></div>
     <div id="companions" class="ag-cs-dual-stage"></div>
     <div id="snow" hidden><div data-testid="holiday-snow-overlay"></div></div>
+    <section id="studio" hidden></section>
+    <button id="meter" type="button" aria-expanded="false" hidden><canvas></canvas><span></span></button>
+    <section id="telemetry" role="dialog" hidden></section>
   </div>
   <button id="prism" type="button" title="Prism Dock (Alt+Shift+P)" aria-label="Prism Dock" aria-expanded="false"></button>
   <div id="dock" data-dock-layout="overlay" data-dock-open="0"></div>
@@ -28,6 +32,7 @@
   <script src="../upstream/vial-core.js"></script>
   <script src="surface.js"></script>
   <script src="codex.js"></script>
+  <script src="studio.js"></script>
   <script src="modules.js"></script>
   <script src="dock.js"></script>
 </body>

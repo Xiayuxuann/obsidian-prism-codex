@@ -55,7 +55,7 @@ internal static class Native {
 // UI Automation runs off the input thread and never requests the editor's value.
 internal sealed class Composer : IDisposable {
     readonly IntPtr host;
-    AutomationElement editor, thread;
+    AutomationElement editor, thread, body, title, container;
     bool home;
     volatile bool disposed;
     int busy, typed, dirty = 1;
@@ -67,14 +67,14 @@ internal sealed class Composer : IDisposable {
         if (element == null) return;
         try {
             if (add) Automation.AddAutomationPropertyChangedEventHandler(element, TreeScope.Element, ChangedBounds,
-                AutomationElement.BoundingRectangleProperty, AutomationElement.IsOffscreenProperty);
+                AutomationElement.BoundingRectangleProperty, AutomationElement.IsOffscreenProperty, AutomationElement.NameProperty);
             else Automation.RemoveAutomationPropertyChangedEventHandler(element, ChangedBounds);
         } catch (Exception) { /* Some Chromium builds expose only polling. */ }
     }
     void Edited(object sender, AutomationEventArgs args) { Interlocked.Exchange(ref typed, 1); }
     void Detach() {
-        Watch(editor, false); Watch(thread, false);
-        thread = null;
+        Watch(editor, false); Watch(thread, false); Watch(title, false);
+        thread = body = title = null;
         home = false;
         if (editor == null) return;
         try { Automation.RemoveAutomationEventHandler(TextPattern.TextChangedEvent, editor, Edited); }
@@ -84,24 +84,35 @@ internal sealed class Composer : IDisposable {
     static bool HasClass(AutomationElement el, string token) {
         return (" " + el.Current.ClassName + " ").Contains(" " + token + " ");
     }
-    void FindThread() {
-        var root = AutomationElement.FromHandle(host);
-        var fields = root.FindAll(TreeScope.Descendants,
-            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+    static readonly Condition editField = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit);
+    static readonly Condition toolbar = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ToolBar);
+    static readonly Condition button = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button);
+    void FindThread(AutomationElement root) {
+        var fields = root.FindAll(TreeScope.Descendants,editField);
         foreach (AutomationElement field in fields) {
             if (!HasClass(field, "ProseMirror") || field.Current.IsOffscreen) continue;
             var node = field;
+            var box = TreeWalker.RawViewWalker.GetParent(field);
             for (int depth = 0; depth < 32; depth++) {
                 node = TreeWalker.RawViewWalker.GetParent(node);
                 if (node == null || node.Current.NativeWindowHandle == host.ToInt64()) break;
-                bool isHome = HasClass(node, "group/home-composer-layout");
-                if (!isHome && !HasClass(node, "group/thread-scroll-layout")) continue;
+                var classes = " " + node.Current.ClassName + " ";
+                bool isHome = classes.Contains(" group/home-composer-layout ");
+                if (!isHome && !classes.Contains(" group/thread-scroll-layout ")) continue;
                 editor = field;
+                body = box;
                 thread = node;
                 home = isHome;
                 if (home) {
                     var parent = TreeWalker.RawViewWalker.GetParent(node);
                     if (parent != null && HasClass(parent, "[container-name:home-main-content]")) thread = parent;
+                }
+                // Cache only the main content branch. Searching it skips the entire sidebar on navigation.
+                var ancestor = thread;
+                for (int n=0; n<14; n++) {
+                    ancestor=TreeWalker.RawViewWalker.GetParent(ancestor);
+                    if (ancestor==null || ancestor.Current.NativeWindowHandle!=0) break;
+                    if (HasClass(ancestor,"@container/app-shell-main-content")) { container=ancestor; break; }
                 }
                 try { Automation.AddAutomationEventHandler(TextPattern.TextChangedEvent, editor, TreeScope.Element, Edited); }
                 catch (InvalidOperationException) {}
@@ -110,31 +121,63 @@ internal sealed class Composer : IDisposable {
             }
         }
     }
-    public async void Measure(Action<Rect,Rect,bool> update) {
+    DateTime titleRetry;
+    string CurrentTitle() {
+        if (home) return null;
+        try {
+            if (title==null && DateTime.UtcNow>=titleRetry) {
+                titleRetry=DateTime.UtcNow.AddSeconds(1);
+                var bar=AutomationElement.FromHandle(host).FindFirst(TreeScope.Descendants,toolbar);
+                var label=bar==null ? null : bar.FindFirst(TreeScope.Descendants,button);
+                if (label!=null && HasClass(label,"text-conversation-title")) { title=label; Watch(title,true); }
+            }
+            if (title!=null && !title.Current.IsOffscreen) return title.Current.Name;
+        } catch (ElementNotAvailableException) { Watch(title,false); title=null; titleRetry=DateTime.MinValue; }
+        return null;
+    }
+    public async void Measure(Action<Rect,Rect,Rect,bool,string> update) {
         if (disposed || Interlocked.Exchange(ref busy, 1) != 0) return;
         Interlocked.Exchange(ref dirty, 0);
         try {
-            Rect input = Rect.Empty, pane = Rect.Empty;
+            Rect input = Rect.Empty, pane = Rect.Empty, box = Rect.Empty;
+            string label=null;
+            bool moved=false;
             await Task.Run(() => {
                 // On navigation Chromium destroys the old editor. Resolve its replacement immediately.
                 for (int attempt = 0; attempt < 2; attempt++) try {
-                    if (editor == null) FindThread();
+                    if (editor == null) {
+                        if (container!=null) {
+                            var branch=container;
+                            container=null;
+                            try { FindThread(branch); } catch (ElementNotAvailableException) { Detach(); }
+                        }
+                        if (editor==null) FindThread(AutomationElement.FromHandle(host));
+                        titleRetry=DateTime.MinValue;
+                    }
                     if (editor == null) return;
+                    var start = new Native.Point();
+                    if (!Native.ClientToScreen(host,ref start)) return;
                     var b = editor.Current.BoundingRectangle;
                     var t = thread.Current.BoundingRectangle;
+                    var outer = body==null ? b : body.Current.BoundingRectangle;
                     var origin = new Native.Point();
                     if (b.IsEmpty || b.Width < 100 || t.IsEmpty || t.Height < 80 || !t.IntersectsWith(b) ||
                         editor.Current.IsOffscreen || thread.Current.IsOffscreen || !Native.ClientToScreen(host, ref origin)) {
                         Detach();
                         continue;
                     }
+                    // A cross-process read spanning two window positions is not a layout change.
+                    if (origin.X!=start.X || origin.Y!=start.Y) { moved=true; return; }
                     input = Rect.Offset(b, -origin.X, -origin.Y);
                     pane = Rect.Offset(t, -origin.X, -origin.Y);
+                    box = !outer.IsEmpty && outer.Contains(b) && outer.Height<=b.Height+160 ? Rect.Offset(outer,-origin.X,-origin.Y) : input;
+                    label = CurrentTitle();
                     return;
-                } catch (Exception) { Detach(); }
+                } catch (Exception) { input=pane=box=Rect.Empty; Detach(); }
             });
             if (disposed) { await Task.Run((Action)Detach); return; }
-            update(input, pane, home);
+            if (moved) Interlocked.Exchange(ref dirty,1);
+            else update(input,pane,box,home,label);
         } finally { Interlocked.Exchange(ref busy, 0); }
     }
     public void Dispose() {

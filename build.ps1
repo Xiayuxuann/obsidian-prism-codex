@@ -26,10 +26,12 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 if (!(Test-Path -LiteralPath $lib)) { [IO.Compression.ZipFile]::ExtractToDirectory($package, $lib) }
 Copy-Item -LiteralPath "$lib\lib\net462\Microsoft.Web.WebView2.Core.dll", "$lib\lib\net462\Microsoft.Web.WebView2.Wpf.dll", "$lib\build\native\x64\WebView2Loader.dll" -Destination $out
 Copy-Item -LiteralPath "$lib\LICENSE.txt" -Destination "$out\WebView2-LICENSE.txt"
-Copy-Item -LiteralPath 'LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','PORT.md','assets','upstream','ui' -Destination $out -Recurse -Force
+Copy-Item -LiteralPath 'LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','PORT.md','upstream','ui' -Destination $out -Recurse -Force
+[void](New-Item -ItemType Directory -Force -Path "$out\assets")
+Copy-Item -LiteralPath 'assets\logo.svg' -Destination "$out\assets" -Force
 $flags = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', '/win32manifest:windows/prism.manifest')
 $refs = 'WindowsBase','PresentationCore','PresentationFramework','UIAutomationClient','UIAutomationTypes' | ForEach-Object { "/r:$framework\WPF\$_.dll" }
-& $compiler @flags @refs /r:System.Xaml.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.Wpf.dll" "/out:$out\Prism.Windows.exe" windows\CodexWindow.cs windows\Prism.cs windows\Surface.cs windows\Settings.cs windows\Account.cs
+& $compiler @flags @refs /r:System.Xaml.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.Wpf.dll" "/out:$out\Prism.Windows.exe" windows\CodexWindow.cs windows\Prism.cs windows\Surface.cs windows\Settings.cs windows\Account.cs windows\Usage.cs
 if ($LASTEXITCODE) { throw 'Prism build failed.' }
 if ($RuntimeOnly) { return }
 $payload = Join-Path $build 'payload.zip'
@@ -37,4 +39,7 @@ if (Test-Path -LiteralPath $payload) { Remove-Item -LiteralPath $payload }
 [IO.Compression.ZipFile]::CreateFromDirectory($out, $payload)
 & $compiler @flags /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$payload,prism.zip" /out:dist\obsidian-prism-codex-installer.exe windows\Setup.cs
 if ($LASTEXITCODE) { throw 'Installer build failed.' }
-Get-PrismDigest (Join-Path $PSScriptRoot 'dist\obsidian-prism-codex-installer.exe')
+$installerName = 'obsidian-prism-codex-installer.exe'
+$digest = Get-PrismDigest (Join-Path $PSScriptRoot "dist\$installerName")
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'dist\SHA256SUMS.txt'),"$digest  $installerName`n",[Text.Encoding]::ASCII)
+$digest

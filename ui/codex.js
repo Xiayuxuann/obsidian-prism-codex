@@ -34,18 +34,21 @@ function quotaDuration(minutes, index) {
 }
 function readUsage(force=false) {
   if (!bridge || pendingModel || usage?.status==='loading' || (!force && Date.now()-lastRequest<120000)) return;
-  usage={status:'loading'};
+  usage={...usage,status:'loading'};
   lastRequest=Date.now();
   send('usage');
-  if (force) renderBody();
+  if (force && open) renderBody();
+  drawStudio();
 }
-function quotaWidget() {
+function quotaWidget(compact=false) {
   const group=el('div','account-block');
   const status=usage?.status;
   const line=el('div','pair');
   const refresh=button(text('刷新配额','Refresh usage'),()=>readUsage(true));
   refresh.disabled=status==='loading' || !bridge || !!pendingModel;
-  line.append(el('strong','',usage?.plan || 'Codex'),refresh);
+  line.append(el('strong','',usage?.plan || 'Codex'));
+  if (usage?.credits?.unlimited || usage?.credits?.balance!=null) line.append(el('span','balance',usage.credits.unlimited ? text('不限额度','Unlimited') : `${text('余额','Credits')} ${usage.credits.balance}`));
+  if (!compact) line.append(refresh);
   group.append(line);
   for (const limit of usage?.limits||[]) {
     const row=el('div','quota-group');
@@ -57,17 +60,19 @@ function quotaWidget() {
     const canvas=el('canvas','usage-vial');
     canvas.title=`${quotaDuration(first.minutes,windows.indexOf(first))} · ${text('已用','Used')} ${first.used}%`;
     canvas.setAttribute('aria-label',canvas.title);
-    requestAnimationFrame(()=>fillVial(canvas,Math.min(100,Math.max(0,first.used))));
+    if (!compact) requestAnimationFrame(()=>fillVial(canvas,Math.min(100,Math.max(0,first.used))));
     windows.forEach((w,i)=>{
       if (!Number.isFinite(w?.used)) return;
       const amount=Math.min(100,Math.max(0,100-w.used));
       const title=el('div','pair');
       title.append(el('span','',quotaDuration(w.minutes,i)),el('b','',`${text('剩余','Left')} ${amount}%`));
       const bar=el('progress');bar.max=100;bar.value=amount;bar.setAttribute('aria-label',title.textContent);
+      bar.dataset.pace=amount<=15?'low':amount<=35?'tight':'ok';
       details.append(title,bar);
       if (w.reset) details.append(el('small','',text('重置 ','Resets ')+new Date(w.reset*1000).toLocaleString(prefs.language,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})));
     });
-    row.append(canvas,details);group.append(row);
+    if (!compact) row.append(canvas);
+    row.append(details);group.append(row);
   }
   if (!usage?.limits?.length) group.append(el('span','ctrl-desc',status==='loading' ? text('正在读取配额…','Reading limits…') : status==='signIn' ?
     text('Codex 要求使用 ChatGPT 登录后才能读取配额。','Codex requires ChatGPT sign-in to read rate limits.') : text('当前连接未提供配额。','No limits available for this connection.')));
@@ -102,7 +107,7 @@ function modelWidget() {
 function codexControls() {
   if (tab==='ai' && !modified && !prefs.hideAI) readUsage();
   section('ai',text('模型与配额','Models & limits'),[
-    ['quota','',quotaWidget,'用量 每周 小时 usage quota'],
+    ['quota','',()=>quotaWidget(),'用量 每周 小时 usage quota'],
     ...(usage?.models?.length ? [['model','',modelWidget,'模型 推理强度 reasoning effort']] : [])
   ]);
   const pages=[['general','常规','General'],['appearance','外观','Appearance'],['notifications','通知','Notifications'],['personalization','个性化','Personalization'],['keys','键盘快捷键','Keyboard shortcuts']];
@@ -123,10 +128,12 @@ function applyTheme(value) {
 bridge?.addEventListener('message',({data})=>{
   if (data.type==='usage') {
     usage=data;
+    drawStudio();
     if (open && (tab==='ai'||query)) renderBody();
   } else if (data.type==='saved') {
     if (data.status==='ok' && pendingModel) [usage.model,usage.effort]=pendingModel;
     pendingModel=null;
+    drawStudio();
     if (open) renderBody();
     toast(data.status==='ok'?text('已保存 Codex 默认值','Codex defaults saved'):data.status==='okOverridden'?text('已保存，存在优先级更高的配置','Saved, overridden by higher-priority settings'):text('保存失败','Could not save defaults'));
   } else if (data.type==='settings') {

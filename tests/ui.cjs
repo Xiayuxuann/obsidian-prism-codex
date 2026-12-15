@@ -38,7 +38,8 @@ async function checkHost(browser) {
       reportZones();
       return zones().slice(1);
     });
-    assert.equal(hits.length,4);
+    assert.equal(hits.length,5);
+    assert.ok(await page.locator('#meter').isVisible());
     assert.ok(hits.every(([l,t,r,b])=>l>=box.x && t>=box.y && r<=box.x+box.w && b<=box.y+box.h));
   }
   const cursor=await page.evaluate(()=>{
@@ -60,6 +61,50 @@ async function checkHost(browser) {
   await page.mouse.up();
   assert.equal(await held.count(),0);
   assert.deepEqual(await page.evaluate(()=>events.filter(m=>['drag','release'].includes(m)).slice(-3).includes('drag') && events.includes('release')),true);
+  await page.evaluate(()=>{
+    fromHost({type:'stats',stats:{last:{input:4000,cached:3000,total:5000,output:1000},total:{input:8000,cached:4000,total:9200,output:1200},window:10000}});
+  });
+  const meter=page.locator('#meter');
+  const popup=page.locator('#telemetry');
+  assert.match(await meter.innerText(),/50%[\s\S]*75%/);
+  await meter.click();
+  assert.ok(await popup.isVisible());
+  const popupBounds=await popup.boundingBox();
+  assert.ok(popupBounds.y+popupBounds.height<764);
+  await popup.locator('.sample').click();
+  assert.match(await popup.innerText(),/50%/);
+  await page.keyboard.press('Escape');
+  assert.ok(await popup.isHidden());
+  await page.evaluate(()=>{
+    fromHost({type:'layout',thread,composer:editor,revision:4});
+    fromHost({type:'stats',revision:3,stats:{last:{input:100,cached:44,total:45},window:1000}});
+  });
+  assert.doesNotMatch(await meter.innerText(),/%/);
+  assert.deepEqual(await page.evaluate(()=>[hitRate({input:0,cached:0}),hitRate({input:9,cached:null}),hitRate({input:30,cached:0})]),['--','--','0%']);
+  await page.evaluate(()=>{
+    fromHost({type:'layout',revision:5,home:true,thread:{x:268,y:74,w:1132,h:826},box:{x:504,y:508,w:660,h:94},composer:{x:514,y:520,w:640,h:36}});
+    fromHost({type:'usage',status:'ok',plan:'Pro',model:'demo',models:[{name:'demo',label:'Example model',levels:['high'],normal:'high'}],limits:[{name:'Example model',primary:{used:18,minutes:300},secondary:{used:79,minutes:10080}}]});
+    fromHost({type:'stats',revision:5,stats:{count:11,totals:{input:2000,cached:1000,total:2300,output:300}}});
+  });
+  const studio=page.locator('#studio');
+  assert.ok(await studio.isVisible());
+  assert.ok(await meter.isHidden());
+  assert.match(await studio.innerText(),/Example model[\s\S]*11[\s\S]*82%/);
+  await studio.locator('[data-view=models]').click();
+  assert.match(await studio.innerText(),/Example model/);
+  await studio.locator('[data-view=quota]').click();
+  assert.equal(await studio.locator('progress').count(),2);
+  await page.evaluate(()=>fromHost({type:'usage',status:'signIn',limits:[]}));
+  assert.match(await studio.innerText(),/ChatGPT/);
+  assert.equal(await studio.locator('progress').count(),0);
+  await page.evaluate(()=>update('localStats',false));
+  assert.ok(await page.evaluate(()=>events.includes('stats:off')));
+  await page.evaluate(()=>update('localStats',true));
+  for (const w of [530,296]) {
+    await page.evaluate(w=>fromHost({type:'layout',revision:5,home:true,thread:{x:250,y:70,w,h:690},composer:{x:267,y:450,w:w-34,h:38}}),w);
+    assert.ok(await studio.evaluate(s=>s.clientWidth>=s.scrollWidth && s.getBoundingClientRect().bottom<400));
+  }
+  console.log('PASS Studio: home tabs, actual quota groups, unavailable limits, local opt-out, stale samples, narrow widths and latest/average cache');
   await icon.click();
   assert.ok(await page.locator('.prism-dock').isVisible());
   await icon.click();

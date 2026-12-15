@@ -182,6 +182,10 @@ function renderBody() {
   ]);
   mascotSettings();
   codexControls();
+  section('ai',text('用量显示','Usage display'),[
+    check('dashboard','新聊天看板','New chat dashboard'),check('meter','聊天框用量试管','Composer meter'),
+    check('localStats','读取本地会话统计','Read local session statistics')
+  ]);
   section('ai',text('Codex 互动','Codex interactions'),[
     check('typing','打字回应','Typing response'),check('reaction','指针回应','Pointer response'),
     commands('typing reaction', [['预览打字','Preview typing',()=>typing(true)],['预览完成','Preview completion',()=>stage?.notify('complete')]])

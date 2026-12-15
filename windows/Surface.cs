@@ -7,11 +7,11 @@ internal sealed partial class Prism {
     int[][] zones = new int[0][];
     bool ready, active, interactive, dragging, registered, surfaceFocused;
     int width, height, previousX, previousY;
-    Rect editor = Rect.Empty, thread = Rect.Empty;
+    Rect editor = Rect.Empty, thread = Rect.Empty, composerBox = Rect.Empty;
     int originX, originY;
     bool shown, home;
     double scale;
-    DateTime probe;
+    DateTime probe, moveUntil, resizeUntil;
     IntPtr locationHook;
     Native.LocationHandler onLocation;
     bool positioning;
@@ -36,6 +36,8 @@ internal sealed partial class Prism {
                 // Pure moves never need a WebView resize or an accessibility tree walk.
                 originX = position.X; originY = position.Y;
                 Native.SetWindowPos(child.Handle,IntPtr.Zero,originX,originY,0,0,0x15);
+                moveUntil=DateTime.UtcNow.AddMilliseconds(32);
+                probe=moveUntil;
             }
         } finally { positioning = false; }
     }
@@ -52,7 +54,12 @@ internal sealed partial class Prism {
             var rects = json.Deserialize<int[][]>(msg.Substring(6));
             if (rects != null && Array.TrueForAll(rects, b => b != null && b.Length == 4)) zones = rects;
         } else if (msg == "drag" || msg == "release") dragging = active && msg == "drag";
-        else if (msg=="usage") ReadAccount(null);
+        else if (msg=="usage") { nextStats=DateTime.MinValue; ReadAccount(null); }
+        else if (msg=="stats:on" || msg=="stats:off") {
+            localEnabled=msg=="stats:on";
+            if (!localEnabled) local=null;
+            ResetStats(); Bounds();
+        }
         else if (msg.StartsWith("model:") && msg.Length<512) ReadAccount(msg.Substring(6));
         else if (msg.StartsWith("settings:")) OpenSettings(msg.Substring(9),null);
         else if (msg.StartsWith("theme:")) OpenSettings("appearance",msg.Substring(6));
@@ -74,7 +81,7 @@ internal sealed partial class Prism {
         if (rect.IsEmpty) return null;
         return new {x=rect.X/scale, y=rect.Y/scale, w=rect.Width/scale, h=rect.Height/scale};
     }
-    void Bounds() { Send(new {type="layout", composer=Box(editor), thread=Box(thread), home}); }
+    void Bounds() { Send(new {type="layout", composer=Box(editor), box=Box(composerBox), thread=Box(thread), home,revision=epoch}); }
     void Size(Native.Rect r) {
         var dpi = Math.Max(1, Native.GetDpiForWindow(host) / 96.0);
         bool resized = scale != dpi || width != r.Right || height != r.Bottom;
@@ -86,7 +93,11 @@ internal sealed partial class Prism {
         Native.ClientToScreen(host,ref origin);
         originX=origin.X; originY=origin.Y;
         Native.SetWindowPos(child.Handle, IntPtr.Zero, originX, originY, width, height, 0x14);
-        if (resized) Bounds();
+        if (resized) {
+            // Wait for measured content bounds instead of sending stale coordinates on every sizing message.
+            moveUntil=DateTime.MinValue;
+            resizeUntil=DateTime.UtcNow.AddMilliseconds(90);
+        }
         probe = DateTime.MinValue;
     }
     void HitTest(bool enabled) {
@@ -121,15 +132,20 @@ internal sealed partial class Prism {
         if (!visible) return;
         SyncPosition();
         if (!ready) return;
-        if ((active && composer.Changed) || DateTime.UtcNow >= probe) {
-            probe = DateTime.UtcNow.AddMilliseconds(!active ? 950 : thread.IsEmpty ? 180 : 96);
-            composer.Measure((input,pane,isHome) => {
-                if (editor == input && pane == thread && home == isHome) return;
-                editor = input; thread = pane; home = isHome;
+        var now=DateTime.UtcNow;
+        if (now>=moveUntil && ((active && composer.Changed) || now >= probe)) {
+            probe = now.AddMilliseconds(!active ? 950 : thread.IsEmpty ? 115 : now<resizeUntil ? 16 : 48);
+            composer.Measure((input,pane,box,isHome,label) => {
+                if (editor == input && pane == thread && box == composerBox && home == isHome && conversationTitle==label) return;
+                if (home!=isHome || pane.IsEmpty!=thread.IsEmpty || conversationTitle!=label) ResetStats();
+                editor = input; thread = pane; home = isHome; composerBox=box; conversationTitle=label;
                 Bounds();
+                ReadStats();
             });
         }
         if (!active) return;
+        if (now<moveUntil) return;
+        ReadStats();
         if (composer.TakeTyping()) Send(new { type="typing" });
         // WPF mouse coordinates can stay stale while WS_EX_TRANSPARENT is set.
         Native.Point p;
@@ -146,7 +162,9 @@ internal sealed partial class Prism {
         locationHook = IntPtr.Zero; onLocation = null;
         if (registered && child != null && !child.IsDisposed) Native.UnregisterHotKey(child.Handle, 1);
         ready = registered = dragging = active = interactive = shown = surfaceFocused = home = false;
-        editor = thread = Rect.Empty;
+        editor = thread = composerBox = Rect.Empty;
+        local=null; localEnabled=false; conversationTitle=null;
+        ResetStats();
         zones = new int[0][];
     }
 }

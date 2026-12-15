@@ -14,7 +14,8 @@ const defaults = Object.freeze({
   reduced:true, fps:30, width:420, pinned:false, inset:151, offset:0, shift:0,
   enabled:true, roster:'quad', habitat:'auto', winter:false, typing:true,
   wallpaper:false, opacity:14, blur:0, fit:'cover', language:'zh-CN', pause:true,
-  tint:0, reaction:true, hideMascot:false, hideWallpaper:false, hideAI:false
+  tint:0, reaction:true, hideMascot:false, hideWallpaper:false, hideAI:false,
+  dashboard:true, meter:true, localStats:true
 });
 const key = 'prism.codex.v1';
 let saved = {};
@@ -34,6 +35,7 @@ const darkMedia = matchMedia('(prefers-color-scheme:dark)');
 const reduceMedia = matchMedia('(prefers-reduced-motion:reduce)');
 const colors = { default:'#71a7fa', cobalt:'#3284f6', iris:'#9370eb', amber:'#d89232', mono:'#999999', warm:'#dd7451' };
 let active = !bridge, editor, thread, pane, stage, snowfall, dark, still, previousZones = '', open = false, home = false;
+let composerBox, revision, reserveWidth, fxSize='';
 let timer, frame, lastPaint = 0, lastWave = 0, until = 0, field, waves, glow, pointer, resizeTimer;
 trigger.append(icon('prism'));
 const isZh = () => prefs.language === 'zh-CN';
@@ -47,6 +49,7 @@ function locate() {
   if (!area || !(width>120 && height>80 && area.x>=0 && area.y>=0)) {
     pane = pointer = null;
     conversation.hidden = true;
+    positionStudio();
     reportZones();
     return;
   }
@@ -59,7 +62,7 @@ function locate() {
   const valid = editor && editor.w > 100 && editor.y >= pane.y && editor.y < pane.y+height;
   const w = Math.min(width-12, valid ? editor.w : Math.min(740, width*.64));
   const x = valid ? editor.x-pane.x : (width-w)/2;
-  const y = valid ? editor.y-pane.y-4 : height-105;
+  const y = valid ? (composerBox?.y ?? editor.y)-pane.y-2 : height-105;
   pets.style.width = `${w}px`;
   pets.style.left = `${Math.max(0,Math.min(width-w,x+prefs.shift))}px`;
   pets.style.top = `${Math.max(0,Math.min(height-84,y-84+prefs.offset))}px`;
@@ -69,20 +72,22 @@ function locate() {
   snow.style.top = `${parseFloat(pets.style.top)+62}px`;
   snowfall?.invalidateRects();
   if (stage) {
-    const reserve = open ? Math.max(0, pets.getBoundingClientRect().right-innerWidth+prefs.width) : 0;
-    stage.setState({rightReserveWidth:Math.min(reserve, Math.max(0, w-240))});
+    const reserve = open ? Math.max(0, pane.x+parseFloat(pets.style.left)+w-innerWidth+prefs.width) : 0;
+    const next=Math.min(reserve,Math.max(0,w-240));
+    if (reserveWidth!==next) { reserveWidth=next; stage.setState({rightReserveWidth:next}); }
   }
   if (resized) {
     pointer = null;
     clearTimeout(resizeTimer);
     // CSS clips every frame. Only reallocate the WebGL grid after the resize settles.
-    if (entering) resizeFX();
-    else resizeTimer = setTimeout(resizeFX,85);
-    if (home && entering && !still && prefs.ripple) {
+    if (!fxSize) resizeFX();
+    else resizeTimer = setTimeout(resizeFX,55);
+    if (home && entering && !still && prefs.ripple && waves) {
       waves.disturb(width*.5/core.RIPPLE.cellWidth,height*.54/core.RIPPLE.cellHeight,{amplitudeScale:1});
       animate(2200);
     }
   }
+  positionStudio();
   reportZones();
 }
 function reportZones() {
@@ -93,6 +98,7 @@ function reportZones() {
     if (b?.width && b?.height) zones.push([b.left+dx, b.top+dy, b.right-dx, b.bottom-dy].map(Math.round));
   }
   rect(trigger,-1);
+  if (pane) { rect(studio); rect(meter); rect(telemetry); }
   if (open) {
     const sheet = dock.shadowRoot?.querySelector('.prism-dock');
     if (sheet) zones.push([Math.floor(innerWidth - sheet.offsetWidth - 4),32,innerWidth,innerHeight]);
@@ -118,7 +124,7 @@ function refreshStage() {
   else snowfall ??= window.__agPrismSnowEnhancerFactory.mountHolidaySnowEnhancer({
     measureSnowCoverage:()=>({globalLoad:.85,localLoad:.9})
   });
-  if (pets.hidden) { stage?.dispose(); stage = null; return; }
+  if (pets.hidden) { stage?.dispose(); stage = null; reserveWidth=undefined; return; }
   const state = {camp:'gpt', mascot:prefs.roster, winter:prefs.winter, reducedMotion:still};
   if (!stage) stage = rig.mountDualMascotStage(pets, state);
   else stage.setState(state);
@@ -126,6 +132,7 @@ function refreshStage() {
 }
 function syncVisibility(value) {
   active = value;
+  if (active && pane) refreshStudio();
   const asleep = !active && prefs.pause;
   app.dataset.agCsWinBlur = asleep ? '1' : '0';
   stage?.notify('host-sleep', {sleep:asleep, on:asleep});
@@ -142,6 +149,9 @@ function resizeFX() {
   if (!pane) return;
   const w = Math.max(light.clientWidth, 1), h = Math.max(light.clientHeight, 1);
   const dpr = Math.min(devicePixelRatio, 1.5);
+  const size=`${w}:${h}:${dpr}:${prefs.glow}:${prefs.ripple}`;
+  if (size===fxSize) { animate(300); return; }
+  fxSize=size;
   if (prefs.glow) {
     glow ??= core.mountBrandHorizonGlow($('horizon'), {conv:true, dpr});
     glow.resize(w, h, dpr);
@@ -220,6 +230,7 @@ function apply(name) {
   $('wall').style.filter = `blur(${prefs.blur}px)`;
   if ($('wall').firstChild) $('wall').firstChild.style.objectFit = prefs.fit;
   if (!name || ['roster','enabled','hideMascot','winter','motion','reduced','habitat'].includes(name)) refreshStage();
+  if (!name || ['hideAI','meter','dashboard','localStats','theme','language','motion','reduced'].includes(name)) configureStudio();
   locate();
   if (['ripple','glow'].includes(name) || (!name && (!field || !glow))) resizeFX();
   field?.invalidate(); glow?.invalidate();
@@ -243,15 +254,23 @@ function toggle(next = !open) {
   if (next) renderDock();
   else releaseVials();
   locate();
+  if (!next) refreshStudio();
 }
 trigger.onpointerdown = e => { if (e.button===0) trigger.setPointerCapture(e.pointerId); };
 trigger.onclick = () => toggle();
 bridge?.addEventListener('message', ({data}) => {
   switch(data.type) {
     case 'active': syncVisibility(data.value); break;
-    case 'layout': editor=data.composer; thread=data.thread; home=!!data.home; locate(); break;
+    case 'layout': {
+      const changed=data.revision!==revision || home!==!!data.home || !!thread!==!!data.thread;
+      revision=data.revision; editor=data.composer; composerBox=data.box; thread=data.thread; home=!!data.home;
+      if (changed) clearStudio();
+      locate();
+      if (changed && pane) refreshStudio();
+      break;
+    }
     case 'toggle': toggle(); break;
-    case 'outside': closeUnpinned(); break;
+    case 'outside': closeUnpinned(); closeTelemetry(); break;
     case 'typing': typing(); break;
     case 'pointer': motion(data.x,data.y); break;
   }

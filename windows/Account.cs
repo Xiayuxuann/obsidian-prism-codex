@@ -15,6 +15,8 @@ internal sealed class Account {
     readonly Dictionary<string,string[]> supported = new Dictionary<string,string[]>();
     readonly List<object> models = new List<object>(), limits = new List<object>();
     string model, effort, plan, status = "unavailable";
+    object lifetime, credits;
+    object[] days;
     public Account(IntPtr window) {
         uint id;
         Native.GetWindowThreadProcessId(window,out id);
@@ -49,6 +51,8 @@ internal sealed class Account {
             var quota = Get(result,"rateLimits") as Map;
             var groups = Get(result,"rateLimitsByLimitId") as Map;
             plan = Text(quota,"planType");
+            var balance = Get(quota,"credits") as Map;
+            if (balance!=null) credits=new {unlimited=Get(balance,"unlimited"),balance=Text(balance,"balance")};
             if (groups != null) foreach (var entry in groups) AddLimit(entry.Key,entry.Value as Map);
             if (limits.Count == 0) AddLimit(Text(quota,"limitId") ?? "Codex",quota);
             var error = Text(Get(message,"error") as Map,"message") ?? "";
@@ -65,9 +69,13 @@ internal sealed class Account {
         } else if (id == 4) {
             var settings = Get(result,"config") as Map;
             model = Text(settings,"model"); effort = Text(settings,"model_reasoning_effort");
+        } else if (id == 6) {
+            lifetime=Get(Get(result,"summary") as Map,"lifetimeTokens");
+            days=Rows(result,"dailyUsageBuckets").OrderBy(row=>Text(row,"startDate")).Reverse().Take(30).Reverse()
+                .Select(row=>new {date=Text(row,"startDate"),tokens=Get(row,"tokens")}).ToArray();
         }
     }
-    public object Snapshot() { return new {type="usage",status,models,model,effort,plan,limits}; }
+    public object Snapshot() { return new {type="usage",status,models,model,effort,plan,limits,lifetime,days,credits}; }
     public bool Allows(string name,string level) {
         return !String.IsNullOrEmpty(name) && supported.ContainsKey(name) && supported[name].Contains(level);
     }
@@ -106,7 +114,8 @@ internal sealed class Account {
                             Request(process,2,"account/rateLimits/read",new {excludeResetCreditDetails=true});
                             Request(process,3,"model/list",new {limit=100});
                             Request(process,4,"config/read",new {includeLayers=false});
-                            remaining.UnionWith(new [] {2,3,4});
+                            Request(process,6,"account/usage/read",new {});
+                            remaining.UnionWith(new [] {2,3,4,6});
                         }
                     } else if (remaining.Remove(id)) {
                         if (id == 5) return Text(Get(message,"result") as Map,"status") ?? "error";
@@ -127,7 +136,10 @@ internal sealed partial class Prism {
     Account account;
     bool accountBusy;
     async void ReadAccount(string selection) {
-        if (!active || accountBusy) return;
+        if (!active || accountBusy) {
+            Send(new { type=selection==null?"usage":"saved",status="busy" });
+            return;
+        }
         var current = web;
         accountBusy = true;
         try {
