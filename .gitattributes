@@ -1,0 +1,8 @@
+* text=auto eol=lf
+upstream/** -text
+LICENSE -text
+NOTICE -text
+THIRD_PARTY_NOTICES.md -text
+assets/logo.svg -text
+*.png binary
+*.webp binary

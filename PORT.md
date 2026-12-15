@@ -1,0 +1,9 @@
+# Port and attribution record
+
+**Modified distribution, 2026-12-15.** Obsidian Prism for Codex is an independent Windows community port maintained by Xiayuxuann. It is neither an official Obsidian Prism release nor an OpenAI product. No endorsement is implied.
+
+Original work [Obsidian Prism by RMvdesi and contributors](https://github.com/RMvdesi/obsidian-prism/tree/7d228e995aafcb8d2ff79f3cb28cead7ad9aee10), Copyright (C) 2026 RMvdesi. See the upstream [contributors](https://github.com/RMvdesi/obsidian-prism/blob/7d228e995aafcb8d2ff79f3cb28cead7ad9aee10/docs/CONTRIBUTORS.md).
+
+The files under `upstream/` retain the original relative paths and bytes at the revision above. `assets/logo.svg`, `LICENSE`, `NOTICE`, and `THIRD_PARTY_NOTICES.md` are also preserved. All changes for Codex, the Windows integration, configuration, installer, build tools and documentation are separate from the upstream sources. The project as a whole is GPL-3.0-only. Modified adaptations are marked with the date of change.
+
+[Full corresponding source](https://github.com/Xiayuxuann/obsidian-prism-codex) · [GPLv3](LICENSE) · [Attribution conditions](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
