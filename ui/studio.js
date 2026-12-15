@@ -1,7 +1,7 @@
 // Home Studio and composer adapter for Codex Desktop. 2026-12-15. GPL-3.0-only.
 'use strict';
 const studio=$('studio'), meter=$('meter'), telemetry=$('telemetry');
-let stats, studioTab='overview', average=false, statsEnabled, tube, tubeFrame, lastLevel;
+let stats, studioTab='overview', average=false, usageRange=7, statsEnabled;
 const validCount=n=>Number.isFinite(n) && n>=0;
 function tokens(n) {
   if (!validCount(n)) return '--';
@@ -20,7 +20,6 @@ function configureStudio() {
     stats=undefined;
     send(enabled?'stats:on':'stats:off');
   }
-  if (tube) { tube.setTheme(dark); wakeTube(); }
   refreshStudio();
 }
 function clearStudio() {
@@ -28,8 +27,6 @@ function clearStudio() {
   telemetry.hidden=true;
   meter.setAttribute('aria-expanded','false');
   studioTab='overview';
-  lastLevel=undefined;
-  cancelAnimationFrame(tubeFrame);
 }
 function refreshStudio() {
   if (pane && !prefs.hideAI && active && ((home && prefs.dashboard) || !telemetry.hidden)) readUsage();
@@ -53,16 +50,16 @@ function positionStudio() {
   if (!studio.hidden) {
     const w=Math.min(Math.max(420,box.w),632,pane.w-24);
     const room=Math.max(94,y-(pets.hidden?66:117));
-    const height=Math.min(208,room);
+    const height=Math.min(244,room);
     const top=Math.max(9,Math.min(44,(room-height)/2));
     Object.assign(studio.style,{width:w+'px',height:height+'px',left:clamp(x+(box.w-w)/2,w)+'px',top:top+'px'});
   }
   if (meter.hidden) return;
   const right=pane.w-x-box.w;
   const side=Math.max(x,right);
-  const width=side>=137 ? 118:32;
+  const width=side>=137 ? 152:32;
   const left=clamp(x>=width+16 ? x-width-9 : right>=width+16 ? x+box.w+9 : x,width);
-  const top=Math.min(pane.h-56,Math.max(6,side>=width+16 ? y+box.h-53 : y-54));
+  const top=Math.min(pane.h-40,Math.max(6,side>=width+16 ? y+box.h-37 : y-38));
   meter.classList.toggle('compact',width===32);
   Object.assign(meter.style,{left:left+'px',top:top+'px',width:width+'px'});
   if (!telemetry.hidden) {
@@ -98,8 +95,12 @@ function modelName() {
   return selected?.label || usage?.model || 'Codex';
 }
 function overview(view) {
-  const row=el('div','pair studio-summary');
-  row.append(el('strong','',modelName()),el('span','',usage?.effort||usage?.plan||''));
+  const intro=el('div','studio-intro');
+  intro.append(el('strong','',modelName()));
+  if (usage?.plan) intro.append(el('span','studio-plan',usage.plan));
+  if (usage?.effort) intro.append(el('span','studio-effort',text(`推理 ${usage.effort}`,`Reasoning ${usage.effort}`)));
+  const overview=el('div','studio-overview');
+  const main=el('div','studio-overview-main'), aside=el('aside','studio-overview-aside');
   const grid=el('div','metrics');
   const totals=stats?.totals;
   if (totals) {
@@ -107,33 +108,50 @@ function overview(view) {
       metric(text('输出','Output'),totals.output),metric(text('缓存命中','Cache hit'),hitRate(totals)));
   } else {
     grid.append(metric(text('账号 Token','Account tokens'),usage?.lifetime),metric(text('模型','Models'),usage?.models?.length),
-      metric(text('配额池','Quota pools'),usage?.limits?.length||null));
+      metric(text('配额池','Quota pools'),usage?.limits?.length||null),metric(text('上下文窗口','Context window'),stats?.window));
   }
-  view.append(row,grid);
-  if (totals) view.append(el('span','scope',text(`本机 · ${stats.count} 个会话`,`Local · ${stats.count} chats`)));
-  const days=usage?.days?.filter(day=>validCount(day.tokens));
-  if (days?.length) {
-    const chart=el('div','daily');
+  main.append(grid);
+  if (totals) main.append(el('span','scope',text(`本机 · ${stats.count} 个会话`,`Local · ${stats.count} chats`)));
+  const days=(usage?.days||[]).filter(day=>validCount(day.tokens)).slice(-usageRange);
+  const chartHead=el('div','daily-head');
+  chartHead.append(el('span','',text('每日用量','Daily usage')));
+  const ranges=el('div','daily-ranges');ranges.setAttribute('role','group');ranges.setAttribute('aria-label',text('用量时间范围','Usage time range'));
+  for (const range of [7,30]) {
+    const b=button(`${range}D`,()=>{usageRange=range;drawStudio();},'daily-range');
+    b.setAttribute('aria-pressed',String(usageRange===range));ranges.append(b);
+  }
+  chartHead.append(ranges);
+  const chart=el('div','daily');
+  if (days.length) {
     const max=Math.max(1,...days.map(d=>d.tokens));
     for (const day of days) {
-      const bar=el('i');bar.style.height=`${100*day.tokens/max}%`;bar.title=`${day.date} · ${tokens(day.tokens)}`;chart.append(bar);
+      const bar=el('i');bar.style.setProperty('--bar-height',`${Math.max(2,100*day.tokens/max)}%`);
+      bar.title=`${day.date} · ${tokens(day.tokens)}`;chart.append(bar);
     }
-    chart.setAttribute('aria-label',text('账号每日用量','Daily account usage'));view.append(chart);
+    chart.setAttribute('role','img');
+    chart.setAttribute('aria-label',text('账号每日用量','Daily account usage'));
   }
-  const limits=usage?.limits?.[0];
-  if (!limits) {
-    view.append(el('div','scope',quotaWidget(true).querySelector('.ctrl-desc')?.textContent));
-  } else {
-    const strip=el('div','quota-strip');
-    [limits.primary,limits.secondary].forEach((w,i)=>{
-      if (!Number.isFinite(w?.used)) return;
-      const remaining=Math.max(0,Math.min(100,100-w.used));
-      const item=el('div','pair');
-      const bar=el('progress');bar.max=100;bar.value=remaining;bar.setAttribute('aria-label',limits.name);
-      item.append(el('span','',quotaDuration(w.minutes,i)),bar,el('b','',`${remaining}%`));strip.append(item);
-    });
-    view.append(strip);
+  const axis=el('div','daily-axis');
+  axis.append(el('span','',days[0]?.date||''),el('span','',days.at(-1)?.date||''));
+  main.append(chartHead,chart,axis);
+  const quotaHead=el('div','quota-preview-head');
+  quotaHead.append(el('span','',text('模型配额','Model quotas')));
+  quotaHead.append(button(text('查看全部','View all'),()=>{studioTab='quota';drawStudio();},'quota-more'));
+  aside.append(quotaHead);
+  const limits=(usage?.limits||[]).slice(0,1);
+  for (const limit of limits) {
+    const row=quotaGroup(limit,true);
+    if (row) {
+      if (!aside.querySelector('.quota-group')) row.classList.add('quota-featured');
+      aside.append(row);
+    }
   }
+  if (!limits.length) {
+    const note=quotaWidget(true).querySelector('.ctrl-desc');
+    aside.append(el('span','ctrl-desc',note?.textContent||text('暂无可用配额','No quota data available')));
+  }
+  overview.append(main,aside);
+  view.append(intro,overview);
 }
 function showModels(view) {
   if (!usage?.models?.length) {
@@ -145,11 +163,15 @@ function showModels(view) {
     const row=el('div','pair');
     const chosen=usage.model ? m.name===usage.model : m.preferred;
     row.classList.toggle('chosen',!!chosen);
-    row.append(el('strong','',m.label),el('span','',chosen ? text('默认','Default') : m.normal));
+    const swatch=el('i','model-swatch');swatch.setAttribute('aria-hidden','true');row.append(swatch);
+    const meta=el('span','model-meta');
+    if (chosen) meta.append(el('span','model-default',text('当前默认','Current default')));
+    meta.append(el('span','model-levels',(m.levels||[]).join(' · ')||text('标准推理','Standard reasoning')));
+    row.append(el('strong','',m.label),meta);
     row.title=(m.levels||[]).join(' · ');
     list.append(row);
   }
-  const settings=button(text('模型设置','Model settings'),()=>{tab='ai';query='';modified=false;toggle(true);main.querySelector('[data-pref=model]')?.scrollIntoView();});
+  const settings=button(text('管理默认模型','Manage model defaults'),()=>{tab='ai';query='';modified=false;toggle(true);main.querySelector('[data-pref=model]')?.scrollIntoView();},'model-settings');
   view.append(settings,list);
 }
 function drawStudio() {
@@ -166,16 +188,6 @@ function drawStudio() {
   if (!telemetry.hidden) drawTelemetry();
   reportZones();
 }
-function wakeTube() {
-  cancelAnimationFrame(tubeFrame);
-  if (!tube || meter.hidden) return;
-  let time=performance.now();
-  const tick=now=>{
-    tube.step(Math.min(.05,(now-time)/1000));time=now;
-    if (active && !still && !meter.hidden && !tube.isSettled()) tubeFrame=requestAnimationFrame(tick);
-  };
-  tubeFrame=requestAnimationFrame(tick);
-}
 function drawMeter() {
   const fill=contextFill();
   const pct=fill==null?'--':Math.round(100*fill)+'%';
@@ -184,12 +196,10 @@ function drawMeter() {
   const hit=text('缓存 ','Cache ')+cache;
   meter.title=label+' · '+hit;
   meter.setAttribute('aria-label',meter.title);
-  meter.querySelector('span').replaceChildren(el('b','',label),el('small','',hit));
+  meter.style.setProperty('--meter-fill',`${fill==null?0:Math.round(100*fill)}%`);
+  meter.querySelector('.meter-copy').replaceChildren(el('b','',label),el('small','',hit));
   meter.dataset.known=String(fill!=null);
-  if (!tube) tube=window.__agVialCore.mountPhysicalWaterVial(meter.querySelector('canvas'),{
-    fill:fill??0, getState:()=>({fill:contextFill()??0,maxTokens:stats?.window||1,isDark:dark,streaming:false})
-  });
-  if (lastLevel!==fill) {lastLevel=fill;tube.setLevel(fill??0);wakeTube();}
+  meter.dataset.pace=fill>=.9?'low':fill>=.75?'tight':'ok';
 }
 function drawTelemetry() {
   const head=el('div','pair');
@@ -213,7 +223,6 @@ function drawTelemetry() {
   quota.querySelector('.pair').append(refresh);
   telemetry.replaceChildren(head,details,quota);
 }
-meter.onpointerenter=()=>{ if (tube && !still) {tube.agitate();wakeTube();} };
 meter.onclick=()=>{
   telemetry.hidden=!telemetry.hidden;
   meter.setAttribute('aria-expanded',String(!telemetry.hidden));
@@ -229,4 +238,4 @@ bridge?.addEventListener('message',({data})=>{
 const studioRefresh=setInterval(()=>{
   if (active && (!studio.hidden || !telemetry.hidden)) readUsage();
 },30000);
-addEventListener('pagehide',()=>{clearInterval(studioRefresh);cancelAnimationFrame(tubeFrame);tube?.dispose();});
+addEventListener('pagehide',()=>clearInterval(studioRefresh));

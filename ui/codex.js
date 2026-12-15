@@ -32,6 +32,45 @@ function quotaDuration(minutes, index) {
   if (minutes%60===0) return `${minutes/60} ${text('小时','hours')}`;
   return `${minutes} ${text('分钟','min')}`;
 }
+function quotaPace(limit) {
+  const windows=[limit.primary,limit.secondary].filter(w=>Number.isFinite(w?.used));
+  if (!windows.length) return ['idle',text('暂无','Idle')];
+  const remaining=Math.min(...windows.map(w=>100-Math.max(0,Math.min(100,w.used))));
+  return remaining<=15 ? ['low',text('偏低','Low')] : remaining<=35 ? ['tight',text('注意','Tight')] : ['ok',text('正常','Healthy')];
+}
+function quotaGroup(limit,compact=false) {
+  const row=el('div','quota-group');
+  const windows=[limit.primary,limit.secondary];
+  const first=windows.find(w=>Number.isFinite(w?.used));
+  if (!first) return null;
+  const details=el('div','quota-details');
+  const head=el('div','pair quota-head');
+  const pace=quotaPace(limit), badge=el('span','quota-pace',pace[1]);
+  badge.dataset.pace=pace[0];
+  head.append(el('strong','',limit.name),badge);
+  details.append(head);
+  const canvas=el('canvas','usage-vial');
+  canvas.title=`${quotaDuration(first.minutes,windows.indexOf(first))} · ${text('已用','Used')} ${first.used}%`;
+  canvas.setAttribute('aria-label',canvas.title);
+  if (!compact) requestAnimationFrame(()=>fillVial(canvas,Math.min(100,Math.max(0,first.used))));
+  windows.forEach((w,i)=>{
+    if (!Number.isFinite(w?.used)) return;
+    const amount=Math.min(100,Math.max(0,100-w.used));
+    const line=el('div','pair');
+    line.append(el('span','',quotaDuration(w.minutes,i)),el('b','',`${text('剩余','Left')} ${amount}%`));
+    const bar=el('progress');bar.max=100;bar.value=amount;bar.dataset.pace=amount<=15?'low':amount<=35?'tight':'ok';
+    bar.setAttribute('aria-label',`${limit.name} · ${line.textContent}`);
+    const item=el('div','quota-window');item.append(line,bar);
+    if (w.reset) {
+      const reset=new Date(w.reset*1000);
+      if (Number.isFinite(reset.getTime())) item.append(el('small','',text('重置 ','Resets ')+reset.toLocaleString(prefs.language,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})));
+    }
+    details.append(item);
+  });
+  if (!compact) row.append(canvas);
+  row.append(details);
+  return row;
+}
 function readUsage(force=false) {
   if (!bridge || pendingModel || usage?.status==='loading' || (!force && Date.now()-lastRequest<120000)) return;
   usage={...usage,status:'loading'};
@@ -51,28 +90,8 @@ function quotaWidget(compact=false) {
   if (!compact) line.append(refresh);
   group.append(line);
   for (const limit of usage?.limits||[]) {
-    const row=el('div','quota-group');
-    const windows=[limit.primary,limit.secondary];
-    const first=windows.find(w=>Number.isFinite(w?.used));
-    if (!first) continue;
-    const details=el('div','quota-details');
-    details.append(el('strong','',limit.name));
-    const canvas=el('canvas','usage-vial');
-    canvas.title=`${quotaDuration(first.minutes,windows.indexOf(first))} · ${text('已用','Used')} ${first.used}%`;
-    canvas.setAttribute('aria-label',canvas.title);
-    if (!compact) requestAnimationFrame(()=>fillVial(canvas,Math.min(100,Math.max(0,first.used))));
-    windows.forEach((w,i)=>{
-      if (!Number.isFinite(w?.used)) return;
-      const amount=Math.min(100,Math.max(0,100-w.used));
-      const title=el('div','pair');
-      title.append(el('span','',quotaDuration(w.minutes,i)),el('b','',`${text('剩余','Left')} ${amount}%`));
-      const bar=el('progress');bar.max=100;bar.value=amount;bar.setAttribute('aria-label',title.textContent);
-      bar.dataset.pace=amount<=15?'low':amount<=35?'tight':'ok';
-      details.append(title,bar);
-      if (w.reset) details.append(el('small','',text('重置 ','Resets ')+new Date(w.reset*1000).toLocaleString(prefs.language,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})));
-    });
-    if (!compact) row.append(canvas);
-    row.append(details);group.append(row);
+    const row=quotaGroup(limit,compact);
+    if (row) group.append(row);
   }
   if (!usage?.limits?.length) group.append(el('span','ctrl-desc',status==='loading' ? text('正在读取配额…','Reading limits…') : status==='signIn' ?
     text('Codex 要求使用 ChatGPT 登录后才能读取配额。','Codex requires ChatGPT sign-in to read rate limits.') : text('当前连接未提供配额。','No limits available for this connection.')));

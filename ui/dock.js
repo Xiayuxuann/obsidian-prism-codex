@@ -183,7 +183,7 @@ function renderBody() {
   mascotSettings();
   codexControls();
   section('ai',text('用量显示','Usage display'),[
-    check('dashboard','新聊天看板','New chat dashboard'),check('meter','聊天框用量试管','Composer meter'),
+    check('dashboard','新聊天看板','New chat dashboard'),check('meter','上下文用量胶囊','Context capsule'),
     check('localStats','读取本地会话统计','Read local session statistics')
   ]);
   section('ai',text('Codex 互动','Codex interactions'),[

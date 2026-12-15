@@ -8,11 +8,11 @@
 
 [English](../README.md) · **简体中文**
 
-右侧 Prism Dock · 像素伙伴 · 对话区涟漪 · 动态壁纸 · 模型配额 · 上下文与缓存试管
+右侧 Prism Dock · 像素伙伴 · 对话区涟漪 · 动态壁纸 · 模型配额 · 上下文与缓存胶囊
 
 [快速安装指南](#快速安装指南) · [观看演示](../assets/demo/prism-codex.mp4) · [版本下载](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [反馈问题](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](../LICENSE)
 
-[![新聊天看板、像素伙伴、上下文试管与控制坞演示](../assets/demo/preview.webp)](../assets/demo/prism-codex.mp4)
+[![新聊天看板、像素伙伴、上下文胶囊与控制坞演示](../assets/demo/preview.webp)](../assets/demo/prism-codex.mp4)
 
 <sub>约 23 秒的演示使用本项目的实际界面代码录制。工作区、对话和用量数据均为示例。[下载 MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4)</sub>
 
@@ -25,7 +25,7 @@
 ## 功能亮点
 
 - **新聊天看板** 提供概览、模型和配额三个视图，汇总本机 Token 用量、可选模型和 Codex 返回的剩余额度。
-- **上下文试管** 显示最近一次上报的上下文用量占模型窗口的比例。点击后可查看缓存命中率，切换最近一次与会话平均。
+- **上下文胶囊** 显示最近一次上报的上下文用量占模型窗口的比例。点击后可查看缓存命中率，切换最近一次与会话平均。
 - **像素伙伴** 常驻输入框上方，支持拖动、切换阵容、加入迷你伙伴，还可以开启冬日装扮和打字落雪。
 - **对话区光效** 将辉光、字符涟漪和本地图片或视频壁纸限制在聊天区域。可调节强度、限制帧率，或在窗口失焦时暂停。
 - **右侧 Prism Dock** 提供六个页签、搜索和宽度调节。主题通过 Codex 自身的外观设置切换。模型和推理强度在点击保存后写入 Codex 默认配置。
@@ -88,7 +88,7 @@ npm run install:plugin
 
 **窗口如何跟随 Codex？** Windows 辅助进程通过 UI Automation 读取对话区和输入框的位置，在已有窗口上方绘制 WebView2 透明层。保留原生启动入口，无需额外的 Codex 启动器。当前尚未内嵌到 Codex DOM，快速缩放可能有短暂延迟。客户端升级改变控件结构后，定位与主题操作可能需要适配。
 
-**找不到图标怎么办？** 打开 Codex 后运行 `npm run status`，检查 `installed`、`daemonAlive` 和 `attached`。按 **Alt+Shift+P** 打开控制坞，在 **工作区 → 棱镜图标右边距** 调整位置。新聊天看板和试管可在 **AI → 用量显示** 分别开关。
+**找不到图标怎么办？** 打开 Codex 后运行 `npm run status`，检查 `installed`、`daemonAlive` 和 `attached`。按 **Alt+Shift+P** 打开控制坞，在 **工作区 → 棱镜图标右边距** 调整位置。新聊天看板和上下文胶囊可在 **AI → 用量显示** 分别开关。
 
 ## 许可与致谢
 

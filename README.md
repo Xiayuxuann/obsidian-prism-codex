@@ -12,7 +12,7 @@ Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quota
 
 [Quick Start](#quick-start) · [Watch the demo](assets/demo/prism-codex.mp4) · [Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [Issues](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](LICENSE)
 
-[![Demo of Home Studio, draggable companions, context vial and Prism Dock](assets/demo/preview.webp)](assets/demo/prism-codex.mp4)
+[![Demo of Home Studio, draggable companions, context capsule and Prism Dock](assets/demo/preview.webp)](assets/demo/prism-codex.mp4)
 
 <sub>23-second recording of this port's UI in a fictional workspace with sample usage data. [Download the MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4)</sub>
 
@@ -25,7 +25,7 @@ This independent community port is based on [Obsidian Prism by RMvdesi and contr
 ## Highlights
 
 - **Home Studio** brings Overview, Models and Quotas to New Chat. See local token totals, available models and the remaining time-window allowances reported by Codex.
-- **Context vial** shows the last reported context size relative to the model's window. Open the vial to compare the latest cache hit rate with the conversation average.
+- **Context capsule** shows the last reported context size relative to the model's window. Open it to compare the latest cache hit rate with the conversation average.
 - **Pixel companions** live above the composer. Drag them, change the lineup, add minis or enable winter outfits and typing snow.
 - **Light and motion** stay within the chat pane. Choose a local image or video, change the ripple intensity, cap the frame rate or pause effects when Codex loses focus.
 - **Prism Dock** has six tabs, search and a resizable panel. Theme controls use Codex's own appearance settings. Model changes are written to Codex defaults only when you save them.
@@ -42,7 +42,7 @@ Codex supplies the pool names, time windows and reset times. Several models may 
 
 ### Context and cache
 
-![Context vial with latest cache hit rate, token counts and quota windows](assets/demo/usage.png)
+![Context capsule with latest cache hit rate, token counts and quota windows](assets/demo/usage.png)
 
 **Latest** uses the most recent token sample. **Average** divides all cached input tokens by all input tokens in this conversation. The cache percentage measures reuse. Account credits, when available, appear separately.
 
@@ -88,7 +88,7 @@ To remove Prism and its startup entry, run `npm run uninstall:plugin`. The insta
 
 **How does the window follow Codex?** A Windows helper draws a transparent WebView2 surface over the existing window. Windows UI Automation provides the chat and composer bounds. The helper does not modify the Codex DOM or create a separate Codex launcher. Fast resizing may still show a delay. A client update that changes accessible controls can affect positioning and theme controls.
 
-**Where is the icon?** With Codex open, run `npm run status`. Check `installed`, `daemonAlive` and `attached`. Try **Alt+Shift+P** and adjust **Workspace → Icon right inset**. Home Studio and the vial have separate switches in **AI → Usage display**.
+**Where is the icon?** With Codex open, run `npm run status`. Check `installed`, `daemonAlive` and `attached`. Try **Alt+Shift+P** and adjust **Workspace → Icon right inset**. Home Studio and the context capsule have separate switches in **AI → Usage display**.
 
 ## License and credits
 
