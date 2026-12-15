@@ -1,0 +1,41 @@
+# Windows community port, 2026-12-15. GPL-3.0-only.
+name: Windows release
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check version and run tests
+        shell: pwsh
+        run: |
+          $package = Get-Content -Raw package.json | ConvertFrom-Json
+          if ($env:GITHUB_REF_NAME -ne "v$($package.version)") { throw 'Tag must match package.json' }
+          node --test tests/*.test.cjs
+      - name: Build Windows installer
+        shell: powershell
+        run: .\build.ps1
+      - name: Publish installer and checksum with corresponding source
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @"
+          Community port for Windows x64 by Xiayuxuann. Based on [Obsidian Prism by RMvdesi and contributors](https://github.com/RMvdesi/obsidian-prism). No endorsement by OpenAI or the upstream authors.
+
+          [English guide](https://github.com/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_REF_NAME/README.md) | [简体中文](https://github.com/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_REF_NAME/docs/README.zh-CN.md) | [Full corresponding source, GPL-3.0-only](https://github.com/$env:GITHUB_REPOSITORY/archive/refs/tags/$env:GITHUB_REF_NAME.zip)
+
+          The installer is unsigned. Verify its SHA-256 against SHA256SUMS.txt before installing.
+          "@
+          gh release create $env:GITHUB_REF_NAME dist/obsidian-prism-codex-installer.exe dist/SHA256SUMS.txt --repo $env:GITHUB_REPOSITORY --verify-tag --title "Obsidian Prism for Codex $env:GITHUB_REF_NAME" --notes $notes
