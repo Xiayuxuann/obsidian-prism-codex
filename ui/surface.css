@@ -1,10 +1,18 @@
 /* Codex adaptation of Obsidian Prism's stage styles, 2026-12-15. GPL-3.0-only. */
 html, body { margin:0; width:100%; height:100%; overflow:hidden; background:transparent; font:13px 'Segoe UI','Microsoft YaHei UI',sans-serif; user-select:none }
 body { pointer-events:none }
+#conversation { position:absolute; overflow:hidden; contain:paint; pointer-events:none }
+[hidden] { display:none!important }
 #light, #wall, #wall>* , #horizon, #waves { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
-#light { top:32px; height:auto; overflow:hidden; pointer-events:none; mask-image:linear-gradient(to bottom,#000 0%,#0009 28%,#0008 72%,#000 100%) }
+#light { overflow:hidden; pointer-events:none; mask-image:linear-gradient(to bottom,#000 0%,#0009 28%,#0008 72%,#000 100%) }
+#conversation[data-home="1"] #light { mask-image:none }
 #wall { overflow:hidden }
+#snow { position:absolute; pointer-events:none; z-index:23; height:112px }
+#snow > div { height:6px; width:100% }
+#snow canvas { width:100%; height:112px; position:absolute; inset:0 }
 #prism { pointer-events:auto; display:grid; place-items:center; border:0; border-radius:6px; background:transparent; padding:0; color:var(--trigger, #aaa); position:fixed; right:var(--icon-right, 151px); top:2px; width:28px; height:28px; cursor:pointer; z-index:9989; transition:background .12s,color .12s,transform .12s }
+/* Nonzero alpha lets Windows hit-test the gaps within the transparent icon. */
+body #prism { background:rgba(127,127,127,.012) }
 #prism:hover, #prism[aria-expanded=true] { background:#8883; color:var(--accent) }
 #prism:active { transform:scale(.94) }
 #prism:focus-visible { outline:2px solid var(--accent) }
@@ -12,6 +20,8 @@ body { pointer-events:none }
 .ag-cs-codex-backdrop { pointer-events:auto; z-index:11000!important }
 #companions { position:absolute; height:84px; z-index:22; pointer-events:none; user-select:none; overflow:visible; transform-origin:bottom left; --ag-e1:cubic-bezier(.22,1,.36,1) }
 .ag-v2-mascot-actor { position:absolute; inset:auto auto 0 0; width:96px; height:84px; pointer-events:auto; cursor:grab; touch-action:none; transition:transform .22s var(--ag-e1); outline:0 }
+.ag-v2-mascot-actor::before { content:''; position:absolute; inset:18px 12px 0; background:rgba(127,127,127,.012) }
+.ag-v2-mini-crab-canvas { background:rgba(127,127,127,.012) }
 .ag-v2-mascot-actor::after { content:''; position:absolute; left:50%; bottom:5px; width:44px; height:8px; transform:translateX(-50%); border-radius:50%; background:radial-gradient(ellipse,#0006,#0002 58%,#0000); pointer-events:none; z-index:0 }
 .ag-v2-mascot-canvas { position:relative; z-index:1; width:96px; height:84px; display:block; image-rendering:pixelated; pointer-events:none }
 .ag-v2-mini-pile { position:absolute; left:12px; bottom:1px; height:32px; display:none; align-items:flex-end; pointer-events:none; z-index:20 }

@@ -77,7 +77,7 @@ function renderDock() {
   const preview=tool('peek','按住预览','Hold to preview',()=>{});
   preview.onpointerdown=e=>{preview.setPointerCapture(e.pointerId);sheet.classList.add('is-peeking');};
   preview.onlostpointercapture=()=>sheet.classList.remove('is-peeking');
-  actions.append(tool(dark?'theme':'sun','切换深浅色','Toggle theme',()=>change('theme',dark?'crystal':'obsidian')),preview,pin,tool('close','关闭','Close',()=>toggle(false)));
+  actions.append(tool(dark?'theme':'sun','切换 Codex 深浅色','Toggle Codex theme',()=>applyTheme(dark?'crystal':'obsidian')),preview,pin,tool('close','关闭','Close',()=>toggle(false)));
   top.append(el('h2','dock-title',text(...tabs[tab])),actions);
   const search = el('div','dock-search-wrap');
   const input = el('input','dock-search-input'); input.type='search';input.value=query;
@@ -145,7 +145,7 @@ function themePalette() {
     ['charcoal','暖调炭黑','Warm Charcoal','#201f1e','#34312e','#dbd8d3'],
     ['crystal','日光水晶','Daylight Crystal','#fbfcff','#e7ebf2','#30333d'],
     ['alabaster','暖白瓷','Warm Alabaster','#fffcf5','#f1ede5','#4e473e']]) {
-    const item=button(text(zh,en),()=>change('theme',value),'theme');
+    const item=button(text(zh,en),()=>applyTheme(value),'theme');
     const sample=el('div','sample');sample.style.cssText=`--bg:${bg};--side:${side};--fg:${fg}`;
     sample.append(el('i')); item.prepend(sample);item.setAttribute('aria-pressed',String(value===prefs.theme));palette.append(item);
   }
@@ -160,13 +160,14 @@ function swatches() {
   return group;
 }
 function renderBody() {
+  releaseVials();
   main.replaceChildren();
-  section('appearance',text('主题与配色','Themes & color'),[
+  section('appearance',text('Codex 全局主题','Codex theme'),[
     ['theme','',themePalette,'外观 配色 深色 暖色 主题 theme'],
     ['theme',text('跟随系统','Follow system'),()=>{
-      const b=button('Auto',()=>change('theme',prefs.theme==='auto'?(dark?'obsidian':'crystal'):'auto'),'prism-switch');
+      const b=button('Auto',()=>applyTheme(prefs.theme==='auto'?(dark?'obsidian':'crystal'):'auto'),'prism-switch');
       b.textContent='';b.setAttribute('role','switch');b.setAttribute('aria-checked',String(prefs.theme==='auto'));return b;
-    }],['accent',text('强调色','Accent'),swatches]
+    }],['accent',text('光效强调色','Effect accent'),swatches]
   ]);
   section('appearance',text('光效与动效','Light & motion'),[
     check('glow','地平线辉光','Horizon glow'), check('ripple','字符涟漪','Glyph ripples'),
@@ -180,18 +181,19 @@ function renderBody() {
     range('offset','桌宠垂直偏移','Vertical adjustment',-180,80,' px'),range('shift','桌宠水平偏移','Horizontal adjustment',-320,320,' px')
   ]);
   mascotSettings();
+  codexControls();
   section('ai',text('Codex 互动','Codex interactions'),[
     check('typing','打字回应','Typing response'),check('reaction','指针回应','Pointer response'),
-    commands('typing reaction', [['预览打字','Preview typing',()=>stage?.onUserType('!')],['预览完成','Preview completion',()=>stage?.notify('complete')]])
+    commands('typing reaction', [['预览打字','Preview typing',()=>typing(true)],['预览完成','Preview completion',()=>stage?.notify('complete')]])
   ]);
-  section('system',text('偏好设置','Preferences'),[
-    pick('language','界面语言','Language',{'zh-CN':'简体中文',en:'English'}),
+  section('system',text('Prism 偏好设置','Prism preferences'),[
+    pick('language','面板语言','Panel language',{'zh-CN':'简体中文',en:'English'}),
     pick('fps','光效帧率上限','Effect FPS limit',{15:'15 FPS',30:'30 FPS',60:'60 FPS',120:'120 FPS'}),
     check('pause','失焦时暂停','Pause on blur')
   ]);
   section('system',text('模块管理','Modules'),[check('hideWallpaper','隐藏壁纸模块','Hide wallpaper'),check('hideMascot','隐藏桌宠模块','Hide mascots'),check('hideAI','隐藏 AI 模块','Hide AI')]);
   section('system',text('维护','Maintenance'),[commands('reset',[
-    ['恢复默认设置','Restore defaults',()=>{const previous={...prefs};restore(defaults);toast(text('设置已重置','Restored defaults'),()=>restore(previous));}],
+    ['重置 Prism','Reset Prism',()=>{const previous={...prefs};restore({...defaults,theme:prefs.theme});toast(text('设置已重置','Restored defaults'),()=>restore(previous));}],
     ['退出 Prism','Quit Prism',()=>send('stop')]
   ])]);
   if (!main.childElementCount) main.append(el('div','empty',text('没有匹配的设置','No matching settings')));
@@ -210,14 +212,18 @@ handle.onpointermove=e=>{if (handle.hasPointerCapture(e.pointerId)) change('widt
 handle.onlostpointercapture=()=>{sheet.classList.remove('is-resizing');renderDock();};
 handle.ondblclick=()=>change('width',420);
 addEventListener('keydown', e=>{
-  if (document.querySelector('.ag-cs-codex-backdrop')) return;
+  if (e.defaultPrevented || document.querySelector('.ag-cs-codex-backdrop')) return;
   if (e.altKey && e.shiftKey && e.code==='KeyP') { e.preventDefault();toggle();return; }
   if (!open) return;
   if (e.key==='Escape') {toggle(false);return;}
   if (shadow.activeElement?.matches('input,select')) return;
   const id=Object.keys(tabs)[Number(e.key)-1]; if (id && !prefs[modules[id]]) go(id);
 });
-window.addEventListener('blur',()=>{if (open && !prefs.pinned && !selectingFile) toggle(false);});
+// WebView2 may transiently lose focus while Windows activates its owner.
+function closeUnpinned() {
+  if (open && !prefs.pinned && !selectingFile && !document.querySelector('.ag-cs-codex-backdrop')) toggle(false);
+}
+if (!bridge) window.addEventListener('blur',closeUnpinned);
 apply();
 loadWallpaper().catch(fail);
 send('ready');

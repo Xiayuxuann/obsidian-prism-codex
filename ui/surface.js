@@ -29,27 +29,59 @@ const dock = $('dock');
 const trigger = $('prism');
 const pets = $('companions');
 const light = $('light');
+const conversation = $('conversation');
 const darkMedia = matchMedia('(prefers-color-scheme:dark)');
 const reduceMedia = matchMedia('(prefers-reduced-motion:reduce)');
 const colors = { default:'#71a7fa', cobalt:'#3284f6', iris:'#9370eb', amber:'#d89232', mono:'#999999', warm:'#dd7451' };
-let active = !bridge, editor, stage, dark, still, previousZones = '', open = false;
-let timer, frame, lastPaint = 0, lastWave = 0, until = 0, field, waves, glow, pointer;
+let active = !bridge, editor, thread, pane, stage, snowfall, dark, still, previousZones = '', open = false, home = false;
+let timer, frame, lastPaint = 0, lastWave = 0, until = 0, field, waves, glow, pointer, resizeTimer;
 trigger.append(icon('prism'));
 const isZh = () => prefs.language === 'zh-CN';
 const text = (zh,en) => isZh() ? zh : en;
 
 function locate() {
-  const valid = editor && editor.w > 120 && editor.x >= 0 && editor.y > 42 && editor.y < innerHeight;
-  const w = Math.min(innerWidth - 12, valid ? editor.w : Math.min(740, innerWidth * .64));
-  const x = valid ? editor.x : Math.max(6, (innerWidth-w)*.78);
-  const y = valid ? editor.y-4 : innerHeight-105;
-  pets.style.width = `${w}px`;
-  pets.style.left = `${Math.max(0, Math.min(innerWidth-w, x+prefs.shift))}px`;
-  pets.style.top = `${Math.max(0, Math.min(innerHeight-84, y-84+prefs.offset))}px`;
   trigger.style.right = `${Math.min(prefs.inset, Math.max(0, innerWidth-30))}px`;
+  const area = thread ?? (bridge ? null : {x:0,y:32,w:innerWidth,h:innerHeight-32});
+  const width = area && Math.min(area.w,innerWidth-area.x);
+  const height = area && Math.min(area.h,innerHeight-area.y);
+  if (!area || !(width>120 && height>80 && area.x>=0 && area.y>=0)) {
+    pane = pointer = null;
+    conversation.hidden = true;
+    reportZones();
+    return;
+  }
+  const entering = !pane || home !== pane.home;
+  const resized = width !== pane?.w || height !== pane?.h || entering;
+  pane = {x:area.x,y:area.y,w:width,h:height,home};
+  conversation.dataset.home = home ? '1' : '0';
+  conversation.hidden = false;
+  Object.assign(conversation.style,{left:`${pane.x}px`,top:`${pane.y}px`,width:`${width}px`,height:`${height}px`});
+  const valid = editor && editor.w > 100 && editor.y >= pane.y && editor.y < pane.y+height;
+  const w = Math.min(width-12, valid ? editor.w : Math.min(740, width*.64));
+  const x = valid ? editor.x-pane.x : (width-w)/2;
+  const y = valid ? editor.y-pane.y-4 : height-105;
+  pets.style.width = `${w}px`;
+  pets.style.left = `${Math.max(0,Math.min(width-w,x+prefs.shift))}px`;
+  pets.style.top = `${Math.max(0,Math.min(height-84,y-84+prefs.offset))}px`;
+  const snow = $('snow');
+  snow.style.left = pets.style.left;
+  snow.style.width = pets.style.width;
+  snow.style.top = `${parseFloat(pets.style.top)+62}px`;
+  snowfall?.invalidateRects();
   if (stage) {
-    const reserve = open ? Math.max(0, x+w-innerWidth+prefs.width) : 0;
+    const reserve = open ? Math.max(0, pets.getBoundingClientRect().right-innerWidth+prefs.width) : 0;
     stage.setState({rightReserveWidth:Math.min(reserve, Math.max(0, w-240))});
+  }
+  if (resized) {
+    pointer = null;
+    clearTimeout(resizeTimer);
+    // CSS clips every frame. Only reallocate the WebGL grid after the resize settles.
+    if (entering) resizeFX();
+    else resizeTimer = setTimeout(resizeFX,85);
+    if (home && entering && !still && prefs.ripple) {
+      waves.disturb(width*.5/core.RIPPLE.cellWidth,height*.54/core.RIPPLE.cellHeight,{amplitudeScale:1});
+      animate(2200);
+    }
   }
   reportZones();
 }
@@ -65,12 +97,15 @@ function reportZones() {
     const sheet = dock.shadowRoot?.querySelector('.prism-dock');
     if (sheet) zones.push([Math.floor(innerWidth - sheet.offsetWidth - 4),32,innerWidth,innerHeight]);
   }
-  if (!pets.hidden) {
-    pets.querySelectorAll('.ag-v2-mascot-actor').forEach(el => {
+  if (pane && !pets.hidden) {
+    pets.querySelectorAll('.ag-v2-mascot-actor,.ag-v2-mini-crab-canvas').forEach(el => {
       const b = el.getBoundingClientRect();
-      zones.push([b.left+18,b.top+28,b.right-18,b.bottom-4].map(Math.round));
+      if (!b.width || !b.height) return;
+      const mini = el.matches('canvas');
+      const left = Math.max(pane.x,b.left+(mini ? 0:12)), top = Math.max(pane.y,b.top+(mini ? 0:18));
+      const right = Math.min(pane.x+pane.w,b.right-(mini ? 0:12)), bottom = Math.min(pane.y+pane.h,b.bottom);
+      if (right > left && bottom > top) zones.push([left,top,right,bottom].map(Math.round));
     });
-    pets.querySelectorAll('.ag-v2-mini-crab-canvas').forEach(el => rect(el,2));
   }
   if (document.querySelector('.ag-cs-codex-backdrop')) zones.push([0,0,innerWidth,innerHeight]);
   const next = JSON.stringify(zones);
@@ -78,6 +113,11 @@ function reportZones() {
 }
 function refreshStage() {
   pets.hidden = !prefs.enabled || prefs.hideMascot || prefs.roster === 'off';
+  $('snow').hidden = pets.hidden || !prefs.winter || still;
+  if ($('snow').hidden) { snowfall?.destroy(); snowfall=null; }
+  else snowfall ??= window.__agPrismSnowEnhancerFactory.mountHolidaySnowEnhancer({
+    measureSnowCoverage:()=>({globalLoad:.85,localLoad:.9})
+  });
   if (pets.hidden) { stage?.dispose(); stage = null; return; }
   const state = {camp:'gpt', mascot:prefs.roster, winter:prefs.winter, reducedMotion:still};
   if (!stage) stage = rig.mountDualMascotStage(pets, state);
@@ -89,15 +129,17 @@ function syncVisibility(value) {
   const asleep = !active && prefs.pause;
   app.dataset.agCsWinBlur = asleep ? '1' : '0';
   stage?.notify('host-sleep', {sleep:asleep, on:asleep});
+  snowfall?.syncState();
   const video = $('wall').querySelector('video');
   if (video) {
     if (asleep || still || !prefs.wallpaper || prefs.hideWallpaper) video.pause();
     else video.play().catch(fail);
   }
   clearInterval(timer);
-  if (!asleep) { reportZones(); if (bridge) timer = setInterval(reportZones, 90); animate(420); }
+  if (!asleep) { reportZones(); if (bridge) timer = setInterval(reportZones, 40); animate(420); }
 }
 function resizeFX() {
+  if (!pane) return;
   const w = Math.max(light.clientWidth, 1), h = Math.max(light.clientHeight, 1);
   const dpr = Math.min(devicePixelRatio, 1.5);
   if (prefs.glow) {
@@ -116,23 +158,23 @@ function resizeFX() {
   animate(300);
 }
 function animate(ms) {
-  if ((!active && prefs.pause) || (!prefs.glow && !prefs.ripple)) return;
+  if (!pane || (!active && prefs.pause) || (!prefs.glow && !prefs.ripple)) return;
   until = Math.max(until, performance.now()+ms);
   if (!frame) frame = requestAnimationFrame(paint);
 }
 function paint(now) {
   frame = null;
-  if (!active && prefs.pause) return;
+  if (!pane || (!active && prefs.pause)) return;
   if (now-lastPaint >= 1000/prefs.fps-1 || still) {
     const ambient = prefs.ambient/100;
     const spectrum = prefs.accent;
-    if (prefs.glow && glow) glow.draw(now, {dark,still,spectrum,ambientIntensity:ambient,strength:ambient,reach:.47,prism:.48});
+    if (prefs.glow && glow) glow.draw(now, {dark,still,spectrum,conv:!home,ambientIntensity:ambient,strength:home ? 1 : ambient,reach:home ? .65 : .47,prism:.48});
     if (prefs.ripple && field) {
       if (!still) waves.advance(Math.min(.05,(now-lastPaint)/1000), 12);
       const strength = pointer && !still ? Math.max(0, 1-(now-pointer.time)/760) : 0;
-      field.draw(now, {dark, conv:true, spectrum, ink:dark?[146,148,156]:[104,114,134],
+      field.draw(now, {dark, conv:!home, spectrum, ink:dark?[146,148,156]:[104,114,134],
         wave:dark?[214,218,228]:[37,99,235], fontFamily:'Consolas, monospace',
-        ambientIntensity:ambient, alphaScale:.48*ambient, prismStrength:ambient,
+        ambientIntensity:ambient, alphaScale:(home ? .77 : .48)*ambient, prismStrength:ambient,
         aura:{active:!!strength, x:pointer?.x||0, y:pointer?.y||0, radius:142, strength:strength*ambient}
       },still);
     }
@@ -141,13 +183,15 @@ function paint(now) {
   if (!still && until>now) frame = requestAnimationFrame(paint);
 }
 function motion(x,y,burst = false) {
-  if (still || !active || y < 32 || (open && x >= innerWidth-prefs.width)) return;
+  if (still || !active || !pane || (open && x >= innerWidth-prefs.width)) return;
+  const localX=x-pane.x, localY=y-pane.y;
+  if (localX < 0 || localY < 0 || localX >= pane.w || localY >= pane.h) return;
   const time = performance.now();
   if (!burst && time-lastWave<80) return;
   lastWave=time;
-  pointer = {x, y:y-32, time};
+  pointer = {x:localX, y:localY, time};
   if (waves && prefs.ripple) {
-    waves.disturb(x/core.RIPPLE.cellWidth,(y-32)/core.RIPPLE.cellHeight,{wake:!burst,amplitudeScale:burst?1:.35});
+    waves.disturb(localX/core.RIPPLE.cellWidth,localY/core.RIPPLE.cellHeight,{wake:!burst,amplitudeScale:burst?1:.35});
     animate(burst ? 2250 : 1220);
   }
   const pos = pets.getBoundingClientRect();
@@ -177,7 +221,7 @@ function apply(name) {
   if ($('wall').firstChild) $('wall').firstChild.style.objectFit = prefs.fit;
   if (!name || ['roster','enabled','hideMascot','winter','motion','reduced','habitat'].includes(name)) refreshStage();
   locate();
-  if (!name || ['ripple','glow'].includes(name)) resizeFX();
+  if (['ripple','glow'].includes(name) || (!name && (!field || !glow))) resizeFX();
   field?.invalidate(); glow?.invalidate();
   syncVisibility(active);
 }
@@ -186,26 +230,36 @@ function update(name,value) {
   localStorage.setItem(key, JSON.stringify(prefs));
   apply(name);
 }
+function typing(preview=false) {
+  if (!pane || (!prefs.typing && !preview)) return;
+  stage?.onUserType(preview?'!':'');
+  snowfall?.triggerTypingShed($('snow'), {caretRatio:.15+Math.random()*.7});
+  motion(pane.x+pets.offsetLeft+100,pane.y+pets.offsetTop+80,true);
+}
 function toggle(next = !open) {
   open = next;
   dock.dataset.dockOpen = next ? '1':'0';
   trigger.setAttribute('aria-expanded', String(next));
   if (next) renderDock();
+  else releaseVials();
   locate();
 }
+trigger.onpointerdown = e => { if (e.button===0) trigger.setPointerCapture(e.pointerId); };
 trigger.onclick = () => toggle();
 bridge?.addEventListener('message', ({data}) => {
   switch(data.type) {
     case 'active': syncVisibility(data.value); break;
-    case 'composer': editor=data; locate(); break;
+    case 'layout': editor=data.composer; thread=data.thread; home=!!data.home; locate(); break;
     case 'toggle': toggle(); break;
-    case 'typing': if (prefs.typing) { stage?.onUserType(); motion(pets.offsetLeft+100,pets.offsetTop+80,true); } break;
+    case 'outside': closeUnpinned(); break;
+    case 'typing': typing(); break;
     case 'pointer': motion(data.x,data.y); break;
   }
 });
 if (!bridge) addEventListener('pointermove', e => motion(e.clientX,e.clientY));
 addEventListener('pointerdown', () => send('drag'),true);
-for (const event of ['pointerup','pointercancel','blur']) addEventListener(event, () => send('release'),true);
-addEventListener('resize', () => { locate(); resizeFX(); });
+for (const event of ['pointerup','pointercancel','lostpointercapture']) addEventListener(event, () => send('release'),true);
+addEventListener('blur', () => send('release'));
+addEventListener('resize', locate);
 for (const media of [reduceMedia,darkMedia]) media.addEventListener('change', () => apply());
-addEventListener('pagehide', () => { stage?.dispose(); field?.dispose(); glow?.dispose(); clearInterval(timer); });
+addEventListener('pagehide', () => { stage?.dispose(); snowfall?.destroy(); field?.dispose(); glow?.dispose(); clearInterval(timer); });

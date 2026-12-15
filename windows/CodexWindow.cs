@@ -6,13 +6,20 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Automation;
+using Rect = System.Windows.Rect;
 
 internal static class Native {
     [StructLayout(LayoutKind.Sequential)] internal struct Point { public int X,Y; }
     [StructLayout(LayoutKind.Sequential)] internal struct Rect { public int Left,Top,Right,Bottom; }
     [DllImport("user32")] internal static extern IntPtr GetForegroundWindow();
+    [DllImport("user32")] internal static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32")] internal static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    internal delegate void LocationHandler(IntPtr hook, uint kind, IntPtr hwnd, int id, int child, uint thread, uint time);
+    [DllImport("user32")] internal static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, LocationHandler callback, uint pid, uint thread, uint flags);
+    [DllImport("user32")] internal static extern bool UnhookWinEvent(IntPtr hook);
     [DllImport("user32")] internal static extern IntPtr GetParent(IntPtr hwnd);
     [DllImport("user32")] internal static extern bool ClientToScreen(IntPtr hwnd, ref Point point);
+    [DllImport("user32")] internal static extern bool GetCursorPos(out Point point);
     [DllImport("user32")] internal static extern bool ShowWindow(IntPtr hwnd, int command);
     [DllImport("user32")] internal static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32")] internal static extern bool IsWindowVisible(IntPtr hwnd);
@@ -44,52 +51,90 @@ internal static class Native {
     }
 }
 
-// The only host UI data used here are the composer's bounds and change events.
-// UI Automation runs on the pool so a busy renderer cannot block input.
+// Match the visible editor to its own transcript, never a sidebar or another pane.
+// UI Automation runs off the input thread and never requests the editor's value.
 internal sealed class Composer : IDisposable {
     readonly IntPtr host;
-    AutomationElement editor;
+    AutomationElement editor, thread;
+    bool home;
     volatile bool disposed;
-    int busy, typed;
+    int busy, typed, dirty = 1;
     public Composer(IntPtr host) { this.host = host; }
     public bool TakeTyping() { return Interlocked.Exchange(ref typed, 0) != 0; }
+    public bool Changed { get { return Volatile.Read(ref dirty) != 0; } }
+    void ChangedBounds(object sender, AutomationPropertyChangedEventArgs args) { Interlocked.Exchange(ref dirty, 1); }
+    void Watch(AutomationElement element, bool add) {
+        if (element == null) return;
+        try {
+            if (add) Automation.AddAutomationPropertyChangedEventHandler(element, TreeScope.Element, ChangedBounds,
+                AutomationElement.BoundingRectangleProperty, AutomationElement.IsOffscreenProperty);
+            else Automation.RemoveAutomationPropertyChangedEventHandler(element, ChangedBounds);
+        } catch (Exception) { /* Some Chromium builds expose only polling. */ }
+    }
     void Edited(object sender, AutomationEventArgs args) { Interlocked.Exchange(ref typed, 1); }
     void Detach() {
+        Watch(editor, false); Watch(thread, false);
+        thread = null;
+        home = false;
         if (editor == null) return;
         try { Automation.RemoveAutomationEventHandler(TextPattern.TextChangedEvent, editor, Edited); }
         catch (Exception) { /* The page may already be gone. */ }
         editor = null;
     }
-    public async void Measure(Action<int,int,int> update) {
+    static bool HasClass(AutomationElement el, string token) {
+        return (" " + el.Current.ClassName + " ").Contains(" " + token + " ");
+    }
+    void FindThread() {
+        var root = AutomationElement.FromHandle(host);
+        var fields = root.FindAll(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+        foreach (AutomationElement field in fields) {
+            if (!HasClass(field, "ProseMirror") || field.Current.IsOffscreen) continue;
+            var node = field;
+            for (int depth = 0; depth < 32; depth++) {
+                node = TreeWalker.RawViewWalker.GetParent(node);
+                if (node == null || node.Current.NativeWindowHandle == host.ToInt64()) break;
+                bool isHome = HasClass(node, "group/home-composer-layout");
+                if (!isHome && !HasClass(node, "group/thread-scroll-layout")) continue;
+                editor = field;
+                thread = node;
+                home = isHome;
+                if (home) {
+                    var parent = TreeWalker.RawViewWalker.GetParent(node);
+                    if (parent != null && HasClass(parent, "[container-name:home-main-content]")) thread = parent;
+                }
+                try { Automation.AddAutomationEventHandler(TextPattern.TextChangedEvent, editor, TreeScope.Element, Edited); }
+                catch (InvalidOperationException) {}
+                Watch(editor, true); Watch(thread, true);
+                return;
+            }
+        }
+    }
+    public async void Measure(Action<Rect,Rect,bool> update) {
         if (disposed || Interlocked.Exchange(ref busy, 1) != 0) return;
+        Interlocked.Exchange(ref dirty, 0);
         try {
-            var bounds = await Task.Run(() => {
-                try {
-                    if (editor == null) {
-                        var root = AutomationElement.FromHandle(host);
-                        var fields = root.FindAll(TreeScope.Descendants,
-                            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
-                        foreach (AutomationElement field in fields) {
-                            var classes = " " + field.Current.ClassName + " ";
-                            if (classes.Contains(" ProseMirror ") && !field.Current.IsOffscreen) {
-                                editor = field;
-                                break;
-                            }
-                        }
-                        if (editor == null) return System.Windows.Rect.Empty;
-                        try { Automation.AddAutomationEventHandler(TextPattern.TextChangedEvent, editor, TreeScope.Element, Edited); }
-                        catch (InvalidOperationException) {}
-                    }
+            Rect input = Rect.Empty, pane = Rect.Empty;
+            await Task.Run(() => {
+                // On navigation Chromium destroys the old editor. Resolve its replacement immediately.
+                for (int attempt = 0; attempt < 2; attempt++) try {
+                    if (editor == null) FindThread();
+                    if (editor == null) return;
                     var b = editor.Current.BoundingRectangle;
-                    if (b.IsEmpty || b.Width < 100) Detach();
-                    return b;
-                } catch (Exception) { Detach(); return System.Windows.Rect.Empty; }
+                    var t = thread.Current.BoundingRectangle;
+                    var origin = new Native.Point();
+                    if (b.IsEmpty || b.Width < 100 || t.IsEmpty || t.Height < 80 || !t.IntersectsWith(b) ||
+                        editor.Current.IsOffscreen || thread.Current.IsOffscreen || !Native.ClientToScreen(host, ref origin)) {
+                        Detach();
+                        continue;
+                    }
+                    input = Rect.Offset(b, -origin.X, -origin.Y);
+                    pane = Rect.Offset(t, -origin.X, -origin.Y);
+                    return;
+                } catch (Exception) { Detach(); }
             });
             if (disposed) { await Task.Run((Action)Detach); return; }
-            if (bounds.IsEmpty) { update(0, 0, 0); return; }
-            var p = new Native.Point { X = (int)bounds.Left, Y = (int)bounds.Top };
-            Native.ScreenToClient(host, ref p);
-            update(p.X, p.Y, (int)bounds.Width);
+            update(input, pane, home);
         } finally { Interlocked.Exchange(ref busy, 0); }
     }
     public void Dispose() {

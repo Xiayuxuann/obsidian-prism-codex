@@ -109,6 +109,7 @@ internal sealed partial class Prism {
         core.WebMessageReceived += Receive;
         core.ProcessFailed += (s,e) => Dispatcher.CurrentDispatcher.BeginInvoke((Action)Detach);
         composer = new Composer(host);
+        FollowHost();
         core.Navigate(Site);
         frame.Interval = TimeSpan.FromMilliseconds(130);
         frame.Start();
@@ -116,19 +117,17 @@ internal sealed partial class Prism {
     }
     async void VerifySurface() {
         // Inspect only the local Prism renderer. No host pixels or text are read.
-        for (int i=0; i<6; i++) {
-            await Task.Delay(1900);
-            if (!ready || child == null || child.IsDisposed) return;
-            var data = await web.CoreWebView2.ExecuteScriptAsync(
-                "({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,active,hidden:document.hidden,icon:trigger.getBoundingClientRect().toJSON(),actors:pets.querySelectorAll('.ag-v2-mascot-actor').length,roster:stage?.getLayoutSnapshot().mascot,field:field?.mode,glow:glow?.mode,open})");
-            if (!ready || child == null || child.IsDisposed) return;
-            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)web.ActualWidth,(int)web.ActualHeight,96,96,PixelFormats.Pbgra32);
-            bmp.Render(web);
-            var line = new byte[bmp.PixelWidth*4*32];
-            bmp.CopyPixels(new Int32Rect(0,0,bmp.PixelWidth,32),line,bmp.PixelWidth*4,0);
-            int n = 0;
-            for(int j=3; j<line.Length; j+=4) if (line[j]>90) n++;
-            Status("Ready child=" + child.Handle + " parent=" + Native.GetParent(child.Handle) + " editor=" + editorWidth + " zones=" + zones.Length + " iconPixels=" + n + " native=" + width + "x" + height + " visible=" + web.IsVisible + " " + data);
+        var surface = web;
+        for (int i=0; i<300; i++) {
+            await Task.Delay(250);
+            if (!ready || web != surface) return;
+            string data;
+            try {
+                data = await surface.CoreWebView2.ExecuteScriptAsync(
+                    "({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,active,icon:trigger.getBoundingClientRect().toJSON(),pane,composer:editor,actors:[...pets.querySelectorAll('.ag-v2-mascot-actor')].map(a=>({...a.getBoundingClientRect().toJSON(),moving:a.dataset.dragging==='1'})),field:field?.mode,glow:glow?.mode,open,tab,quota:typeof usage==='undefined'?null:usage?.limits?.length})");
+            } catch (InvalidOperationException) { return; }
+            if (!ready || web != surface) return;
+            Status("Ready child=" + child.Handle + " parent=" + Native.GetParent(child.Handle) + " zones=" + zones.Length + " interactive=" + interactive + " dragging=" + dragging + " " + data);
         }
     }
     void Detach() {
