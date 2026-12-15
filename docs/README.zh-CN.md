@@ -12,7 +12,7 @@
 
 [快速安装指南](#快速安装指南) · [观看演示](../assets/demo/prism-codex.mp4) · [版本下载](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [反馈问题](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](../LICENSE)
 
-[![新聊天看板、像素伙伴与输入框](../assets/demo/overview.png)](../assets/demo/prism-codex.mp4)
+[![新聊天看板、像素伙伴、上下文试管与控制坞演示](../assets/demo/preview.webp)](../assets/demo/prism-codex.mp4)
 
 <sub>约 23 秒的演示使用本项目的实际界面代码录制。工作区、对话和用量数据均为示例。[下载 MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4)</sub>
 
@@ -32,7 +32,9 @@
 
 ## 界面预览
 
-### 模型与配额
+### 新聊天看板与模型配额
+
+![本地用量汇总与每日用量](../assets/demo/overview.png)
 
 ![五小时与每周配额示例](../assets/demo/quotas.png)
 
@@ -54,13 +56,13 @@
 
 ### 方式一 · Windows 图形安装包
 
-1. 从 [GitHub Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) 下载 `obsidian-prism-codex-installer.exe` 和 `SHA256SUMS.txt`。社区构建暂未签名，请用 `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256` 核对校验值。
+1. 下载 [obsidian-prism-codex-installer.exe](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe) 和 [SHA256SUMS.txt](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt)。社区构建暂未签名，请用 `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256` 核对校验值。
 2. 运行安装器，按需勾选「登录 Windows 时启动 Prism」，点击「安装」。再次打开同一个安装器可更新、修复或卸载。
 3. 从原来的入口打开 Codex。没有开启自启动时，之后可用安装器中的「启动 Prism」手动启动。
 
 ### 方式二 · 源码部署
 
-准备好 Git、Node.js 22 或更高版本及 Windows .NET Framework 4.x 工具，在 PowerShell 中执行
+准备好 Git、Node.js 22 或更高版本及 Windows .NET Framework 4.x 工具，在 PowerShell 中执行以下命令。
 
 ```powershell
 git clone https://github.com/Xiayuxuann/obsidian-prism-codex.git

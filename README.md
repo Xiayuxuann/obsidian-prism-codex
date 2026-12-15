@@ -12,7 +12,7 @@ Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quota
 
 [Quick Start](#quick-start) · [Watch the demo](assets/demo/prism-codex.mp4) · [Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [Issues](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](LICENSE)
 
-[![Home Studio with token totals and model quotas above the composer](assets/demo/overview.png)](assets/demo/prism-codex.mp4)
+[![Demo of Home Studio, draggable companions, context vial and Prism Dock](assets/demo/preview.webp)](assets/demo/prism-codex.mp4)
 
 <sub>23-second recording of this port's UI in a fictional workspace with sample usage data. [Download the MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4)</sub>
 
@@ -32,7 +32,9 @@ This independent community port is based on [Obsidian Prism by RMvdesi and contr
 
 ## Preview
 
-### Model quotas
+### Home Studio and model quotas
+
+![Local usage and daily activity above the New Chat composer](assets/demo/overview.png)
 
 ![Two example quota pools with five-hour and weekly windows](assets/demo/quotas.png)
 
@@ -54,13 +56,13 @@ Use the **Windows x64 Store build of Codex Desktop** with Microsoft Edge WebView
 
 ### Windows installer
 
-1. Download `obsidian-prism-codex-installer.exe` and `SHA256SUMS.txt` from [Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases). The community build is unsigned. Compare the published checksum with `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256`.
+1. Download [obsidian-prism-codex-installer.exe](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe) and [SHA256SUMS.txt](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt). The community build is unsigned. Compare the published checksum with `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256`.
 2. Run the installer. Select **Start Prism at sign-in** for automatic startup, then choose **Install**. The same installer supports repair and uninstall.
 3. Open Codex normally. To start Prism manually later, use **Start Prism** in the installer.
 
 ### Install from source
 
-With Git, Node.js 22+ and the Windows .NET Framework 4.x tools installed, run in PowerShell
+With Git, Node.js 22+ and the Windows .NET Framework 4.x tools installed, run these commands in PowerShell.
 
 ```powershell
 git clone https://github.com/Xiayuxuann/obsidian-prism-codex.git
