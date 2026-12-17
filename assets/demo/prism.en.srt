@@ -1,0 +1,47 @@
+1
+00:00:00,120 --> 00:00:03,461
+I've got four little companions
+living on my Codex chat box.
+
+2
+00:00:03,900 --> 00:00:06,906
+One click sends ripples
+through the letters in the background.
+
+3
+00:00:07,040 --> 00:00:10,212
+Before I start, I check how much
+of my model quota is left.
+
+4
+00:00:10,560 --> 00:00:12,108
+Click the prism in the top right.
+
+5
+00:00:12,460 --> 00:00:14,943
+Daylight by day, Obsidian by night.
+
+6
+00:00:15,440 --> 00:00:16,722
+Let's give them hats.
+
+7
+00:00:17,520 --> 00:00:19,194
+Now it snows when I type.
+
+8
+00:00:20,020 --> 00:00:24,410
+Click here to see context usage
+and the cache hit rate.
+
+9
+00:00:24,980 --> 00:00:27,509
+This is Obsidian Prism. It's open source.
+
+10
+00:00:27,900 --> 00:00:29,622
+Here's the project on GitHub.
+
+11
+00:00:30,050 --> 00:00:33,291
+Like it? Give the project a star.

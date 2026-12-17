@@ -14,7 +14,9 @@
 
 [![新聊天看板、像素伙伴、上下文胶囊与控制坞演示](../assets/demo/preview.webp)](../assets/demo/prism-codex.mp4)
 
-<sub>约 23 秒的演示使用本项目的实际界面代码录制。工作区、对话和用量数据均为示例。[下载 MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4)</sub>
+<sub>34 秒横屏短片 · 普通话 AI 配音 · [下载 MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4) · [中文字幕](../assets/demo/prism.zh-CN.srt) · [英文字幕](../assets/demo/prism.en.srt)</sub>
+
+<sub>短片使用本项目的界面代码，桌面和用量数据均为模拟。运镜、主题转场、额外的涟漪高光和音效仅用于演示。</sub>
 
 </div>
 

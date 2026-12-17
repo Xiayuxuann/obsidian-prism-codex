@@ -10,11 +10,13 @@
 
 Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quotas · Context and cache meter
 
-[Quick Start](#quick-start) · [Watch the demo](assets/demo/prism-codex.mp4) · [Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [Issues](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](LICENSE)
+[Quick Start](#quick-start) · [Watch the film](assets/demo/prism-codex.mp4) · [Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [Issues](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](LICENSE)
 
 [![Demo of Home Studio, draggable companions, context capsule and Prism Dock](assets/demo/preview.webp)](assets/demo/prism-codex.mp4)
 
-<sub>23-second recording of this port's UI in a fictional workspace with sample usage data. [Download the MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4)</sub>
+<sub>34 seconds · Mandarin AI narration · [Download MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4) · [English subtitles](assets/demo/prism.en.srt) · [中文字幕](assets/demo/prism.zh-CN.srt)</sub>
+
+<sub>The film pairs this port's UI with a simulated desktop and sample usage data. Camera moves, the theme wipe, extra ripple highlights and audio are part of the film.</sub>
 
 </div>
 
