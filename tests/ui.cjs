@@ -32,6 +32,53 @@ async function checkGravity(browser) {
   console.log('PASS Gravity: winter on at startup, disable, drag, fall and land');
   await page.close();
 }
+async function checkResize(browser) {
+  const page=await browser.newPage({viewport:{width:1480,height:940},deviceScaleFactor:1.25});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{
+    const webview=window.chrome.webview=new EventTarget();
+    webview.postMessage=()=>{};
+    window.fromHost=data=>webview.dispatchEvent(new MessageEvent('message',{data}));
+  });
+  await page.goto(base);
+  await page.evaluate(()=>{
+    fromHost({type:'active',value:true});
+    window.original={type:'layout',revision:3,viewport:{w:1480,h:940},thread:{x:260,y:72,w:1040,h:868},
+      box:{x:450,y:824,w:660,h:96},composer:{x:460,y:835,w:640,h:43},footer:{x:550,y:884,w:400,h:26}};
+    fromHost(original);
+    fromHost({type:'stats',revision:3,stats:{last:{total:1500,cached:100,input:1000},window:3000}});
+  });
+  // Resize while the native accessibility query is still in flight. Keep both side rails clear.
+  const frames=[];
+  for (const [width,height] of [[1780,1120],[1460,910],[1280,830],[1050,740],[940,650],[1160,790],[1620,990],[1480,940]]) {
+    await page.setViewportSize({width,height});
+    frames.push(await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{
+      const lightBox=light.getBoundingClientRect(), actors=pets.getBoundingClientRect(), bar=meter.getBoundingClientRect();
+      const cx=(innerWidth+260-180)/2;
+      resolve({left:lightBox.left,right:innerWidth-lightBox.right,bottom:innerHeight-lightBox.bottom,
+        gap:innerHeight-actors.bottom,drift:Math.abs(actors.left+actors.width/2-cx),meterGap:innerHeight-bar.top,
+        inside:bar.left>=260 && bar.right<=innerWidth-180,context:contextFill()});
+    }))));
+  }
+  const maxError=Math.max(...frames.map(f=>Math.max(Math.abs(f.gap-118),Math.abs(f.meterGap-56),f.drift,Math.abs(f.right-180))));
+  console.log(`Resize: ${frames.length} frames before next host measurement, maximum anchor error ${maxError}px`);
+  assert.ok(maxError<=1,JSON.stringify(frames));
+  assert.ok(frames.every(f=>f.inside && f.context===.5 && f.left===260 && f.bottom===0));
+  await page.setViewportSize({width:1680,height:1080});
+  await page.evaluate(()=>fromHost({...original,viewport:{w:1680,h:1080},thread:{x:300,y:72,w:1380,h:1008},
+    box:{x:660,y:950,w:660,h:110},composer:{x:670,y:962,w:640,h:50},footer:{x:750,y:1020,w:420,h:26}}));
+  await page.waitForFunction(()=>document.getElementById('waves').width===1725 && app.dataset.agCsResizing!=='1',null,{timeout:2500});
+  assert.equal((await page.locator('#companions').boundingBox()).y,864);
+  await page.evaluate(()=>fromHost({...original,revision:4,home:true,viewport:{w:1680,h:1080},thread:{x:300,y:72,w:1380,h:1008},
+    composer:{x:670,y:558,w:640,h:36},box:{x:660,y:546,w:660,h:96},footer:null}));
+  await page.setViewportSize({width:1480,height:880});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+  assert.equal((await page.locator('#companions').boundingBox()).y,360);
+  assert.ok(await page.locator('#studio').isVisible());
+  assert.deepEqual(errors,[]);
+  await page.close();
+}
 async function checkHost(browser) {
   const page=await browser.newPage({viewport:{width:1400,height:900},deviceScaleFactor:1.5});
   page.setDefaultTimeout(6000);
@@ -336,6 +383,6 @@ async function check(browser,width) {
 (async()=>{
   mkdirSync('build',{recursive:true});
   const browser=await chromium.launch({channel:'msedge',headless:true});
-  try {await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
+  try {await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
   finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

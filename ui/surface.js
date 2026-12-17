@@ -44,12 +44,51 @@ function themeInk(warm) {
 }
 let active = !bridge, editor, thread, pane, stage, snowfall, dark, still, previousZones = '', open = false, home = false;
 let composerBox, footer, revision, reserveWidth, fxSize='';
+let measured, widestBox=0, settleFrame, petX=0, petY=0;
 let timer, frame, lastPaint = 0, lastWave = 0, until = 0, field, waves, glow, pointer, resizeTimer, nearUntil=0;
 trigger.append(icon('prism'));
 const isZh = () => prefs.language === 'zh-CN';
 const text = (zh,en) => isZh() ? zh : en;
 
-function locate() {
+// Always derive the preview from the last measured layout. Repeated resizes must not accumulate drift.
+function fitViewport() {
+  if (!measured?.thread) return;
+  const {thread:area,box,composer,viewport}=measured;
+  const dw=innerWidth-Math.round(viewport.w), dh=innerHeight-Math.round(viewport.h);
+  thread=area; composerBox=box; editor=composer; footer=measured.footer;
+  if (!dw && !dh) return;
+  thread={...area,w:area.w+dw,h:area.h+dh};
+  const base=box || composer;
+  if (!base || thread.w<120 || thread.h<80) return;
+  const padding=Math.max(0,Math.min(16,base.x-area.x,area.x+area.w-base.x-base.w));
+  const width=Math.min(widestBox,thread.w-2*padding);
+  const center=base.x+base.w/2+dw/2;
+  const left=Math.max(area.x+padding,Math.min(center-width/2,area.x+thread.w-padding-width));
+  const dx=left-base.x, dy=home ? dh/2 : dh;
+  // Preserve the native button insets and the editor's padding as the composer narrows.
+  const adapt=rect=>rect && {...rect,x:rect.x+dx,y:rect.y+dy,w:rect.w+(width-base.w)};
+  composerBox=adapt(box); editor=adapt(composer); footer=adapt(measured.footer);
+}
+function scheduleResize() {
+  if (app.dataset.agCsResizing!=='1') app.dataset.agCsResizing='1';
+  clearTimeout(resizeTimer);
+  cancelAnimationFrame(settleFrame);
+  resizeTimer=setTimeout(()=>{
+    settleFrame=requestAnimationFrame(now=>{
+      app.dataset.agCsResizing='0';
+      resizeFX(now);
+      reportZones();
+    });
+  },48);
+}
+function viewportChanged() {
+  fitViewport();
+  scheduleResize();
+  locate(true);
+}
+// A CSS anchor also tracks the frame between a compositor resize and the JS resize event.
+const centered=(value,extent)=>`calc(50% + ${value-extent/2}px)`;
+function locate(viewportResize=false) {
   trigger.style.right = `${Math.min(prefs.inset, Math.max(0, innerWidth-30))}px`;
   const area = thread ?? (bridge ? null : {x:0,y:32,w:innerWidth,h:innerHeight-32});
   const width = area && Math.min(area.w,innerWidth-area.x);
@@ -66,30 +105,32 @@ function locate() {
   pane = {x:area.x,y:area.y,w:width,h:height,home};
   conversation.dataset.home = home ? '1' : '0';
   conversation.hidden = false;
-  Object.assign(conversation.style,{left:`${pane.x}px`,top:`${pane.y}px`,width:`${width}px`,height:`${height}px`});
+  Object.assign(conversation.style,{left:`${pane.x}px`,top:`${pane.y}px`,
+    right:`${Math.max(0,innerWidth-pane.x-width)}px`,bottom:`${Math.max(0,innerHeight-pane.y-height)}px`});
   const valid = editor && editor.w > 100 && editor.y >= pane.y && editor.y < pane.y+height;
   const w = Math.min(width-12, valid ? editor.w : Math.min(740, width*.64));
   const x = valid ? editor.x-pane.x : (width-w)/2;
   const y = valid ? (composerBox?.y ?? editor.y)-pane.y-2 : height-105;
   pets.style.width = `${w}px`;
-  pets.style.left = `${Math.max(0,Math.min(width-w,x+prefs.shift))}px`;
-  pets.style.top = `${Math.max(0,Math.min(height-84,y-84+prefs.offset))}px`;
+  petX=Math.max(0,Math.min(width-w,x+prefs.shift));
+  petY=Math.max(0,Math.min(height-84,y-84+prefs.offset));
+  pets.style.left=centered(petX,width);
+  pets.style.bottom=home?centered(height-petY-84,height):`${height-petY-84}px`;
   const snow = $('snow');
   snow.style.left = pets.style.left;
   snow.style.width = pets.style.width;
-  snow.style.top = `${parseFloat(pets.style.top)+62}px`;
+  snow.style.bottom=home?centered(height-petY-174,height):`${height-petY-174}px`;
   snowfall?.invalidateRects();
   if (stage) {
-    const reserve = open ? Math.max(0, pane.x+parseFloat(pets.style.left)+w-innerWidth+prefs.width) : 0;
+    const reserve = open ? Math.max(0, pane.x+petX+w-innerWidth+prefs.width) : 0;
     const next=Math.min(reserve,Math.max(0,w-240));
     if (reserveWidth!==next) { reserveWidth=next; stage.setState({rightReserveWidth:next}); }
   }
   if (resized) {
     pointer = null;
-    clearTimeout(resizeTimer);
-    // CSS clips every frame. Only reallocate the WebGL grid after the resize settles.
-    if (!fxSize) resizeFX();
-    else resizeTimer = setTimeout(resizeFX,55);
+    // Stretch existing textures during the gesture and allocate once at the final resolution.
+    if (!fxSize || entering) resizeFX();
+    else if (!viewportResize) scheduleResize();
     if (home && entering && !still && prefs.ripple && waves) {
       waves.disturb(width*.5/core.RIPPLE.cellWidth,height*.54/core.RIPPLE.cellHeight,{amplitudeScale:1});
       animate(2200);
@@ -171,9 +212,9 @@ function syncVisibility(value) {
   watchCompanions();
   if (!asleep) animate(420);
 }
-function resizeFX() {
+function resizeFX(now) {
   if (!pane) return;
-  const w = Math.max(light.clientWidth, 1), h = Math.max(light.clientHeight, 1);
+  const w = Math.max(Math.round(pane.w), 1), h = Math.max(Math.round(pane.h), 1);
   const dpr = Math.min(devicePixelRatio, 1.5);
   const size=`${w}:${h}:${dpr}:${prefs.glow}:${prefs.ripple}`;
   if (size===fxSize) { animate(300); return; }
@@ -187,23 +228,32 @@ function resizeFX() {
   if (prefs.ripple) {
     const cols = Math.ceil(w / core.RIPPLE.cellWidth), rows = Math.ceil(h / core.RIPPLE.cellHeight);
     const cv = $('waves');
-    cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
-    waves = core.createWaveField(cols,rows);
-    if (!field) field = core.createGlyphField(cv,cols,rows,waves);
-    else field.resize(cols,rows,waves,dpr);
+    const pw=Math.round(w*dpr), ph=Math.round(h*dpr);
+    if (cv.width!==pw) cv.width=pw;
+    if (cv.height!==ph) cv.height=ph;
+    if (!field || cv.dataset.grid!==`${cols}x${rows}`) {
+      cv.dataset.grid=`${cols}x${rows}`;
+      waves=core.createWaveField(cols,rows);
+      if (!field) field=core.createGlyphField(cv,cols,rows,waves);
+      else field.resize(cols,rows,waves,dpr);
+    }
     field.invalidate();
   }
-  animate(300);
+  // Resizing clears the canvas. Repaint in the same frame, independently of the effect FPS cap.
+  if (now!=null) {
+    cancelAnimationFrame(frame);
+    paint(now,true);
+  } else animate(300);
 }
 function animate(ms) {
   if (!pane || (!active && prefs.pause) || (!prefs.glow && !prefs.ripple)) return;
   until = Math.max(until, performance.now()+ms);
   if (!frame) frame = requestAnimationFrame(paint);
 }
-function paint(now) {
+function paint(now,force=false) {
   frame = null;
   if (!pane || (!active && prefs.pause)) return;
-  if (now-lastPaint >= 1000/prefs.fps-1 || still) {
+  if (force || now-lastPaint >= 1000/prefs.fps-1 || still) {
     const ambient = prefs.ambient/100;
     const spectrum = prefs.accent==='default' ? app.dataset.agCsAccent : prefs.accent;
     if (prefs.glow && glow) glow.draw(now, {dark,still,spectrum,conv:!home,ambientIntensity:ambient,strength:home ? 1 : ambient,reach:home ? .65 : .47,prism:.48});
@@ -225,7 +275,7 @@ function motion(x,y,burst = false) {
   const localX=x-pane.x, localY=y-pane.y;
   if (localX < 0 || localY < 0 || localX >= pane.w || localY >= pane.h) return;
   const time = performance.now();
-  const near=stage && Math.abs(localY-parseFloat(pets.style.top)-42)<140;
+  const near=stage && Math.abs(localY-petY-42)<140;
   if (near && bridge) {
     const idle=nearUntil<=time;
     nearUntil=time+500;
@@ -239,8 +289,8 @@ function motion(x,y,burst = false) {
     waves.disturb(localX/core.RIPPLE.cellWidth,localY/core.RIPPLE.cellHeight,{wake:!burst,amplitudeScale:burst?1:.35});
     animate(burst ? 2250 : 1220);
   }
-  if (near && prefs.reaction && Math.abs(localY-parseFloat(pets.style.top)-84)<72)
-    stage.notify('ripple',{x:localX-parseFloat(pets.style.left)});
+  if (near && prefs.reaction && Math.abs(localY-petY-84)<72)
+    stage.notify('ripple',{x:localX-petX});
 }
 function apply(name) {
   dark = prefs.theme === 'auto' ? darkMedia.matches : ['obsidian','charcoal'].includes(prefs.theme);
@@ -323,8 +373,15 @@ bridge?.addEventListener('message', ({data}) => {
     case 'active': syncVisibility(data.value); break;
     case 'layout': {
       const changed=data.revision!==revision || home!==!!data.home || !!thread!==!!data.thread;
-      revision=data.revision; editor=data.composer; composerBox=data.box; footer=data.footer; thread=data.thread; home=!!data.home;
-      if (changed) clearStudio();
+      revision=data.revision; home=!!data.home;
+      measured={...data,viewport:data.viewport || {w:innerWidth,h:innerHeight}};
+      if (changed) { clearStudio();widestBox=0; }
+      const box=data.box || data.composer;
+      if (box && data.thread) {
+        widestBox=data.thread.w-box.w>70 ? box.w : Math.max(widestBox,box.w);
+      }
+      if (data.thread) fitViewport();
+      else thread=editor=composerBox=footer=null;
       locate();
       if (changed) watchCompanions();
       if (changed && pane) refreshStudio();
@@ -343,6 +400,6 @@ if (!bridge) {
 addEventListener('pointerdown', () => send('drag'),true);
 for (const event of ['pointerup','pointercancel','lostpointercapture']) addEventListener(event, () => send('release'),true);
 addEventListener('blur', () => send('release'));
-addEventListener('resize', locate);
+addEventListener('resize',viewportChanged);
 for (const media of [reduceMedia,darkMedia]) media.addEventListener('change', () => apply());
-addEventListener('pagehide', () => { if (layoutSave) store(); stage?.dispose(); snowfall?.destroy(); field?.dispose(); glow?.dispose(); clearTimeout(timer); });
+addEventListener('pagehide', () => { if (layoutSave) store(); stage?.dispose(); snowfall?.destroy(); field?.dispose(); glow?.dispose(); clearTimeout(timer); clearTimeout(resizeTimer); cancelAnimationFrame(settleFrame); });

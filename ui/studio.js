@@ -59,7 +59,7 @@ function positionStudio() {
     const room=Math.max(94,y-(pets.hidden?66:117));
     const height=Math.min(282,room);
     const top=Math.max(9,Math.min(44,(room-height)/2));
-    Object.assign(studio.style,{width:w+'px',height:height+'px',left:clamp(x+(box.w-w)/2,w)+'px',top:top+'px'});
+    Object.assign(studio.style,{width:w+'px',height:height+'px',left:centered(clamp(x+(box.w-w)/2,w),pane.w),top:top+'px'});
   }
   if (meter.hidden) return;
   const right=pane.w-x-box.w;
@@ -72,7 +72,7 @@ function positionStudio() {
   const top=inline ? footer.y-pane.y+(footer.h-height)/2 : Math.min(pane.h-40,Math.max(6,side>=width+16 ? y+box.h-37 : y-38));
   meter.classList.toggle('inline',inline);
   meter.classList.toggle('compact',width===32);
-  Object.assign(meter.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
+  Object.assign(meter.style,{left:centered(left,pane.w),bottom:(pane.h-top-height)+'px',width:width+'px',height:height+'px'});
   if (!telemetry.hidden) {
     const w=Math.min(332,pane.w-16);
     const anchor=Math.max(60,Math.min(y,top));

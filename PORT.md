@@ -2,6 +2,8 @@
 
 **Modified distribution, 2026-12-15.** Obsidian Prism for Codex is an independent Windows community port maintained by Xiayuxuann. It is neither an official Obsidian Prism release nor an OpenAI product. No endorsement is implied.
 
+**2026-12-17, v0.1.3.** Xiayuxuann updated window resize handling. The renderer tracks chat edges and composer controls from the last measured insets during a gesture, then checks native control positions and redraws the effect buffers at the final size.
+
 **2026-12-17, v0.1.1.** Xiayuxuann updated the Windows installer, added a Codex language action with visible-label checks, and localized Prism controls and reasoning effort labels. These changes are confined to the community port.
 
 **2026-12-17, v0.1.2.** Xiayuxuann added incremental daily and model totals, a composer meter, background theme saves, preset controls, resize tracking and installer rollback. The port isolates the snow scheduler to preserve companion gravity and loads the unmodified upstream effort slider on demand. Interaction references include [Prism Facets](https://github.com/SgAlice/codexhost-prism-facets), [Miku-Long](https://github.com/Just-Miku094/Miku-Long) and [Codex Prism](https://github.com/XiGuaOhh/codex-prism). No code or artwork from these three projects is bundled.

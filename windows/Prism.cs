@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 [assembly: AssemblyTitle("Obsidian Prism for Codex")]
 [assembly: AssemblyProduct("Prism for Codex - Community Port")]
-[assembly: AssemblyVersion("0.1.2.0")]
+[assembly: AssemblyVersion("0.1.3.0")]
 [assembly: AssemblyCopyright("2026 Xiayuxuann. Based on Obsidian Prism by RMvdesi and contributors. GPL-3.0-only.")]
 
 internal sealed partial class Prism {
@@ -130,7 +130,7 @@ internal sealed partial class Prism {
             try {
                 data = await surface.CoreWebView2.ExecuteScriptAsync(
                     "({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,active,icon:trigger.getBoundingClientRect().toJSON(),pane,composer:editor,box:composerBox,"+
-                    "footer,meterRect:meter.getBoundingClientRect().toJSON(),actors:[...pets.querySelectorAll('.ag-v2-mascot-actor')].map(a=>({...a.getBoundingClientRect().toJSON(),moving:a.dataset.dragging==='1'})),"+
+                    "footer,lightRect:light.getBoundingClientRect().toJSON(),petRect:pets.getBoundingClientRect().toJSON(),meterRect:meter.getBoundingClientRect().toJSON(),actors:[...pets.querySelectorAll('.ag-v2-mascot-actor')].map(a=>({...a.getBoundingClientRect().toJSON(),moving:a.dataset.dragging==='1'})),"+
                     "field:field?.mode,glow:glow?.mode,open,tab,quota:usage?.limits?.length,models:usage?.models?.length,account:usage?.status,"+
                     "language:app.lang,nativeLanguage:languageResult,studio:!studio.hidden,meter:!meter.hidden,readings:!!stats,context:contextFill()!=null,popup:!telemetry.hidden,revision})");
             } catch (InvalidOperationException) { return; }

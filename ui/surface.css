@@ -1,9 +1,11 @@
-/* Codex adaptation of Obsidian Prism's stage styles, 2026-12-15. GPL-3.0-only. */
+/* Codex stage styles modified 2026-12-17 by Xiayuxuann. GPL-3.0-only. */
 html, body { margin:0; width:100%; height:100%; overflow:hidden; background:transparent; font:13px 'Segoe UI','Microsoft YaHei UI',sans-serif; user-select:none }
 body { pointer-events:none }
 #conversation { position:absolute; overflow:hidden; contain:paint; pointer-events:none }
 [hidden] { display:none!important }
 #light, #wall, #wall>* , #horizon, #waves { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
+#waves, #horizon { object-fit:fill }
+[data-ag-cs-resizing="1"] :is(.ag-v2-mascot-actor,.ag-v2-mini-crab-canvas,#meter) { transition:none!important }
 #light { overflow:hidden; pointer-events:none; mask-image:linear-gradient(to bottom,#000 0%,#0009 28%,#0008 72%,#000 100%) }
 #conversation[data-home="1"] #light { mask-image:none }
 #wall { overflow:hidden }

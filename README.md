@@ -102,6 +102,6 @@ To remove Prism and its startup entry, run `npm run uninstall:plugin`. The insta
 
 ## License and credits
 
-Updated by Xiayuxuann on December 17, 2026 for v0.1.2, including Home Studio, the composer meter, motion, theme sync and installation.
+Updated by Xiayuxuann on December 17, 2026 for v0.1.3. Chat effects, companions and the usage meter now follow the viewport during resizing and realign with native controls after the gesture.
 
 Copyright (C) 2026 RMvdesi and upstream contributors. Modified for Codex Desktop by Xiayuxuann on December 15, 2026. Distributed under [GPL-3.0-only](LICENSE). See [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md) and the [port record](PORT.md) for the upstream revision, source and attribution requirements.

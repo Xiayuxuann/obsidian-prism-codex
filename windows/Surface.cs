@@ -12,7 +12,7 @@ internal sealed partial class Prism {
     bool shown, home, mouseDown;
     double scale;
     DateTime probe, moveUntil, resizeUntil, trackingUntil;
-    int geometry;
+    int geometry, measuredGeometry;
     IntPtr locationHook;
     Native.LocationHandler onLocation;
     bool positioning;
@@ -85,7 +85,10 @@ internal sealed partial class Prism {
         if (rect.IsEmpty) return null;
         return new {x=rect.X/scale, y=rect.Y/scale, w=rect.Width/scale, h=rect.Height/scale};
     }
-    void Bounds() { Send(new {type="layout", composer=Box(editor), box=Box(composerBox), footer=Box(footer), thread=Box(thread), home,revision=epoch}); }
+    void Bounds() {
+        if (scale<=0 || (!thread.IsEmpty && measuredGeometry!=geometry)) return;
+        Send(new {type="layout", viewport=new {w=width/scale,h=height/scale}, composer=Box(editor), box=Box(composerBox), footer=Box(footer), thread=Box(thread), home,revision=epoch});
+    }
     void Size(Native.Rect r) {
         var dpi = Math.Max(1, Native.GetDpiForWindow(host) / 96.0);
         bool resized = scale != dpi || width != r.Right || height != r.Bottom;
@@ -99,9 +102,11 @@ internal sealed partial class Prism {
         Native.SetWindowPos(child.Handle, IntPtr.Zero, originX, originY, width, height, 0x14);
         if (resized) {
             ++geometry;
-            // Wait for measured content bounds instead of sending stale coordinates on every sizing message.
+            // The renderer follows its viewport during the drag. Query the controls once it settles.
             moveUntil=DateTime.MinValue;
-            resizeUntil=DateTime.UtcNow.AddMilliseconds(90);
+            var now=DateTime.UtcNow;
+            resizeUntil=now.AddMilliseconds(36);
+            trackingUntil=now.AddMilliseconds(320);
         }
         probe = DateTime.MinValue;
     }
@@ -138,13 +143,14 @@ internal sealed partial class Prism {
         SyncPosition();
         if (!ready) return;
         var now=DateTime.UtcNow;
-        if (now>=moveUntil && (composer.Changed || now >= probe)) {
+        if (now>=moveUntil && now>=resizeUntil && (composer.Changed || now >= probe)) {
             // UIA notifications bypass the slower fallback poll when the pane is at rest.
-            var measuredGeometry=geometry;
-            probe = now.AddMilliseconds(!active ? 950 : now<resizeUntil ? 16 : now<trackingUntil ? 48 : thread.IsEmpty ? 330 : 220);
+            var requestedGeometry=geometry;
+            probe = now.AddMilliseconds(now<trackingUntil ? 48 : !active ? 950 : thread.IsEmpty ? 330 : 220);
             composer.Measure((input,pane,box,slot,isHome,label) => {
-                if (geometry!=measuredGeometry) { probe=DateTime.MinValue; return; }
-                if (editor == input && pane == thread && box == composerBox && footer==slot && home == isHome && conversationTitle==label) return;
+                if (geometry!=requestedGeometry) { probe=DateTime.MinValue; return; }
+                if (measuredGeometry==geometry && editor == input && pane == thread && box == composerBox && footer==slot && home == isHome && conversationTitle==label) return;
+                measuredGeometry=geometry;
                 trackingUntil=DateTime.UtcNow.AddMilliseconds(420);
                 if (home!=isHome || pane.IsEmpty!=thread.IsEmpty || conversationTitle!=label) ResetStats();
                 editor = input; thread = pane; home = isHome; composerBox=box; footer=slot; conversationTitle=label;
@@ -153,7 +159,7 @@ internal sealed partial class Prism {
             });
         }
         if (!active) return;
-        if (now<moveUntil) return;
+        if (now<moveUntil || now<resizeUntil) return;
         ReadStats();
         if (composer.TakeTyping()) Send(new { type="typing" });
         // WPF mouse coordinates can stay stale while WS_EX_TRANSPARENT is set.

@@ -102,6 +102,6 @@ npm run install:plugin
 
 ## 许可与致谢
 
-Xiayuxuann 于 2026 年 12 月 17 日更新了社区移植版 v0.1.2 的用量看板、输入框用量条、动效、主题同步与安装器。
+Xiayuxuann 于 2026 年 12 月 17 日更新了社区移植版 v0.1.3。聊天特效、桌宠和用量条会在缩放过程中跟随窗口变化，结束后按原生控件位置校准。
 
 Copyright (C) 2026 RMvdesi 与上游贡献者。Xiayuxuann 于 2026 年 12 月 15 日修改并移植到 Codex Desktop。项目按 [GPL-3.0-only](../LICENSE) 发布，详见 [作者声明](../NOTICE)、[第三方许可](../THIRD_PARTY_NOTICES.md) 和 [移植记录](../PORT.md)。
