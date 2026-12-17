@@ -44,6 +44,29 @@ internal sealed partial class Prism {
             default: return null;
         }
     }
+    internal static object[] ThemeEdits(string theme) {
+        var colors=Palette(theme);
+        if (colors==null) return null;
+        var mode=new {keyPath="desktop.appearanceTheme",value=colors[1].ToLowerInvariant(),mergeStrategy="replace"};
+        if (colors.Length==2) return new object[]{mode};
+        var slot="desktop.appearance"+colors[1]+"ChromeTheme.";
+        // Target individual keys. Preserve fonts, semantic colors, contrast and user accents.
+        return new object[]{mode,
+            new {keyPath=slot+"surface",value=colors[2].ToLowerInvariant(),mergeStrategy="replace"},
+            new {keyPath=slot+"ink",value=colors[3].ToLowerInvariant(),mergeStrategy="replace"}};
+    }
+    async void SaveTheme(string theme) {
+        var edits=ThemeEdits(theme);
+        var view=web;
+        string status="error";
+        if (edits!=null && active && !applying) {
+            var hwnd=host;
+            try {
+                status=await Task.Run(()=>new Account(hwnd).Run(appearance:edits));
+            } catch (Exception) { status="error"; }
+        }
+        if (view==web) Send(new {type="themeSaved",theme,status});
+    }
     static string ApplyPalette(IntPtr hwnd,AutomationElement root,string[] colors) {
         var radio=WaitFor(hwnd,root,ControlType.RadioButton,colors[0],colors[1]);
         if (radio==null || Native.GetForegroundWindow()!=hwnd) return "error";

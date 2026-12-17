@@ -1,11 +1,12 @@
 // Codex Studio adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const studio=$('studio'), meter=$('meter'), telemetry=$('telemetry');
-let stats, studioTab='overview', average=false, usageRange=7, statsEnabled;
+let stats, studioTab='overview', average=false, usageRange=182, statsEnabled, selectedDay;
+let contextVial;
 const validCount=n=>Number.isFinite(n) && n>=0;
 function tokens(n) {
   if (!validCount(n)) return '--';
-  for (const [scale,key] of [[1e9,'B'],[1e6,'M'],[1e3,'k']]) if (n>=scale) return Math.round(n/scale*10)/10+key;
+  for (const [scale,key] of [[1e9,'B'],[1e6,'M'],[1e3,'k']]) if (n>=scale*.99995) return Math.round(n/scale*10)/10+key;
   return String(n);
 }
 function hitRate(item) {
@@ -24,17 +25,19 @@ function configureStudio() {
 }
 function clearStudio() {
   stats=undefined;
-  telemetry.hidden=true;
-  meter.setAttribute('aria-expanded','false');
+  selectedDay=null;
+  closeTelemetry();
   studioTab='overview';
 }
 function refreshStudio() {
-  if (pane && !prefs.hideAI && active && ((home && prefs.dashboard) || !telemetry.hidden)) readUsage();
+  if (pane && !prefs.hideAI && active && (home ? prefs.dashboard : prefs.meter)) readUsage();
   drawStudio();
 }
 function closeTelemetry() {
+  if (contextVial) { releaseVials(); contextVial=null; }
   if (telemetry.hidden) return;
   telemetry.hidden=true;
+  telemetry.replaceChildren();
   meter.setAttribute('aria-expanded','false');
   reportZones();
 }
@@ -52,24 +55,28 @@ function positionStudio() {
   const x=box.x-pane.x, y=box.y-pane.y;
   const clamp=(n,w)=>Math.max(8,Math.min(n,pane.w-w-8));
   if (!studio.hidden) {
-    const w=Math.min(Math.max(420,box.w),632,pane.w-24);
+    const w=Math.min(Math.max(420,box.w),700,pane.w-24);
     const room=Math.max(94,y-(pets.hidden?66:117));
-    const height=Math.min(244,room);
+    const height=Math.min(282,room);
     const top=Math.max(9,Math.min(44,(room-height)/2));
     Object.assign(studio.style,{width:w+'px',height:height+'px',left:clamp(x+(box.w-w)/2,w)+'px',top:top+'px'});
   }
   if (meter.hidden) return;
   const right=pane.w-x-box.w;
   const side=Math.max(x,right);
-  const width=side>=137 ? 152:32;
-  const left=clamp(x>=width+16 ? x-width-9 : right>=width+16 ? x+box.w+9 : x,width);
-  const top=Math.min(pane.h-40,Math.max(6,side>=width+16 ? y+box.h-37 : y-38));
+  const inline=!!footer && footer.w>=78 && footer.h>=18 && footer.x>=box.x && footer.x+footer.w<=box.x+box.w+1 &&
+    footer.y>=anchor.y+anchor.h-1 && footer.y+footer.h<=Math.min(box.y+box.h,pane.y+pane.h)+1;
+  const width=inline ? Math.min(406,footer.w-20) : side>=140 ? Math.min(152,side-16):32;
+  const height=inline ? Math.min(26,footer.h):34;
+  const left=inline ? footer.x-pane.x+(footer.w-width)/2 : clamp(x>=width+16 ? x-width-9 : right>=width+16 ? x+box.w+9 : x,width);
+  const top=inline ? footer.y-pane.y+(footer.h-height)/2 : Math.min(pane.h-40,Math.max(6,side>=width+16 ? y+box.h-37 : y-38));
+  meter.classList.toggle('inline',inline);
   meter.classList.toggle('compact',width===32);
-  Object.assign(meter.style,{left:left+'px',top:top+'px',width:width+'px'});
+  Object.assign(meter.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
   if (!telemetry.hidden) {
     const w=Math.min(332,pane.w-16);
     const anchor=Math.max(60,Math.min(y,top));
-    Object.assign(telemetry.style,{left:clamp(left,w)+'px',width:w+'px',bottom:(pane.h-anchor+6)+'px',maxHeight:(anchor-14)+'px'});
+    Object.assign(telemetry.style,{left:clamp(left+(width-w)/2,w)+'px',width:w+'px',bottom:(pane.h-anchor+6)+'px',maxHeight:(anchor-14)+'px'});
   }
 }
 function studioNav() {
@@ -98,6 +105,109 @@ function modelName() {
   const selected=usage?.models?.find(m=>m.name===usage.model) || (!usage?.model && usage?.models?.find(m=>m.preferred));
   return selected?.label || usage?.model || 'Codex';
 }
+function localDate(date) {
+  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+}
+function dailyUsage() {
+  const local=!!stats?.days?.length;
+  const source=local ? stats.days : usage?.days || [];
+  const today=new Date();
+  const count=local ? usageRange : Math.min(30,usageRange);
+  const days=new Map();
+  for (let i=count-1;i>=0;i--) {
+    const date=localDate(new Date(today.getFullYear(),today.getMonth(),today.getDate()-i,12));
+    days.set(date,{date,rows:[],tokens:0});
+  }
+  for (const row of source) {
+    const day=days.get(row.date?.slice(0,10));
+    if (!day || !validCount(row.tokens)) continue;
+    day.tokens+=row.tokens;
+    day.rows.push(row);
+  }
+  const list=Array.from(days.values());
+  const focus=days.get(selectedDay);
+  const rows=focus ? focus.rows : list.flatMap(day=>day.rows);
+  const sum=key=>rows.length && rows.every(row=>validCount(row[key])) ? rows.reduce((n,row)=>n+row[key],0):null;
+  const totals={total:sum('tokens'),input:sum('input'),cached:sum('cached'),output:sum('output')};
+  const models=new Map();
+  if (local) for (const row of rows) {
+    const name=row.model || text('未知模型','Unknown model');
+    models.set(name,(models.get(name)||0)+row.tokens);
+  }
+  return {local,list,focus,totals,models:[...models].sort((a,b)=>b[1]-a[1]),count};
+}
+function activityChart(main,data) {
+  const {local,list,focus,count}=data;
+  const head=el('div','daily-head');
+  const activeDays=list.filter(d=>d.tokens>0).length;
+  const caption=el('span','',local?text(`活跃 ${activeDays} 天`,`Active ${activeDays}d`):text('账号每日用量','Daily account usage'));
+  const ranges=el('div','daily-ranges');
+  ranges.setAttribute('role','group');ranges.setAttribute('aria-label',text('用量时间范围','Usage time range'));
+  for (const range of local?[7,30,90,182]:[7,30]) {
+    const label=range===182 ? text('26 周','26W') : range+text(' 天','D');
+    const b=button(label,()=>{usageRange=range;selectedDay=null;drawStudio();},'daily-range');
+    b.setAttribute('aria-pressed',String(count===range));ranges.append(b);
+  }
+  head.append(caption,ranges);
+  main.append(head);
+  if (!list.some(day=>day.rows.length)) {
+    main.append(el('div','daily-empty',!prefs.localStats?text('本地统计已关闭','Local statistics off'):text('这段时间暂无用量记录','No usage records for this period')));
+    return;
+  }
+  const chart=el('div','daily');
+  const max=Math.max(1,...list.map(d=>d.tokens));
+  const rows=count===7?1:count===30?3:7;
+  chart.style.setProperty('--rows',rows);
+  chart.dataset.days=count;
+  chart.setAttribute('role','group');
+  chart.setAttribute('aria-label',text('每日 Token 用量','Daily tokens'));
+  const axis=el('div','daily-axis');
+  const dates=el('span');
+  const legend=el('span','daily-legend');
+  legend.append(text('少','Less'));
+  for (let i=0;i<5;i++) { const square=el('i');square.dataset.level=i;legend.append(square); }
+  legend.append(text('多','More'));
+  axis.append(dates,legend);
+  function describe(day) {
+    dates.textContent=day?`${day.date} · ${day.rows.length?tokens(day.tokens)+' Token':text('无记录','No record')}` : `${list[0].date} – ${list.at(-1).date}`;
+  }
+  describe(focus);
+  for (const day of list) {
+    const summary=day.rows.slice().sort((a,b)=>b.tokens-a.tokens).map(r=>`${r.model||text('未知模型','Unknown model')} · ${tokens(r.tokens)}`);
+    const title=[day.date,day.rows.length?`${day.tokens.toLocaleString(prefs.language)} Token`:text('无记录','No record'),...(local?summary:[])].join('\n');
+    const cell=button(title,()=>{
+      selectedDay=focus===day ? null : day.date;
+      drawStudio();
+      studio.querySelector(`[data-day="${day.date}"]`)?.focus({preventScroll:true});
+    },'daily-cell');
+    cell.textContent=count===7 ? day.date.slice(5).replace('-','/') : '';
+    cell.dataset.day=day.date;
+    cell.dataset.level=day.tokens>0?Math.ceil(4*Math.sqrt(day.tokens/max)):0;
+    cell.setAttribute('aria-pressed',String(day===focus));
+    cell.disabled=!day.rows.length;
+    cell.onmouseenter=cell.onfocus=()=>describe(day);
+    cell.onmouseleave=cell.onblur=()=>describe(focus);
+    chart.append(cell);
+  }
+  main.append(chart,axis);
+}
+function modelBreakdown(data,limit=Infinity) {
+  const list=el('div','model-share');
+  const title=el('div','pair');
+  title.append(el('strong','',text('模型用量','By model')));
+  if (data.focus) title.append(button(data.focus.date.slice(5)+' ×',()=>{selectedDay=null;drawStudio();},'clear-day'));
+  else title.append(el('small','',text(`近 ${data.count} 天`,`${data.count} days`)));
+  list.append(title);
+  for (const [model,n] of data.models.slice(0,limit)) {
+    const row=el('div','share-row');
+    const part=data.totals.total ? n/data.totals.total:0;
+    const bar=el('progress');bar.max=1;bar.value=part;bar.setAttribute('aria-label',model);
+    row.append(el('span','',model),el('b','',tokens(n)),el('small','',Math.round(part*100)+'%'),bar);
+    row.title=`${model} · ${n.toLocaleString(prefs.language)} Token`;
+    list.append(row);
+  }
+  return list;
+}
 function overview(view) {
   const intro=el('div','studio-intro');
   intro.append(el('strong','',modelName()));
@@ -106,51 +216,29 @@ function overview(view) {
   const overview=el('div','studio-overview');
   const main=el('div','studio-overview-main'), aside=el('aside','studio-overview-aside');
   const grid=el('div','metrics');
-  const totals=stats?.totals;
+  const data=dailyUsage();
+  const totals=data.local?data.totals:stats?.totals;
   if (totals) {
-    grid.append(metric(text('总计 Token','Total tokens'),totals.total),metric(text('输入','Input'),totals.input),
+    grid.append(metric(data.focus?text('当日 Token','Day tokens'):text('总计 Token','Total tokens'),totals.total),metric(text('输入','Input'),totals.input),
       metric(text('输出','Output'),totals.output),metric(text('缓存命中','Cache hit'),hitRate(totals)));
   } else {
     grid.append(metric(text('账号 Token','Account tokens'),usage?.lifetime),metric(text('模型','Models'),usage?.models?.length),
-      metric(text('配额池','Quota pools'),usage?.limits?.length||null),metric(text('上下文窗口','Context window'),stats?.window));
+      metric(text('配额池','Quota pools'),usage?.limits?.length||null),metric(data.focus?text('当日 Token','Day tokens'):text('区间 Token','Period tokens'),data.totals.total));
   }
   main.append(grid);
-  if (totals) main.append(el('span','scope',text(`本机 · ${stats.count} 个会话`,`Local · ${stats.count} chats`)));
-  const days=(usage?.days||[]).filter(day=>validCount(day.tokens)).slice(-usageRange);
-  const chartHead=el('div','daily-head');
-  chartHead.append(el('span','',text('每日用量','Daily usage')));
-  const ranges=el('div','daily-ranges');ranges.setAttribute('role','group');ranges.setAttribute('aria-label',text('用量时间范围','Usage time range'));
-  for (const range of [7,30]) {
-    const b=button(range+text(' 天','D'),()=>{usageRange=range;drawStudio();},'daily-range');
-    b.setAttribute('aria-pressed',String(usageRange===range));ranges.append(b);
-  }
-  chartHead.append(ranges);
-  const chart=el('div','daily');
-  if (days.length) {
-    const max=Math.max(1,...days.map(d=>d.tokens));
-    for (const day of days) {
-      const bar=el('i');bar.style.setProperty('--bar-height',`${Math.max(2,100*day.tokens/max)}%`);
-      bar.title=`${day.date} · ${tokens(day.tokens)}`;chart.append(bar);
-    }
-    chart.setAttribute('role','img');
-    chart.setAttribute('aria-label',text('账号每日用量','Daily account usage'));
-  }
-  const axis=el('div','daily-axis');
-  axis.append(el('span','',days[0]?.date||''),el('span','',days.at(-1)?.date||''));
-  main.append(chartHead,chart,axis);
+  if (totals) intro.append(el('span','scope',text(`本机 · ${stats.count} 个会话`,`Local · ${stats.count} chats`)));
+  activityChart(main,data);
   const quotaHead=el('div','quota-preview-head');
   quotaHead.append(el('span','',text('模型配额','Model quotas')));
   quotaHead.append(button(text('查看全部','View all'),()=>{studioTab='quota';drawStudio();},'quota-more'));
+  if (data.models.length) aside.append(modelBreakdown(data,2));
   aside.append(quotaHead);
-  const limits=(usage?.limits||[]).slice(0,1);
-  for (const limit of limits) {
-    const row=quotaGroup(limit,true);
-    if (row) {
-      if (!aside.querySelector('.quota-group')) row.classList.add('quota-featured');
-      aside.append(row);
-    }
-  }
-  if (!limits.length) {
+  const pool=primaryPool();
+  const row=pool && quotaGroup(pool,true);
+  if (row) {
+    row.title=row.textContent;
+    aside.append(row);
+  } else {
     const note=quotaWidget(true).querySelector('.ctrl-desc');
     aside.append(el('span','ctrl-desc',note?.textContent||text('暂无可用配额','No quota data available')));
   }
@@ -158,6 +246,8 @@ function overview(view) {
   view.append(intro,overview);
 }
 function showModels(view) {
+  const data=dailyUsage();
+  if (data.models.length) view.append(modelBreakdown(data));
   if (!usage?.models?.length) {
     view.append(el('span','scope',usage?.status==='loading'?text('正在读取模型…','Reading models…'):text('无可用模型','No models available')));
     return;
@@ -193,16 +283,36 @@ function drawStudio() {
   if (!telemetry.hidden) drawTelemetry();
   reportZones();
 }
+function primaryPool() {
+  return usage?.limits?.find(l=>l.name===usage.model) || usage?.limits?.find(l=>/^codex$/i.test(l.name)) || usage?.limits?.[0];
+}
 function drawMeter() {
   const fill=contextFill();
   const pct=fill==null?'--':Math.round(100*fill)+'%';
   const cache=hitRate(average?stats?.total:stats?.last);
   const label=text('上下文 ','Context ')+pct;
   const hit=text('缓存 ','Cache ')+cache;
-  meter.title=label+' · '+hit;
+  const pool=primaryPool();
+  const windows=[pool?.primary,pool?.secondary].filter(w=>validCount(w?.used));
+  const limits=meter.querySelector('.meter-limits');
+  limits.replaceChildren();
+  const remaining=[];
+  for (const [i,w] of windows.entries()) {
+    const amount=Math.max(0,100-w.used)+'%';
+    const period=w.minutes%1440===0 && w.minutes ? `${w.minutes/1440}d` : w.minutes%60===0 && w.minutes ? `${w.minutes/60}h` : w.minutes ? `${w.minutes}m` : text('余','Left');
+    const cell=el('span','',period+' ');
+    cell.append(el('b','',amount));limits.append(cell);
+    remaining.push(`${quotaDuration(w.minutes,i)} ${text('剩余','left')} ${amount}`);
+  }
+  if (!remaining.length) limits.append(el('span','',text('额度 --','Quota --')));
+  meter.querySelector('.meter-cache').replaceChildren(text('缓存 ','Cache '),el('b','',cache));
+  const size=fill==null ? '' : `${tokens(stats.last.total)} / ${tokens(stats.window)}`;
+  meter.querySelector('.meter-size').textContent=size;
+  meter.title=[label,size,hit,...(remaining.length?[pool.name,...remaining]:[text('配额不可用','Quota unavailable')])].filter(Boolean).join(' · ');
   meter.setAttribute('aria-label',meter.title);
   meter.style.setProperty('--meter-fill',`${fill==null?0:Math.round(100*fill)}%`);
-  meter.querySelector('.meter-copy').replaceChildren(el('b','',label),el('small','',hit));
+  const context=el('b');context.append(el('span','',text('上下文 ','Context ')),pct);
+  meter.querySelector('.meter-copy').replaceChildren(context,el('small','',hit));
   meter.dataset.known=String(fill!=null);
   meter.dataset.pace=fill>=.9?'low':fill>=.75?'tight':'ok';
 }
@@ -212,6 +322,10 @@ function drawTelemetry() {
   telemetry.setAttribute('aria-label',title);
   head.append(el('strong','',title),button(text('关闭','Close'),closeTelemetry,'close','close'));
   const details=el('div','reading');
+  const fill=contextFill();
+  const showVial=fill!=null && stats.window>0 && pane.w>=305;
+  const signature=showVial ? [stats.window,dark,still,app.dataset.agCsAccent].join(':') : null;
+  if (contextVial && contextVial.signature!==signature) { releaseVials(); contextVial=null; }
   if (stats?.last || stats?.total) {
     const line=el('div','pair');
     line.append(el('span','',`${tokens(stats.last?.total)} / ${tokens(stats.window)} Token`),
@@ -220,17 +334,47 @@ function drawTelemetry() {
     const grid=el('div','metrics');
     grid.append(metric(text('缓存命中','Cache hit'),hitRate(record)),metric(text('缓存读取','Cached input'),record?.cached),
       metric(text('输入','Input'),record?.input),metric(text('输出','Output'),record?.output));
-    details.append(line,grid);
+    const breakdown=el('div','breakdown');
+    if (showVial) {
+      const canvas=contextVial?.canvas || el('canvas','context-vial');
+      canvas.title=`${title} · ${Math.round(fill*100)}%`;
+      canvas.setAttribute('aria-label',canvas.title);
+      breakdown.append(canvas);
+      if (!contextVial) contextVial={canvas,signature};
+    }
+    breakdown.append(grid);
+    details.append(line,breakdown);
+    if (hitRate(stats.last)!=='--' && hitRate(stats.total)!=='--') {
+      const compare=el('div','cache-compare');
+      for (const [label,item] of [[text('最近一次','Latest'),stats.last],[text('会话平均','Session'),stats.total]]) {
+        const row=el('div','cache-bar');
+        const bar=el('progress');bar.max=item.input;bar.value=item.cached;
+        bar.setAttribute('aria-label',label);
+        row.title=`${item.cached.toLocaleString(prefs.language)} / ${item.input.toLocaleString(prefs.language)}`;
+        row.append(el('span','',label),bar,el('b','',hitRate(item)));
+        compare.append(row);
+      }
+      details.append(compare);
+    }
   } else details.append(el('span','scope',!prefs.localStats ? text('本地统计已关闭','Local statistics off') : text('暂无可核对的会话用量','No matching usage record')));
   const quota=quotaWidget(true);
   const refresh=button(text('刷新配额','Refresh usage'),()=>readUsage(true));
   refresh.disabled=usage?.status==='loading' || !bridge || !!pendingModel;
   quota.querySelector('.pair').append(refresh);
   telemetry.replaceChildren(head,details,quota);
+  if (contextVial) {
+    if (!contextVial.engine) contextVial.engine=fillVial(contextVial.canvas,fill,stats.window);
+    else if (contextVial.fill!==fill) {
+      contextVial.engine.setLevel(fill);
+      if (still) contextVial.engine.step(.016);
+    }
+    contextVial.fill=fill;
+  }
 }
 meter.onclick=()=>{
-  telemetry.hidden=!telemetry.hidden;
-  meter.setAttribute('aria-expanded',String(!telemetry.hidden));
+  if (!telemetry.hidden) return closeTelemetry();
+  telemetry.hidden=false;
+  meter.setAttribute('aria-expanded','true');
   refreshStudio();
 };
 addEventListener('keydown',e=>{if(e.key==='Escape') closeTelemetry();});
@@ -241,6 +385,6 @@ bridge?.addEventListener('message',({data})=>{
   drawStudio();
 });
 const studioRefresh=setInterval(()=>{
-  if (active && (!studio.hidden || !telemetry.hidden)) readUsage();
+  if (active && (!studio.hidden || !meter.hidden)) readUsage();
 },30000);
 addEventListener('pagehide',()=>clearInterval(studioRefresh));

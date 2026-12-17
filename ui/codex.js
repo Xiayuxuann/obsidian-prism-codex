@@ -1,35 +1,56 @@
 // Codex settings adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 'use strict';
-let usage, pendingModel, lastRequest=0, vials=[], vialFrame, pendingTheme=false;
+let usage, pendingModel, lastRequest=0, vials=[], vialFrame, vialTime, pendingTheme=false;
+let themeTimer, writingTheme, queuedTheme, savedTheme=prefs.theme;
 const languages={'zh-CN':'简体中文',en:'English'};
 let languageResult, languageTimeout;
+let effortModule, effortSlider;
+function loadEffortSlider() {
+  if (!effortModule) effortModule=new Promise((resolve,reject)=>{
+    // Mount only the control. The upstream menu observers target another host.
+    window.__agCodexEffortSliderDisableAutoBoot=true;
+    const script=el('script');
+    script.onload=()=>resolve(window.AntigravityCodexEffortSlider);
+    script.onerror=()=>reject(new Error('Effort slider unavailable'));
+    script.src='../upstream/vendor/effort-slider/upstream-client.js';
+    document.head.append(script);
+  });
+  return effortModule;
+}
+function releaseEffort() {
+  effortSlider?.unmount();
+  effortSlider=null;
+}
 const efforts={none:['关闭','None'],minimal:['最低','Minimal'],low:['低','Low'],medium:['中','Medium'],high:['高','High'],xhigh:['超高','Extra high'],max:['最高','Max']};
 function effortLabel(value) {
   return Object.hasOwn(efforts,value) ? text(...efforts[value]) : value;
 }
 function releaseVials() {
   cancelAnimationFrame(vialFrame);
+  vialFrame=null;
   for (const vial of vials) vial.dispose();
   vials=[];
 }
-function fillVial(canvas, used) {
-  if (!canvas.isConnected || !open) return;
+function wakeVials() {
+  if (vialFrame || !active || still) return;
+  vialTime=performance.now();
+  vialFrame=requestAnimationFrame(function tick(now){
+    vialFrame=null;
+    if (!active || still) return;
+    for (const v of vials) v.step((now-vialTime)/1000);
+    vialTime=now;
+    if (vials.some(v=>!v.isSettled())) vialFrame=requestAnimationFrame(tick);
+  });
+}
+function fillVial(canvas, fill, maxTokens) {
+  if (!canvas.isConnected || (!open && telemetry.hidden)) return;
   const vial=window.__agVialCore.mountPhysicalWaterVial(canvas,{
-    isDark:dark,reduceMotion:still,fill:used/100,maxTokens:100,streaming:false
+    isDark:dark,reduceMotion:still,fill,maxTokens,streaming:false,onWake:wakeVials
   });
   vials.push(vial);
-  const wake=()=>{
-    cancelAnimationFrame(vialFrame);
-    let previous=performance.now();
-    const tick=now=>{
-      for (const v of vials) v.step((now-previous)/1000);
-      previous=now;
-      if (!still && active && open && vials.some(v=>!v.isSettled())) vialFrame=requestAnimationFrame(tick);
-    };
-    vialFrame=requestAnimationFrame(tick);
-  };
-  canvas.onpointerenter=()=>{if(!still){vial.agitate();wake();}};
-  wake();
+  canvas.onpointerenter=()=>{if(!still) vial.agitate();};
+  wakeVials();
+  return vial;
 }
 function quotaDuration(minutes, index) {
   if (!minutes) return index ? text('次级窗口','Secondary') : text('主要窗口','Primary');
@@ -58,7 +79,7 @@ function quotaGroup(limit,compact=false) {
   const canvas=el('canvas','usage-vial');
   canvas.title=`${quotaDuration(first.minutes,windows.indexOf(first))} · ${text('已用','Used')} ${first.used}%`;
   canvas.setAttribute('aria-label',canvas.title);
-  if (!compact) requestAnimationFrame(()=>fillVial(canvas,Math.min(100,Math.max(0,first.used))));
+  if (!compact) requestAnimationFrame(()=>fillVial(canvas,Math.min(100,Math.max(0,first.used))/100,100));
   windows.forEach((w,i)=>{
     if (!Number.isFinite(w?.used)) return;
     const amount=Math.min(100,Math.max(0,100-w.used));
@@ -107,6 +128,7 @@ function modelWidget() {
   const form=el('div','account-block');
   const models=usage.models;
   const selector=el('select'), level=el('select');
+  const slider=el('div','effort-track');
   selector.setAttribute('aria-label',text('默认模型','Default model'));
   level.setAttribute('aria-label',text('推理强度','Reasoning effort'));
   for (const model of models) selector.add(new Option(model.label,model.name));
@@ -114,8 +136,17 @@ function modelWidget() {
   const save=button(text('保存为默认值','Save defaults'),()=>{
     pendingModel=[selector.value,level.value];
     selector.disabled=level.disabled=save.disabled=true;
+    effortSlider?.refresh();
     send('model:'+JSON.stringify(pendingModel));
   });
+  const seat={
+    get levels(){return models[selector.selectedIndex].levels;},
+    get currentEffort(){return level.value;},
+    get locked(){return !!pendingModel;},
+    formatEffortLabel:effortLabel,
+    selectEffort(value){if (!pendingModel) level.value=value;}
+  };
+  level.onchange=()=>effortSlider?.refresh();
   selector.onchange=()=>{
     const selected=models[selector.selectedIndex];
     level.replaceChildren();
@@ -123,10 +154,21 @@ function modelWidget() {
     const current=usage.model===selected.name ? usage.effort : null;
     level.value=selected.levels.includes(current) ? current : selected.normal;
     if (level.selectedIndex===-1 && level.length) level.selectedIndex=0;
-    save.disabled=!level.value || !!pendingModel;
+    selector.disabled=!!pendingModel;
+    level.disabled=save.disabled=!level.value || !!pendingModel;
+    slider.hidden=level.length<2;
+    effortSlider?.refresh();
   };
   selector.onchange();
-  form.append(el('span','ctrl-label',selector.getAttribute('aria-label')),selector,el('span','ctrl-label',level.getAttribute('aria-label')),level,save);
+  const line=el('div','pair effort-row');
+  line.append(el('span','ctrl-label',level.getAttribute('aria-label')),level);
+  form.append(el('span','ctrl-label',selector.getAttribute('aria-label')),selector,line,slider,save);
+  loadEffortSlider().then(api=>{
+    if (!open || !slider.isConnected) return;
+    effortSlider=api.mountCodexEffortSlider({container:slider,seat});
+    const css=$('ag-codex-effort-slider-styles');
+    if (css && !shadow.getElementById(css.id)) shadow.prepend(css.cloneNode(true));
+  }).catch(()=>{slider.hidden=true;});
   return form;
 }
 function languageWidget() {
@@ -183,12 +225,24 @@ function codexControls() {
     }]))
   ]);
 }
+function flushTheme() {
+  if (!queuedTheme || writingTheme) return;
+  writingTheme=queuedTheme;
+  queuedTheme=null;
+  send('theme:'+writingTheme);
+}
 function applyTheme(value) {
-  if (!bridge) { change('theme',value);return; }
   if (pendingTheme || languageResult?.status==='pending') return;
+  change('theme',value);
+  if (!bridge) return;
+  queuedTheme=value;
+  clearTimeout(themeTimer);
+  themeTimer=setTimeout(flushTheme,110);
+}
+function syncAppearance() {
+  if (pendingTheme || writingTheme || queuedTheme || languageResult?.status==='pending') return;
   pendingTheme=true;
-  toast(text('正在应用到 Codex…','Applying to Codex…'));
-  send('theme:'+value);
+  send('syncAppearance:'+prefs.theme);
 }
 bridge?.addEventListener('message',({data})=>{
   if (data.type==='usage') {
@@ -201,11 +255,23 @@ bridge?.addEventListener('message',({data})=>{
     drawStudio();
     if (open) renderBody();
     toast(data.status==='ok'?text('已保存 Codex 默认值','Codex defaults saved'):data.status==='okOverridden'?text('已保存，存在优先级更高的配置','Saved, overridden by higher-priority settings'):text('保存失败','Could not save defaults'));
+  } else if (data.type==='themeSaved') {
+    if (data.theme!==writingTheme) return;
+    writingTheme=null;
+    if (data.status==='ok') savedTheme=data.theme;
+    if (queuedTheme) {flushTheme();return;}
+    if (data.status==='ok') {
+      toast(text('已保存。Codex 未刷新时可重启应用。','Saved. Reopen Codex if its colors are unchanged.'));
+    } else {
+      update('theme',savedTheme);
+      if (open) renderDock();
+      toast(text('未能保存 Codex 主题，已还原。','Unable to save Codex theme. Reverted.'));
+    }
   } else if (data.type==='settings') {
     if (data.language) { finishLanguage(data.language,data.status);return; }
     if (data.theme) pendingTheme=false;
     if (data.theme && data.status!=='error') {
-      change('theme',data.theme);
+      savedTheme=data.theme;
       toast(data.status==='ok'?text('已应用到 Codex','Applied to Codex'):text('已切换深浅模式，配色需在外观页确认','Mode applied. Check colors in Appearance.'));
     } else if (data.status==='error') {
       toggle(true);
@@ -213,4 +279,4 @@ bridge?.addEventListener('message',({data})=>{
     }
   }
 });
-addEventListener('pagehide',releaseVials);
+addEventListener('pagehide',()=>{releaseVials();releaseEffort();});

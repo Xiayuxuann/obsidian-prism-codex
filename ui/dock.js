@@ -46,6 +46,7 @@ function go(id) {
 const changed = () => Object.keys(defaults).filter(k=>prefs[k]!==defaults[k]);
 function change(k,v,redraw=true) {
   update(k,v);
+  if (['wallpaperTone','wallpaper','hideWallpaper'].includes(k)) syncWallpaperTone();
   if (redraw) renderDock();
   else updateCount();
 }
@@ -144,10 +145,10 @@ function commands(keys, list) {
 function themePalette() {
   const palette=el('div','palette');palette.style.width='100%';
   for (const [value, zh, en, bg, side, fg] of [
-    ['obsidian','黑曜深色','Obsidian Dark','#101114','#1e2026','#bdc1ca'],
-    ['charcoal','暖调炭黑','Warm Charcoal','#201f1e','#34312e','#dbd8d3'],
-    ['crystal','日光水晶','Daylight Crystal','#fbfcff','#e7ebf2','#30333d'],
-    ['alabaster','暖白瓷','Warm Alabaster','#fffcf5','#f1ede5','#4e473e']]) {
+    ['obsidian','黑曜深色','Obsidian Dark','#0e0e11','#09090b','#e6e6eb'],
+    ['charcoal','暖调炭黑','Warm Charcoal','#141413','#10100f','#e8e5de'],
+    ['crystal','日光水晶','Daylight Crystal','#f4f7fb','#e8eef6','#202735'],
+    ['alabaster','暖白瓷','Warm Alabaster','#f6f4ee','#ebe6dc','#302c26']]) {
     const item=button(text(zh,en),()=>applyTheme(value),'theme');
     const sample=el('div','sample');sample.style.cssText=`--bg:${bg};--side:${side};--fg:${fg}`;
     sample.append(el('i')); item.prepend(sample);item.setAttribute('aria-pressed',String(value===prefs.theme));palette.append(item);
@@ -163,17 +164,38 @@ function swatches() {
   }
   return group;
 }
+function scenePresets() {
+  const row=el('div','scene-presets');
+  for (const [zh,en,values] of [
+    ['沉浸','Ultra',{motion:true,glow:true,ripple:true,ambient:100,fps:60,enabled:true}],
+    ['专注','Focus',{motion:true,glow:true,ripple:false,ambient:35,fps:30,enabled:false}],
+    ['省电','Eco',{motion:false,glow:false,ripple:false,ambient:0,fps:15,enabled:false}]
+  ]) {
+    const b=button(text(zh,en),()=>{
+      const previous=Object.fromEntries(Object.keys(values).map(k=>[k,prefs[k]]));
+      const switchTo=settings=>{Object.assign(prefs,settings);store();apply();renderDock();};
+      switchTo(values);
+      toast(text('已应用预设','Preset applied'),()=>switchTo(previous));
+    });
+    b.setAttribute('aria-pressed',String(Object.entries(values).every(([k,v])=>prefs[k]===v)));
+    row.append(b);
+  }
+  return row;
+}
 function renderBody() {
   releaseVials();
+  releaseEffort();
   main.replaceChildren();
   section('appearance',text('Codex 全局主题','Codex theme'),[
     ['theme','',themePalette,'外观 配色 深色 暖色 主题 theme'],
     ['theme',text('跟随系统','Follow system'),()=>{
       const b=button(text('跟随系统','Follow system'),()=>applyTheme(prefs.theme==='auto'?(dark?'obsidian':'crystal'):'auto'),'prism-switch');
       b.textContent='';b.setAttribute('role','switch');b.setAttribute('aria-checked',String(prefs.theme==='auto'));return b;
-    }],['accent',text('光效强调色','Effect accent'),swatches]
+    }],['accent',text('光效强调色','Effect accent'),swatches],
+    ...(bridge ? [commands('theme', [['打开外观设置并立即同步','Open Appearance and sync now',syncAppearance]])] : [])
   ]);
   section('appearance',text('光效与动效','Light & motion'),[
+    ['motion glow ripple ambient fps enabled','',scenePresets,'预设 沉浸 专注 省电 preset ultra focus eco'],
     check('glow','地平线辉光','Horizon glow'), check('ripple','字符涟漪','Glyph ripples'),
     range('ambient','环境光强度','Ambient light',0,100,'%'),range('tint','窗口色调','Window tint',0,20,'%'),
     check('motion','动态效果','Motion'),check('reduced','遵循系统减少动态效果','Respect reduced motion')
@@ -206,7 +228,7 @@ function renderBody() {
   if (!main.childElementCount) main.append(el('div','empty',text('没有匹配的设置','No matching settings')));
   const credits=el('footer','credits');
   const logo=el('img'); logo.src='../assets/logo.svg';logo.alt='';
-  credits.append(logo,el('strong','', 'Obsidian Prism for Codex 0.1.1'),el('br'),text('独立社区移植版','Independent community port')+' · GPL-3.0-only',el('br'),
+  credits.append(logo,el('strong','', 'Obsidian Prism for Codex 0.1.2'),el('br'),text('独立社区移植版','Independent community port')+' · GPL-3.0-only',el('br'),
     text('原作 Obsidian Prism · RMvdesi 与上游贡献者','Based on Obsidian Prism by RMvdesi and contributors'),el('br'), 'https://github.com/RMvdesi/obsidian-prism');
   if (tab==='system') credits.append(el('br'),'https://github.com/Xiayuxuann/obsidian-prism-codex',el('br'),text('由 Xiayuxuann 移植 · 无官方背书','Port by Xiayuxuann · Unofficial'), ' · 2026-12-17');
   main.append(credits);
@@ -224,6 +246,7 @@ addEventListener('keydown', e=>{
   if (!open) return;
   if (e.key==='Escape') {toggle(false);return;}
   if (shadow.activeElement?.matches('input,select')) return;
+  if (e.key==='/' && !e.ctrlKey && !e.altKey && !e.metaKey) {e.preventDefault();head.querySelector('input').focus();return;}
   const id=Object.keys(tabs)[Number(e.key)-1]; if (id && !prefs[modules[id]]) go(id);
 });
 // WebView2 may transiently lose focus while Windows activates its owner.

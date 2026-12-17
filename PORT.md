@@ -4,6 +4,8 @@
 
 **2026-12-17, v0.1.1.** Xiayuxuann updated the Windows installer, added a Codex language action with visible-label checks, and localized Prism controls and reasoning effort labels. These changes are confined to the community port.
 
+**2026-12-17, v0.1.2.** Xiayuxuann added incremental daily and model totals, a composer meter, background theme saves, preset controls, resize tracking and installer rollback. The port isolates the snow scheduler to preserve companion gravity and loads the unmodified upstream effort slider on demand. Interaction references include [Prism Facets](https://github.com/SgAlice/codexhost-prism-facets), [Miku-Long](https://github.com/Just-Miku094/Miku-Long) and [Codex Prism](https://github.com/XiGuaOhh/codex-prism). No code or artwork from these three projects is bundled.
+
 Original work [Obsidian Prism by RMvdesi and contributors](https://github.com/RMvdesi/obsidian-prism/tree/7d228e995aafcb8d2ff79f3cb28cead7ad9aee10), Copyright (C) 2026 RMvdesi. See the upstream [contributors](https://github.com/RMvdesi/obsidian-prism/blob/7d228e995aafcb8d2ff79f3cb28cead7ad9aee10/docs/CONTRIBUTORS.md).
 
 The files under `upstream/` retain the original relative paths and bytes at the revision above. `assets/logo.svg`, `LICENSE`, `NOTICE`, and `THIRD_PARTY_NOTICES.md` are also preserved. All changes for Codex, the Windows integration, configuration, installer, build tools and documentation are separate from the upstream sources. The project as a whole is GPL-3.0-only. Modified adaptations are marked with the date of change.

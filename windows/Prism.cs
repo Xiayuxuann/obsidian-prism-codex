@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 [assembly: AssemblyTitle("Obsidian Prism for Codex")]
 [assembly: AssemblyProduct("Prism for Codex - Community Port")]
-[assembly: AssemblyVersion("0.1.1.0")]
+[assembly: AssemblyVersion("0.1.2.0")]
 [assembly: AssemblyCopyright("2026 Xiayuxuann. Based on Obsidian Prism by RMvdesi and contributors. GPL-3.0-only.")]
 
 internal sealed partial class Prism {
@@ -59,19 +59,22 @@ internal sealed partial class Prism {
                 prism.frame.Tick += (s,e) => prism.Update();
                 prism.watch.Start();
                 Status("Waiting for Codex");
-                app.Run();
+                app.Startup += (s,e) => prism.CheckHost();
+                var shutdown=ThreadPool.RegisterWaitForSingleObject(stop,(s,timedOut)=>
+                    app.Dispatcher.BeginInvoke((Action)app.Shutdown),null,Timeout.Infinite,true);
+                try { app.Run(); }
+                finally { shutdown.Unregister(null); }
             }
         }
     }
     async void CheckHost() {
-        if (stop.WaitOne(0)) { Application.Current.Shutdown(); return; }
         if (attaching) return;
         if (child != null && !child.IsDisposed && Native.IsWindow(host)) return;
-        Detach();
+        if (child != null) Detach();
         host = Native.FindCodex();
         if (host == IntPtr.Zero) return;
         attaching = true;
-        try { await Attach(); }
+        try { await Attach(); watch.Interval = TimeSpan.FromMilliseconds(900); }
         catch (Exception ex) { Status(ex.ToString()); Detach(); watch.Interval = TimeSpan.FromSeconds(5); }
         finally { attaching = false; }
     }
@@ -110,8 +113,10 @@ internal sealed partial class Prism {
         core.ProcessFailed += (s,e) => Dispatcher.CurrentDispatcher.BeginInvoke((Action)Detach);
         composer = new Composer(host);
         FollowHost();
+        frame.Interval = TimeSpan.FromMilliseconds(150);
+        if (!Native.IsWindow(host)) throw new InvalidOperationException("Codex closed during startup");
+        Update();
         core.Navigate(Site);
-        frame.Interval = TimeSpan.FromMilliseconds(130);
         frame.Start();
         Status("Loading child " + child.Handle + " in Codex " + host);
     }
@@ -125,7 +130,7 @@ internal sealed partial class Prism {
             try {
                 data = await surface.CoreWebView2.ExecuteScriptAsync(
                     "({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,active,icon:trigger.getBoundingClientRect().toJSON(),pane,composer:editor,box:composerBox,"+
-                    "actors:[...pets.querySelectorAll('.ag-v2-mascot-actor')].map(a=>({...a.getBoundingClientRect().toJSON(),moving:a.dataset.dragging==='1'})),"+
+                    "footer,meterRect:meter.getBoundingClientRect().toJSON(),actors:[...pets.querySelectorAll('.ag-v2-mascot-actor')].map(a=>({...a.getBoundingClientRect().toJSON(),moving:a.dataset.dragging==='1'})),"+
                     "field:field?.mode,glow:glow?.mode,open,tab,quota:usage?.limits?.length,models:usage?.models?.length,account:usage?.status,"+
                     "language:app.lang,nativeLanguage:languageResult,studio:!studio.hidden,meter:!meter.hidden,readings:!!stats,context:contextFill()!=null,popup:!telemetry.hidden,revision})");
             } catch (InvalidOperationException) { return; }

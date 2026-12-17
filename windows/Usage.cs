@@ -1,6 +1,7 @@
-// Local Codex usage counters. Independent port, 2026-12-15. GPL-3.0-only.
+// Local Codex usage counters modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -14,6 +15,7 @@ internal sealed class Usage {
     readonly Dictionary<Guid,string> index = new Dictionary<Guid,string>();
     readonly Dictionary<Guid,FileInfo> files = new Dictionary<Guid,FileInfo>();
     readonly Dictionary<Guid,Record> records = new Dictionary<Guid,Record>();
+    readonly Dictionary<Guid,History> history = new Dictionary<Guid,History>();
     long indexSize = -1;
     DateTime indexStamp, scanned;
 
@@ -21,6 +23,22 @@ internal sealed class Usage {
     internal class Counts {
         public long? input, cached, output, total;
         public Counts(long? i, long? c, long? o, long? t) { input=i; cached=c; output=o; total=t; }
+        public Counts():this(0,0,0,0) {}
+        public void Add(Counts other) {
+            input+=other.input; cached+=other.cached; output+=other.output; total+=other.total;
+        }
+        static long? Delta(long? now,long? previous) { return now>=previous ? now-previous : null; }
+        public Counts Since(Counts previous) {
+            if (total<previous.total) return this;
+            return new Counts(Delta(input,previous.input),Delta(cached,previous.cached),Delta(output,previous.output),total-previous.total);
+        }
+    }
+    sealed class History {
+        internal long offset, size;
+        internal DateTime stamp, created;
+        internal string model;
+        internal Counts previous=new Counts(), sum=new Counts();
+        internal Dictionary<Tuple<string,string>,Counts> buckets=new Dictionary<Tuple<string,string>,Counts>();
     }
     internal class Record {
         internal long size;
@@ -52,7 +70,7 @@ internal sealed class Usage {
     }
     void Refresh() {
         var meta=new FileInfo(Path.Combine(root,"session_index.jsonl"));
-        if (!meta.Exists) { index.Clear(); indexSize=-1; return; }
+        if (!meta.Exists) { index.Clear(); files.Clear(); history.Clear(); records.Clear(); indexSize=-1; return; }
         bool changed=meta.Length!=indexSize || meta.LastWriteTimeUtc!=indexStamp;
         if (changed) {
             index.Clear();
@@ -134,19 +152,89 @@ internal sealed class Usage {
         var matches=index.Where(kv=>String.Equals(kv.Value,title,StringComparison.Ordinal)).Take(2).ToArray();
         return matches.Length==1 ? Read(matches[0].Key) : null;
     }
+    void Collect(History log,string line) {
+        if (line.IndexOf("\"turn_context\"",StringComparison.Ordinal)<0 && line.IndexOf("\"token_count\"",StringComparison.Ordinal)<0) return;
+        var item=Parse(line);
+        var payload=Get(item,"payload") as Map;
+        if (Object.Equals(Get(item,"type"),"turn_context")) {
+            var model=Get(payload,"model") as string;
+            log.model=String.IsNullOrWhiteSpace(model) || model.Length>128 ? null : model;
+            return;
+        }
+        if (!Object.Equals(Get(item,"type"),"event_msg") || !Object.Equals(Get(payload,"type"),"token_count")) return;
+        var info=Get(payload,"info") as Map;
+        var current=Tokens(Get(info,"total_token_usage") as Map);
+        if (current==null || !current.total.HasValue) return;
+        // Consecutive events may repeat the same cumulative counters. Attribute only the increment.
+        var delta=current.Since(log.previous);
+        log.previous=current;
+        if (delta.total==0) return;
+        log.sum.Add(delta);
+        DateTimeOffset time;
+        if (!DateTimeOffset.TryParse(Get(item,"timestamp") as string,CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal,out time)) return;
+        var key=Tuple.Create(time.LocalDateTime.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),log.model);
+        Counts day;
+        if (!log.buckets.TryGetValue(key,out day)) log.buckets[key]=day=new Counts();
+        day.Add(delta);
+    }
+    History Scan(Guid id,FileInfo file,byte[] buffer,byte[] line) {
+        History log;
+        var size=file.Length;
+        if (!history.TryGetValue(id,out log) || log.created!=file.CreationTimeUtc || size<log.size ||
+            (size==log.size && log.stamp!=file.LastWriteTimeUtc)) log=new History {created=file.CreationTimeUtc};
+        if (log.size==size) return log;
+        // Limit memory for long tool replies. Resume at the last complete newline on append.
+        using (var stream=Open(file.FullName)) {
+            stream.Position=log.offset;
+            int length=0;
+            while (stream.Position<size) {
+                int n=stream.Read(buffer,0,(int)Math.Min(buffer.Length,size-stream.Position));
+                if (n==0) throw new EndOfStreamException();
+                for (int i=0;i<n;) {
+                    int end=Array.IndexOf(buffer,(byte)10,i,n-i);
+                    int part=(end<0 ? n:end)-i;
+                    if (length>=0 && part<=line.Length-length) {
+                        Buffer.BlockCopy(buffer,i,line,length,part);
+                        length+=part;
+                    } else length=-1;
+                    if (end<0) break;
+                    if (length>0) Collect(log,Encoding.UTF8.GetString(line,0,length));
+                    i=end+1;
+                    log.offset=stream.Position-n+i;
+                    length=0;
+                }
+            }
+        }
+        log.size=size; log.stamp=file.LastWriteTimeUtc;
+        history[id]=log;
+        return log;
+    }
     internal object Overview() {
         Refresh();
-        var totals=new Counts(0,0,0,0);
+        var totals=new Counts();
+        var daily=new Dictionary<Tuple<string,string>,Counts>();
+        var buffer=new byte[65536]; var line=new byte[131072];
+        foreach (var file in files.Values) file.Refresh();
+        var recent=files.Where(p=>p.Value.Exists).OrderByDescending(p=>p.Value.LastWriteTimeUtc).Take(100).ToArray();
+        foreach (var key in history.Keys.Except(recent.Select(p=>p.Key)).ToArray()) history.Remove(key);
         int count=0;
-        foreach (var pair in files.OrderByDescending(p=>p.Value.LastWriteTimeUtc).Take(100)) {
-            Record item;
-            try { item=Read(pair.Key); } catch (IOException) {continue;} catch (UnauthorizedAccessException) {continue;}
-            if (item==null || item.total==null || !item.total.total.HasValue) continue;
+        foreach (var pair in recent) {
+            History item;
+            try { item=Scan(pair.Key,pair.Value,buffer,line); }
+            catch (IOException) {history.Remove(pair.Key);continue;} catch (UnauthorizedAccessException) {continue;}
+            if (item.sum.total==0) continue;
             count++;
-            totals.input+=item.total.input; totals.cached+=item.total.cached;
-            totals.output+=item.total.output; totals.total+=item.total.total;
+            totals.Add(item.sum);
+            foreach (var row in item.buckets) {
+                Counts bucket;
+                if (!daily.TryGetValue(row.Key,out bucket)) daily[row.Key]=bucket=new Counts();
+                bucket.Add(row.Value);
+            }
         }
-        return count==0 ? null : new {count,totals};
+        var days=daily.OrderBy(p=>p.Key.Item1).ThenBy(p=>p.Key.Item2).Select(p=>new {
+            date=p.Key.Item1,model=p.Key.Item2,tokens=p.Value.total,input=p.Value.input,cached=p.Value.cached,output=p.Value.output
+        }).ToArray();
+        return count==0 ? null : new {count,totals,days};
     }
 }
 

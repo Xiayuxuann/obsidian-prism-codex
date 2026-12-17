@@ -1,12 +1,16 @@
-/* Home Studio and composer controls for the Codex port, 2026-12-15. GPL-3.0-only. */
+/* Codex Studio modified 2026-12-17 by Xiayuxuann. GPL-3.0-only. */
 #conversation {
-  --ink:#23262c; --muted:#5e6471; --surface:#fafbfdfe; --line:#23262c1c;
-  --subtle:#30394e0d; --good:#169876; --tag:#225fbe; --shadow:#22315212;
+  --ink:#202735; --muted:#5e6471; --surface:#f4f7fbfa; --line:#23262c1c;
+  --subtle:#30394e0d; --good:#167760; --tag:var(--accent); --shadow:#22315212;
+  --fill:linear-gradient(90deg,color-mix(in srgb,var(--accent),#000 12%),color-mix(in srgb,var(--accent),#fff 22%));
 }
 [data-ag-cs-theme=dark] #conversation {
-  --ink:#f5f6f8; --muted:#b1b6bf; --surface:#0b0c0ef7; --line:#ffffff20;
+  color-scheme:dark;
+  --ink:#f5f6f8; --muted:#b1b6bf; --surface:#0e0e11fa; --line:#ffffff20;
   --subtle:#ffffff0c; --good:#71d5bb; --tag:var(--accent); --shadow:#00000070;
 }
+[data-ag-cs-theme=dark][data-ag-cs-palette=warm] #conversation { --surface:#141413fa; --ink:#f5f1eb; --muted:#b6ada2 }
+[data-ag-cs-theme=light][data-ag-cs-palette=warm] #conversation { --surface:#f6f4eefa; --ink:#302c26; --muted:#635c52 }
 :is(#studio,#telemetry,#meter) {
   position:absolute; pointer-events:auto; z-index:24; box-sizing:border-box; color:var(--ink);
   background:var(--surface); border:1px solid var(--line); border-radius:8px;
@@ -35,6 +39,7 @@
 .studio-intro { display:flex; align-items:center; gap:7px; min-width:0; margin-bottom:8px }
 .studio-intro strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:13px; font-weight:600 }
 .studio-intro .studio-plan { flex:none; padding:2px 7px; border:1px solid var(--line); border-radius:999px; color:var(--muted); font-size:10px }
+.studio-intro .scope { flex:none; margin:0 0 0 auto; font-size:10px }
 .studio-effort { overflow:hidden; color:var(--muted); font-size:10px; white-space:nowrap; text-overflow:ellipsis }
 .studio-overview { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(145px,.8fr); gap:14px; min-width:0 }
 .studio-overview-main,.studio-overview-aside { min-width:0 }
@@ -42,15 +47,31 @@
 .metric { display:grid; gap:2px; align-content:start; min-width:0 }
 .metric span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:10px }
 .metric b { overflow:hidden; font-size:15px; font-weight:600; line-height:1.25; white-space:nowrap; text-overflow:ellipsis }
-.metric:last-child b { color:var(--good) }
+.metric:last-child b { color:var(--tag) }
 .daily-head { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:4px; color:var(--muted); font-size:10px }
 .daily-ranges { display:flex; gap:2px; padding:1px; border-radius:999px; background:var(--subtle) }
 #studio .daily-ranges button { min-width:30px; padding:2px 6px; border-radius:999px; font-size:10px }
 #studio .daily-ranges button[aria-pressed=true] { color:var(--tag); background:var(--surface); font-weight:600 }
-.studio-view .daily { display:flex; align-items:end; gap:3px; height:42px; margin-top:5px; border-bottom:1px solid var(--line) }
-.daily i { flex:1; min-width:2px; height:var(--bar-height); min-height:1px; border-radius:2px 2px 0 0; background:linear-gradient(180deg,#4e9aff,var(--accent)); opacity:.8; transform-origin:50% 100%; animation:bar-in .24s cubic-bezier(.22,1,.36,1) both }
-.daily-axis { display:flex; justify-content:space-between; color:var(--muted); font-size:9px }
-@keyframes bar-in { from { transform:scaleY(.2); opacity:.3 } to { transform:scaleY(1); opacity:.8 } }
+.studio-view .daily { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); grid-template-rows:repeat(var(--rows),1fr); gap:3px; height:96px; margin:6px 0 5px }
+#studio :is(.daily-cell,.daily-legend i) { min-width:0; padding:0; background:var(--line); border-radius:2px; color:var(--ink); font-size:10px; opacity:1; cursor:default }
+#studio [data-level="1"] { background:color-mix(in srgb,var(--accent) 24%,var(--line)) }
+#studio [data-level="2"] { background:color-mix(in srgb,var(--accent) 48%,var(--line)) }
+#studio [data-level="3"] { background:color-mix(in srgb,var(--accent) 74%,var(--line)); color:var(--surface) }
+#studio [data-level="4"] { background:var(--accent); color:var(--surface) }
+#studio .daily-cell:enabled { cursor:pointer }
+#studio .daily-cell:is(:hover,:focus-visible,[aria-pressed=true]) { outline:1px solid var(--ink); outline-offset:1px }
+.daily-axis,.daily-legend { display:flex; align-items:center; justify-content:space-between; gap:3px; color:var(--muted); font-size:10px }
+.daily-legend i { width:9px; height:9px }
+.daily-empty { padding:25px 4px; text-align:center; font-size:11px; color:var(--muted) }
+.model-share { display:grid; gap:6px; font-size:11px; padding-bottom:10px; margin-bottom:8px; border-bottom:1px solid var(--line) }
+.share-row { display:grid; grid-template-columns:minmax(0,1fr) auto 34px; gap:3px 6px; align-items:center; font-size:11px }
+.share-row span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.share-row small { text-align:right; font-size:10px }
+.share-row progress { grid-column:1/-1 }
+#studio .clear-day { color:var(--accent); padding:0 3px; font-size:10px }
+.studio-overview-aside .quota-window small { display:none }
+#studio .studio-overview-aside .quota-group { padding-top:0; border:0 }
+.studio-overview-aside .quota-head strong { flex:1 }
 .studio-overview-aside { padding-left:12px; border-left:1px solid var(--line) }
 .quota-preview-head { display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:3px; font-size:11px; font-weight:600 }
 #studio .quota-preview-head button { padding:2px 4px; color:var(--tag); font-size:10px }
@@ -68,7 +89,7 @@
 .quota-window .pair b { flex:none; font-size:10px; font-weight:600 }
 :is(#studio,#telemetry) progress { appearance:none; width:100%; min-width:0; height:4px; border:0; border-radius:999px; overflow:hidden; background:var(--line) }
 :is(#studio,#telemetry) progress::-webkit-progress-bar { border-radius:999px; background:var(--line) }
-:is(#studio,#telemetry) progress::-webkit-progress-value { border-radius:999px; background:linear-gradient(90deg,#3478ef,#67a6ff) }
+:is(#studio,#telemetry) progress::-webkit-progress-value { border-radius:999px; background:var(--fill) }
 :is(#studio,#telemetry) progress[data-pace=tight]::-webkit-progress-value { background:linear-gradient(90deg,#c7832d,#eab354) }
 :is(#studio,#telemetry) progress[data-pace=low]::-webkit-progress-value { background:linear-gradient(90deg,#d34e5c,#f07a81) }
 .studio-view .model-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:4px 12px; padding-top:3px }
@@ -89,21 +110,49 @@
 #meter { display:flex; align-items:center; justify-content:flex-start; gap:7px; height:34px; padding:4px 9px; cursor:pointer; border-radius:999px; box-shadow:0 2px 9px var(--shadow); transition:border-color .14s,background-color .14s }
 #meter:hover,#meter[aria-expanded=true] { border-color:var(--accent) }
 #meter .meter-track { position:relative; display:block; flex:none; width:34px; height:6px; overflow:hidden; border-radius:999px; background:var(--line); box-shadow:inset 0 1px 1px #0003 }
-#meter .meter-track i { display:block; width:var(--meter-fill,0%); height:100%; border-radius:inherit; background:linear-gradient(90deg,#3478ef,#8aaaff); transition:width .22s ease,background-color .18s ease }
+#meter .meter-track i { display:block; width:var(--meter-fill,0%); height:100%; border-radius:inherit; background:var(--fill); transition:width .22s ease }
+#meter[data-known=true] b,#telemetry .reading .metric:first-child b { color:var(--accent) }
+#meter[data-pace=tight] b { color:light-dark(#945611,#f9bc68) }
+#meter[data-pace=low] b { color:light-dark(#b83543,#ff858d) }
+#telemetry .reading .metric:last-child b { color:var(--ink) }
+#meter .meter-copy small { color:color-mix(in srgb,var(--accent) 35%,var(--muted)) }
 #meter[data-pace=tight] .meter-track i { background:linear-gradient(90deg,#c7832d,#eab354) }
 #meter[data-pace=low] .meter-track i { background:linear-gradient(90deg,#d34e5c,#f07a81) }
 #meter .meter-copy { display:grid; gap:0; min-width:0; font-size:10px; line-height:1.3; white-space:nowrap }
 #meter .meter-copy b { font-size:10px; font-weight:600 }
-#meter .meter-copy small { color:var(--muted); font-size:9px }
+#meter .meter-copy small { font-size:9px }
 #meter.compact { justify-content:center; width:32px!important; padding:4px }
 #meter.compact .meter-copy { display:none }
+#meter:not(.compact) .meter-track { flex-shrink:1; min-width:16px }
 #meter.compact .meter-track { width:19px }
 #meter[data-known=false] .meter-track i { opacity:.52 }
+#meter { container-type:inline-size }
+#meter:not(.inline) :is(.meter-limits,.meter-cache,.meter-vial,.meter-size),#meter.inline :is(.meter-track,.meter-copy small) { display:none }
+#meter.inline { padding:0 5px; background:var(--subtle); border-color:transparent; border-radius:6px; box-shadow:none; gap:6px; justify-content:center; font-size:10px; white-space:nowrap; color:var(--muted) }
+#meter.inline:hover,#meter.inline[aria-expanded=true] { background:color-mix(in srgb,var(--accent) 10%,transparent); border-color:var(--line) }
+#meter .meter-limits { display:flex; gap:8px }
+#meter .meter-cache { padding:0 8px; border-inline:1px solid var(--line) }
+#meter.inline :is(.meter-limits,.meter-cache) b { color:var(--ink); font-weight:600 }
+#meter .meter-vial { position:relative; width:6px; height:13px; border:1px solid var(--accent); border-radius:1px 1px 5px 5px; color:var(--accent); flex:none }
+.meter-vial::before { content:''; position:absolute; top:-2px; left:-2px; right:-2px; height:2px; background:currentColor; border-radius:2px }
+.meter-vial i { position:absolute; inset:auto 1px 1px; height:calc(var(--meter-fill) * .85); background:var(--fill); border-radius:1px 1px 4px 4px; transition:height .25s }
+#meter[data-known=false] .meter-vial { color:var(--muted); border-color:currentColor }
+.meter-size { font-size:10px; color:var(--muted) }
+.meter-size:empty { display:none }
+@container (max-width:372px) { #meter .meter-size { display:none } }
+@container (max-width:290px) { #meter .meter-limits span:nth-child(2),#meter.inline .meter-copy b span { display:none } }
+@container (max-width:215px) { #meter .meter-limits { display:none } #meter .meter-cache { padding-left:0; border-left:0 } }
+@container (max-width:150px) { #meter .meter-cache { display:none } }
 #telemetry { z-index:25; padding:10px 14px 14px; border-radius:8px }
 #telemetry .close { display:grid; place-items:center; padding:5px }
 #telemetry .reading { padding:6px 0 10px; margin-bottom:6px; border-bottom:1px solid var(--line) }
+#telemetry .cache-compare { display:grid; gap:5px; padding-top:7px; border-top:1px solid var(--line) }
+#telemetry .cache-bar { display:grid; grid-template-columns:52px minmax(0,1fr) 44px; align-items:center; gap:8px; color:var(--muted); font-size:11px }
+#telemetry .cache-bar b { color:var(--accent); text-align:right; font-weight:600 }
 #telemetry .reading .pair:first-child { font-size:11px }
-#telemetry .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:8px }
+#telemetry .breakdown { display:flex; align-items:center; gap:9px }
+#telemetry .context-vial { flex:none; width:52px!important; height:119px!important }
+#telemetry .metrics { flex:1; min-width:0; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:8px; row-gap:12px }
 #telemetry .metric b { font-size:14px }
 #telemetry .quota-group { grid-template-columns:minmax(0,1fr); padding-top:7px }
 #telemetry .quota-window { margin-top:3px }
@@ -117,15 +166,15 @@
   #studio .studio-tabs { gap:0 }
   #studio .studio-tabs button { padding:4px 7px; font-size:10px }
   #studio .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 9px }
-  .studio-view .daily { height:34px }
+  .studio-view .daily { height:76px; gap:2px }
+  .daily-legend { display:none }
+  .daily-head { flex-wrap:wrap }
 }
 @container (max-width:390px) {
   .studio-overview { grid-template-columns:1fr }
   .studio-overview-aside { padding:7px 0 0; border-left:0; border-top:1px solid var(--line) }
-  .studio-overview-aside .quota-group { display:none }
-  .studio-overview-aside .quota-group.quota-featured { display:block }
-  .studio-view .daily { height:24px }
-  .studio-view .daily-axis { display:none }
+  .studio-intro { flex-wrap:wrap; gap:4px }
+  .studio-intro .scope { margin:0 }
   #studio .studio-tabs button { padding:4px 5px }
 }
-@media (prefers-reduced-motion:reduce) { .daily i,#meter .meter-track i { animation:none; transition:none } }
+@media (prefers-reduced-motion:reduce) { #meter :is(.meter-track,.meter-vial) i { transition:none } }

@@ -1,11 +1,11 @@
-// Test the local Codex statistics reader in isolation, 2026-12-15. GPL-3.0-only.
+// Local Codex statistics tests modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 const {test}=require('node:test');
 const {execFileSync}=require('node:child_process');
 const {mkdirSync,writeFileSync,mkdtempSync,appendFileSync}=require('node:fs');
 const {join,resolve}=require('node:path');
 const assert=require('node:assert/strict');
 
-test('Windows usage reader rejects duplicate titles and ignores non-usage events',{skip:process.platform!=='win32'},()=>{
+function fixture(){
   mkdirSync('build',{recursive:true});
   const sandbox=mkdtempSync(resolve('build/usage-'));
   const out=join(sandbox,'UsageTests.exe');
@@ -17,6 +17,10 @@ test('Windows usage reader rejects duplicate titles and ignores non-usage events
   const index=join(sandbox,'session_index.jsonl');
   writeFileSync(index,JSON.stringify({id,thread_name:'Test'})+'\n');
   const log=join(folder,'rollout-2026-12-14T08-00-00-'+id+'.jsonl');
+  return {sandbox,out,id,index,log};
+}
+test('Windows usage reader rejects duplicate titles and ignores non-usage events',{skip:process.platform!=='win32'},()=>{
+  const {sandbox,out,id,index,log}=fixture();
   const usage={input_tokens:3000000000,cached_input_tokens:0,total_tokens:3000000001,output_tokens:1};
   const event={type:'event_msg',payload:{type:'token_count',info:{model_context_window:4096,total_token_usage:usage,last_token_usage:{total_tokens:27}}}};
   writeFileSync(log,JSON.stringify(event)+'\n'+JSON.stringify({...event,type:'response_item'})+'\n'+JSON.stringify({text:'x'.repeat(65000)})+'\n{"unfinished"');
@@ -31,4 +35,26 @@ test('Windows usage reader rejects duplicate titles and ignores non-usage events
   assert.equal(run().thread,null);
   appendFileSync(index,JSON.stringify({id:id.slice(0,-1)+'6',thread_name:'Renamed'})+'\n');
   assert.equal(run().thread.total.total,3000000001);
+});
+test('local model history deduplicates, resumes incomplete lines and resets on truncation',{skip:process.platform!=='win32'},()=>{
+  const {sandbox,out,log}=fixture();
+  const turn=model=>JSON.stringify({type:'turn_context',payload:{model,instructions:'never return this'}})+'\n';
+  const record=(day,n)=>JSON.stringify({timestamp:new Date(2026,11,day,0,5).toISOString(),type:'event_msg',payload:{type:'token_count',info:{
+    total_token_usage:{total_tokens:n*10,input_tokens:n*8,cached_input_tokens:n*2,output_tokens:n*2}
+  }}})+'\n';
+  const tail=record(15,15);
+  const append=join(sandbox,'append.jsonl'),replace=join(sandbox,'replace.jsonl');
+  writeFileSync(log,turn('alpha')+record(14,10)+record(14,10)+JSON.stringify({text:'x'.repeat(180000)})+'\n'+turn('beta')+tail.slice(0,65));
+  writeFileSync(append,tail.slice(65)+record(15,15)+record(15,16)+turn('alpha')+record(15,2));
+  writeFileSync(replace,turn('beta')+record(15,5));
+  const raw=execFileSync(out,[sandbox,log,append,replace],{encoding:'utf8'});
+  assert.doesNotMatch(raw,/never return this/);
+  const {initial,cached,appended,rewritten}=JSON.parse(raw);
+  assert.deepEqual(cached,initial);
+  assert.equal(initial.totals.total,100);
+  assert.equal(appended.totals.total,180);
+  assert.deepEqual(appended.days.map(d=>[d.date,d.model,d.tokens,d.cached]),[
+    ['2026-12-14','alpha',100,20],['2026-12-15','alpha',20,4],['2026-12-15','beta',60,12]
+  ]);
+  assert.equal(rewritten.totals.total,50);
 });

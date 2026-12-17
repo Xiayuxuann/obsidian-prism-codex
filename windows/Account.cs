@@ -82,7 +82,7 @@ internal sealed class Account {
     void Request(Process process,int id,string method,object args) {
         process.StandardInput.WriteLine(json.Serialize(new {id,method,@params=args}));
     }
-    public string Run(string name = null,string level = null) {
+    public string Run(string name = null,string level = null,object[] appearance = null) {
         if (name != null && !Allows(name,level)) return "error";
         var start = new ProcessStartInfo(cli,"app-server --stdio") {
             UseShellExecute=false, CreateNoWindow=true, WorkingDirectory=Path.GetDirectoryName(cli),
@@ -93,7 +93,7 @@ internal sealed class Account {
             process.ErrorDataReceived += (s,e)=>{};
             process.BeginErrorReadLine();
             var remaining = new HashSet<int>();
-            var end = DateTime.UtcNow.AddSeconds(18);
+            var end = DateTime.UtcNow.AddSeconds(appearance==null ? 18:5);
             try {
                 Request(process,1,"initialize",new {clientInfo=new {name="obsidian_prism_codex",version=typeof(Account).Assembly.GetName().Version.ToString(3)}});
                 while (DateTime.UtcNow < end) {
@@ -104,7 +104,10 @@ internal sealed class Account {
                     var id = (int)message["id"];
                     if (id == 1 && Get(message,"result")!=null) {
                         process.StandardInput.WriteLine("{\"method\":\"initialized\"}");
-                        if (name!=null) {
+                        if (appearance!=null) {
+                            Request(process,5,"config/batchWrite",new {edits=appearance});
+                            remaining.Add(5);
+                        } else if (name!=null) {
                             Request(process,5,"config/batchWrite",new {edits=new [] {
                                 new {keyPath="model",value=name,mergeStrategy="replace"},
                                 new {keyPath="model_reasoning_effort",value=level,mergeStrategy="replace"}

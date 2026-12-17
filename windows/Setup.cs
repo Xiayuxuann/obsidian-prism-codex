@@ -1,5 +1,6 @@
 // Codex Windows installer modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -13,7 +14,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Obsidian Prism for Codex Setup")]
 [assembly: AssemblyProduct("Prism for Codex - Community Port")]
-[assembly: AssemblyVersion("0.1.1.0")]
+[assembly: AssemblyVersion("0.1.2.0")]
 [assembly: AssemblyCopyright("2026 Xiayuxuann. Based on Obsidian Prism by RMvdesi and contributors. GPL-3.0-only.")]
 
 internal static class Setup {
@@ -55,8 +56,8 @@ internal static class Setup {
               catch (System.ComponentModel.Win32Exception) { /* other user or already exited */ }
         }
     }
-    static string Destination(ZipArchiveEntry entry) {
-        var file = Path.GetFullPath(Path.Combine(Folder,entry.FullName));
+    static string Destination(string name) {
+        var file = Path.GetFullPath(Path.Combine(Folder,name));
         if (!file.StartsWith(Folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new IOException("Invalid path");
         for (var dir=Path.GetDirectoryName(file); dir!=Path.GetDirectoryName(Folder); dir=Path.GetDirectoryName(dir)) {
             if (Directory.Exists(dir) && (File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) throw new IOException("Unexpected link");
@@ -64,27 +65,82 @@ internal static class Setup {
         if (File.Exists(file) && (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) throw new IOException("Unexpected link");
         return file;
     }
+    [DllImport("kernel32",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr LoadLibraryEx(string file,IntPtr reserved,uint flags);
+    [DllImport("kernel32",ExactSpelling=true)] static extern IntPtr GetProcAddress(IntPtr lib,string name);
+    [DllImport("kernel32")] static extern bool FreeLibrary(IntPtr lib);
+    delegate int BrowserVersion(IntPtr folder,out IntPtr version);
+    static void CheckRuntime(string loader) {
+        var lib=LoadLibraryEx(loader,IntPtr.Zero,0x800); // System32 dependencies only.
+        if (lib==IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+        IntPtr version=IntPtr.Zero;
+        try {
+            var address=GetProcAddress(lib,"GetAvailableCoreWebView2BrowserVersionString");
+            var query=(BrowserVersion)Marshal.GetDelegateForFunctionPointer(address,typeof(BrowserVersion));
+            if (query(IntPtr.Zero,out version)<0 || version==IntPtr.Zero)
+                throw new InvalidOperationException(L("请先安装 Microsoft Edge WebView2 运行时，再重新运行安装器。","Install Microsoft Edge WebView2 Runtime, then run setup again."));
+        } finally {
+            if (version!=IntPtr.Zero) Marshal.FreeCoTaskMem(version);
+            FreeLibrary(lib);
+        }
+    }
     static void Deploy(bool remove, bool startup) {
+        Destination(Path.GetFileName(Marker));
         if (Directory.Exists(Folder) && (!File.Exists(Marker) || File.ReadAllText(Marker) != Signature)) throw new IOException("Unmanaged folder: " + Folder);
         if (remove && !Directory.Exists(Folder)) { SetLogin(false); return; }
         using(var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("prism.zip"))
         using(var zip = new ZipArchive(stream, ZipArchiveMode.Read)) {
-            foreach(var entry in zip.Entries) Destination(entry);
-            Stop();
-            if (!remove) {
-                Directory.CreateDirectory(Folder);
-                File.WriteAllText(Marker,Signature);
-            }
-            foreach(var entry in zip.Entries) {
-                if (entry.Name.Length == 0) continue;
-                var file = Destination(entry);
-                if (remove) File.Delete(file);
-                else {
-                    Directory.CreateDirectory(Path.GetDirectoryName(file));
-                    entry.ExtractToFile(file,true);
+            var files=new List<string>();
+            var temp=Path.Combine(Path.GetDirectoryName(Folder),".prism-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temp);
+            bool keepBackup=false;
+            try {
+                // Stage beside the installation so every replacement stays on the same volume.
+                foreach(var entry in zip.Entries) {
+                    if (entry.Name.Length==0) continue;
+                    var file=Destination(entry.FullName);
+                    var staged=Path.Combine(temp,files.Count+".new");
+                    files.Add(file);
+                    if (remove) continue;
+                    entry.ExtractToFile(staged);
+                    if (new FileInfo(staged).Length!=entry.Length) throw new InvalidDataException(entry.FullName);
+                    if (entry.Name=="WebView2Loader.dll") CheckRuntime(staged);
                 }
+                var restart=RuntimeStatus()!="failed";
+                Stop();
+                int applied=0;
+                try {
+                    if (!remove && !File.Exists(Marker)) {
+                        Directory.CreateDirectory(Folder);
+                        File.WriteAllText(Marker,Signature);
+                    }
+                    for (int i=0;i<files.Count;i++) {
+                        string file=files[i], backup=Path.Combine(temp,i+".old");
+                        if (!remove) Directory.CreateDirectory(Path.GetDirectoryName(file));
+                        if (File.Exists(file)) File.Move(file,backup);
+                        applied=i+1;
+                        if (!remove) File.Move(Path.Combine(temp,i+".new"),file);
+                    }
+                    SetLogin(!remove && startup);
+                } catch {
+                    keepBackup=true;
+                    for (int i=applied-1;i>=0;i--) {
+                        var backup=Path.Combine(temp,i+".old");
+                        if (!remove && !File.Exists(Path.Combine(temp,i+".new"))) File.Delete(files[i]);
+                        if (File.Exists(backup)) File.Move(backup,files[i]);
+                    }
+                    keepBackup=false;
+                    if (restart && File.Exists(Program)) using (Process.Start(Program)) {}
+                    throw;
+                }
+            } finally {
+                try {
+                    for (int i=0;i<files.Count;i++) {
+                        File.Delete(Path.Combine(temp,i+".new"));
+                        if (!keepBackup) File.Delete(Path.Combine(temp,i+".old"));
+                    }
+                    if (!keepBackup) Directory.Delete(temp);
+                } catch (IOException) {} catch (UnauthorizedAccessException) {}
             }
-            SetLogin(!remove && startup);
         }
     }
     [STAThread] static int Main(string[] args) {
@@ -95,8 +151,15 @@ internal static class Setup {
                 if (!first) return 2;
                 if (cli) {
                     if (args[0] != "--install" && args[0] != "--uninstall") return 3;
+                    for (int i=1;i<args.Length;i++)
+                        if (args[0]!="--install" || (args[i]!="--startup" && args[i]!="--no-startup" && args[i]!="--start")) return 3;
+                    if (Array.IndexOf(args,"--startup")>=0 && Array.IndexOf(args,"--no-startup")>=0) return 3;
                     var login = Array.IndexOf(args,"--startup")>=0 || (Array.IndexOf(args,"--no-startup")<0 && StartsAtLogin());
                     Deploy(args[0]=="--uninstall", login);
+                    if (Array.IndexOf(args,"--start")>=0) {
+                        using (Process.Start(Program)) {}
+                        if (StartupStatus()=="failed") return 4;
+                    }
                     return 0;
                 }
                 ShowInstaller();
@@ -179,7 +242,7 @@ internal static class Setup {
         for (int i=0;i<40;i++) {
             Thread.Sleep(150);
             var current=RuntimeStatus();
-            if (current=="attached" || (current=="waiting" && i>=20)) return current;
+            if (current=="attached" || (current=="waiting" && i>=4)) return current;
         }
         return "failed";
     }

@@ -1,5 +1,6 @@
-// Windows adapter for the independent Codex port, 2026-12-15. GPL-3.0-only.
+// Codex host adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -20,6 +21,7 @@ internal static class Native {
     [DllImport("user32")] internal static extern IntPtr GetParent(IntPtr hwnd);
     [DllImport("user32")] internal static extern bool ClientToScreen(IntPtr hwnd, ref Point point);
     [DllImport("user32")] internal static extern bool GetCursorPos(out Point point);
+    [DllImport("user32")] internal static extern short GetAsyncKeyState(int key);
     [DllImport("user32")] internal static extern bool ShowWindow(IntPtr hwnd, int command);
     [DllImport("user32")] internal static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32")] internal static extern bool IsWindowVisible(IntPtr hwnd);
@@ -58,11 +60,15 @@ internal sealed class Composer : IDisposable {
     AutomationElement editor, thread, body, title, container;
     bool home;
     volatile bool disposed;
-    int busy, typed, dirty = 1;
+    int busy, typed, dirty = 1, footerDirty=1;
     public Composer(IntPtr host) { this.host = host; }
     public bool TakeTyping() { return Interlocked.Exchange(ref typed, 0) != 0; }
     public bool Changed { get { return Volatile.Read(ref dirty) != 0; } }
     void ChangedBounds(object sender, AutomationPropertyChangedEventArgs args) { Interlocked.Exchange(ref dirty, 1); }
+    void ChangedControls(object sender,StructureChangedEventArgs args) {
+        Interlocked.Exchange(ref footerDirty,1);
+        Interlocked.Exchange(ref dirty,1);
+    }
     void Watch(AutomationElement element, bool add) {
         if (element == null) return;
         try {
@@ -74,6 +80,9 @@ internal sealed class Composer : IDisposable {
     void Edited(object sender, AutomationEventArgs args) { Interlocked.Exchange(ref typed, 1); }
     void Detach() {
         Watch(editor, false); Watch(thread, false); Watch(title, false);
+        if (body!=null && !home) try { Automation.RemoveStructureChangedEventHandler(body,ChangedControls); }
+        catch (Exception) { /* The composer may be gone. */ }
+        footerDue=DateTime.MinValue;
         thread = body = title = null;
         home = false;
         if (editor == null) return;
@@ -87,6 +96,47 @@ internal sealed class Composer : IDisposable {
     static readonly Condition editField = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit);
     static readonly Condition toolbar = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ToolBar);
     static readonly Condition button = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button);
+    static readonly Condition controls = new OrCondition(button,
+        new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Image),
+        new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Text),
+        new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.ComboBox));
+    DateTime footerDue;
+    Rect footerGap=Rect.Empty, lastFooterSize=Rect.Empty;
+    Rect Footer(Rect outer,Rect input) {
+        if (home || body==null || input.IsEmpty || outer.IsEmpty || outer.Bottom-input.Bottom<16) return Rect.Empty;
+        var size=new Rect(0,input.Bottom-outer.Top,outer.Width,outer.Height);
+        if (Interlocked.Exchange(ref footerDirty,0)!=0 || DateTime.UtcNow>=footerDue || lastFooterSize!=size) {
+            lastFooterSize=size;
+            footerDue=DateTime.UtcNow.AddMilliseconds(760);
+            footerGap=Rect.Empty;
+            // Fetch only geometry and control types. Require native buttons on both sides.
+            var cache=new CacheRequest { AutomationElementMode=AutomationElementMode.None };
+            cache.Add(AutomationElement.BoundingRectangleProperty);
+            cache.Add(AutomationElement.ControlTypeProperty);
+            var occupied=new List<Rect>();
+            double top=input.Bottom, bottom=outer.Bottom;
+            int buttons=0;
+            using (cache.Activate()) foreach (AutomationElement item in body.FindAll(TreeScope.Descendants,controls)) {
+                var b=item.Cached.BoundingRectangle;
+                if (b.IsEmpty || b.Bottom<=input.Bottom || !outer.IntersectsWith(b)) continue;
+                occupied.Add(b);
+                if (item.Cached.ControlType==ControlType.Button) {
+                    buttons++; top=Math.Max(top,b.Top); bottom=Math.Min(bottom,b.Bottom);
+                }
+            }
+            if (buttons<2 || bottom-top<16) return Rect.Empty;
+            // At high zoom the model selector can extend past the composer's midpoint.
+            occupied.Sort((a,b)=>a.Left.CompareTo(b.Left));
+            double left=occupied[0].Right;
+            foreach (var b in occupied) {
+                var width=b.Left-left;
+                if (width>=80 && (footerGap.IsEmpty || width>footerGap.Width))
+                    footerGap=new Rect(left-outer.X,top-outer.Y,width,bottom-top);
+                left=Math.Max(left,b.Right);
+            }
+        }
+        return footerGap.IsEmpty ? Rect.Empty : Rect.Offset(footerGap,outer.X,outer.Y);
+    }
     void FindThread(AutomationElement root) {
         var fields = root.FindAll(TreeScope.Descendants,editField);
         foreach (AutomationElement field in fields) {
@@ -103,6 +153,9 @@ internal sealed class Composer : IDisposable {
                 body = box;
                 thread = node;
                 home = isHome;
+                if (!home && body!=null) try {
+                    Automation.AddStructureChangedEventHandler(body,TreeScope.Children,ChangedControls);
+                } catch (InvalidOperationException) { /* Fall back to periodic geometry checks. */ }
                 if (home) {
                     var parent = TreeWalker.RawViewWalker.GetParent(node);
                     if (parent != null && HasClass(parent, "[container-name:home-main-content]")) thread = parent;
@@ -135,11 +188,11 @@ internal sealed class Composer : IDisposable {
         } catch (ElementNotAvailableException) { Watch(title,false); title=null; titleRetry=DateTime.MinValue; }
         return null;
     }
-    public async void Measure(Action<Rect,Rect,Rect,bool,string> update) {
+    public async void Measure(Action<Rect,Rect,Rect,Rect,bool,string> update) {
         if (disposed || Interlocked.Exchange(ref busy, 1) != 0) return;
         Interlocked.Exchange(ref dirty, 0);
         try {
-            Rect input = Rect.Empty, pane = Rect.Empty, box = Rect.Empty;
+            Rect input = Rect.Empty, pane = Rect.Empty, box = Rect.Empty, gap=Rect.Empty;
             string label=null;
             bool moved=false;
             await Task.Run(() => {
@@ -160,6 +213,8 @@ internal sealed class Composer : IDisposable {
                     var b = editor.Current.BoundingRectangle;
                     var t = thread.Current.BoundingRectangle;
                     var outer = body==null ? b : body.Current.BoundingRectangle;
+                    Rect slot=Rect.Empty;
+                    try { slot=Footer(outer,b); } catch (InvalidOperationException) { footerDue=DateTime.MinValue; }
                     var origin = new Native.Point();
                     if (b.IsEmpty || b.Width < 100 || t.IsEmpty || t.Height < 80 || !t.IntersectsWith(b) ||
                         editor.Current.IsOffscreen || thread.Current.IsOffscreen || !Native.ClientToScreen(host, ref origin)) {
@@ -171,13 +226,14 @@ internal sealed class Composer : IDisposable {
                     input = Rect.Offset(b, -origin.X, -origin.Y);
                     pane = Rect.Offset(t, -origin.X, -origin.Y);
                     box = !outer.IsEmpty && outer.Contains(b) && outer.Height<=b.Height*4+8 ? Rect.Offset(outer,-origin.X,-origin.Y) : input;
+                    gap=(!slot.IsEmpty && outer.Contains(slot)) ? Rect.Offset(slot,-origin.X,-origin.Y) : Rect.Empty;
                     label = CurrentTitle();
                     return;
                 } catch (Exception) { input=pane=box=Rect.Empty; Detach(); }
             });
             if (disposed) { await Task.Run((Action)Detach); return; }
             if (moved) Interlocked.Exchange(ref dirty,1);
-            else update(input,pane,box,home,label);
+            else update(input,pane,box,gap,home,label);
         } finally { Interlocked.Exchange(ref busy, 0); }
     }
     public void Dispose() {

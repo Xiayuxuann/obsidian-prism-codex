@@ -26,11 +26,11 @@ This independent community port is based on [Obsidian Prism by RMvdesi and contr
 
 ## Highlights
 
-- **Home Studio** brings Overview, Models and Quotas to New Chat. See local token totals, available models and the remaining time-window allowances reported by Codex.
-- **Context capsule** shows the last reported context size relative to the model's window. Open it to compare the latest cache hit rate with the conversation average.
+- **Home Studio** shows daily token use for 7, 30 or 90 days or 26 weeks. Select a square for that day's model breakdown. The Models tab lists all recorded models and the available reasoning levels.
+- **Composer meter** fits between the native buttons. Check remaining quotas, cache reuse and context size while typing. Open the meter for a water vial and a comparison of the latest and average cache hit rates.
 - **Pixel companions** live above the composer. Drag them, change the lineup, add minis or enable winter outfits and typing snow.
 - **Light and motion** stay within the chat pane. Choose a local image or video, change the ripple intensity, cap the frame rate or pause effects when Codex loses focus.
-- **Prism Dock** has six tabs, search and a resizable panel. Theme controls use Codex's own appearance settings. Model changes are written to Codex defaults only when you save them.
+- **Prism Dock** includes three reversible scene presets and a reasoning slider. Theme changes recolor Prism immediately and save Codex colors in the background. If Codex still shows the previous colors, use **Open Appearance and sync now** or reopen Codex. Model changes require an explicit save.
 
 ## Preview
 
@@ -62,6 +62,8 @@ Use the **Windows x64 Store build of Codex Desktop** with Microsoft Edge WebView
 2. Double-click the installer and choose English or 简体中文 at the top right. Optionally select **Start Prism at sign-in**. Choose **Install and start** or **Update / repair**. The installer includes Prism and needs neither Git nor Node.js.
 3. Open Codex normally. The installer checks whether Prism connected or is waiting for Codex. If you skipped automatic startup, use **Start Prism** after signing in again. An update preserves your startup choice, preferences and wallpaper.
 
+For unattended installation, run `./obsidian-prism-codex-installer.exe --install --start` in PowerShell. Add `--startup` to enable sign-in startup. Setup checks WebView2 before replacing files and rolls back failed replacements.
+
 ### Language
 
 **System → Prism only** changes the Dock, dashboard and usage meter immediately. **System → Codex and Prism language** also selects the language in Codex General settings. Keep the window in the foreground while Prism checks the selected language and the visible settings labels. The installer language is independent.
@@ -92,14 +94,14 @@ To remove Prism and its startup entry, run `npm run uninstall:plugin`. The insta
 
 ## Data and compatibility
 
-**Where does usage come from?** The installed Codex app-server supplies models, defaults, account activity and rate limits. Local statistics use the session index and recent `token_count` records under `CODEX_HOME` or `~/.codex`. The overview includes up to 100 recently modified indexed sessions with readable counters. Prism matches a conversation by its unique title. Missing or duplicate titles leave the meter unavailable. Turn this off in **AI → Read local session statistics**. Only numeric session counters reach the overlay.
+**Where does usage come from?** The installed Codex app-server supplies model options, defaults, account activity and quotas where available. The local heatmap covers the 100 most recently modified indexed session logs in `CODEX_HOME` or `~/.codex`. It groups changes in `token_count` by local date and `turn_context` model. Repeated totals are counted once. Only dates, model names and counters reach the view. Summaries stay in memory. The meter requires a unique conversation title. Disable local reading under **AI → Read local session statistics**. When local history is unavailable, the chart can use up to 30 days of labeled account activity, without model splits.
 
-**How does the window follow Codex?** A Windows helper draws a transparent WebView2 surface over the existing window. Windows UI Automation provides the chat and composer bounds. The helper does not modify the Codex DOM or create a separate Codex launcher. Fast resizing may still show a delay. A client update that changes accessible controls can affect positioning and theme controls.
+**How does the window follow Codex?** A Windows helper draws a transparent WebView2 surface over the existing window. Windows UI Automation measures the chat, composer and free space between buttons. The meter shrinks or moves beside the composer when that space is unavailable. Keep using the original shortcut. No alternate launcher, DOM changes or debugging port are needed. Fast resizing may still show a delay. Client updates can affect positioning and theme controls.
 
 **Where is the icon?** With Codex open, run `npm run status`. Check `installed`, `daemonAlive` and `attached`. Try **Alt+Shift+P** and adjust **Workspace → Icon right inset**. Home Studio and the context capsule have separate switches in **AI → Usage display**.
 
 ## License and credits
 
-Updated by Xiayuxuann on December 17, 2026 for the v0.1.1 installer and language settings.
+Updated by Xiayuxuann on December 17, 2026 for v0.1.2, including Home Studio, the composer meter, motion, theme sync and installation.
 
 Copyright (C) 2026 RMvdesi and upstream contributors. Modified for Codex Desktop by Xiayuxuann on December 15, 2026. Distributed under [GPL-3.0-only](LICENSE). See [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md) and the [port record](PORT.md) for the upstream revision, source and attribution requirements.

@@ -7,11 +7,12 @@ internal sealed partial class Prism {
     int[][] zones = new int[0][];
     bool ready, active, interactive, dragging, registered, surfaceFocused;
     int width, height, previousX, previousY;
-    Rect editor = Rect.Empty, thread = Rect.Empty, composerBox = Rect.Empty;
+    Rect editor = Rect.Empty, thread = Rect.Empty, composerBox = Rect.Empty, footer = Rect.Empty;
     int originX, originY;
-    bool shown, home;
+    bool shown, home, mouseDown;
     double scale;
-    DateTime probe, moveUntil, resizeUntil;
+    DateTime probe, moveUntil, resizeUntil, trackingUntil;
+    int geometry;
     IntPtr locationHook;
     Native.LocationHandler onLocation;
     bool positioning;
@@ -49,6 +50,7 @@ internal sealed partial class Prism {
             Status("Ready child=" + child.Handle + " parent=" + Native.GetParent(child.Handle));
             Send(new { type = "active", value = active });
             Bounds();
+            Update();
             if (verify) VerifySurface();
         } else if (msg.StartsWith("zones:") && msg.Length < 2048) {
             var rects = json.Deserialize<int[][]>(msg.Substring(6));
@@ -62,7 +64,8 @@ internal sealed partial class Prism {
         }
         else if (msg.StartsWith("model:") && msg.Length<512) ReadAccount(msg.Substring(6));
         else if (msg.StartsWith("settings:")) OpenSettings(msg.Substring(9),null);
-        else if (msg.StartsWith("theme:")) OpenSettings("appearance",msg.Substring(6));
+        else if (msg.StartsWith("theme:")) SaveTheme(msg.Substring(6));
+        else if (msg.StartsWith("syncAppearance:")) OpenSettings("appearance",msg.Substring(15));
         else if (msg=="language:zh-CN" || msg=="language:en") OpenSettings("general",null,msg.Substring(9));
         else if (msg == "stop") stop.Set();
         else if (msg.StartsWith("error:")) Status(msg.Substring(0,Math.Min(360,msg.Length)));
@@ -82,7 +85,7 @@ internal sealed partial class Prism {
         if (rect.IsEmpty) return null;
         return new {x=rect.X/scale, y=rect.Y/scale, w=rect.Width/scale, h=rect.Height/scale};
     }
-    void Bounds() { Send(new {type="layout", composer=Box(editor), box=Box(composerBox), thread=Box(thread), home,revision=epoch}); }
+    void Bounds() { Send(new {type="layout", composer=Box(editor), box=Box(composerBox), footer=Box(footer), thread=Box(thread), home,revision=epoch}); }
     void Size(Native.Rect r) {
         var dpi = Math.Max(1, Native.GetDpiForWindow(host) / 96.0);
         bool resized = scale != dpi || width != r.Right || height != r.Bottom;
@@ -95,6 +98,7 @@ internal sealed partial class Prism {
         originX=origin.X; originY=origin.Y;
         Native.SetWindowPos(child.Handle, IntPtr.Zero, originX, originY, width, height, 0x14);
         if (resized) {
+            ++geometry;
             // Wait for measured content bounds instead of sending stale coordinates on every sizing message.
             moveUntil=DateTime.MinValue;
             resizeUntil=DateTime.UtcNow.AddMilliseconds(90);
@@ -124,7 +128,7 @@ internal sealed partial class Prism {
             if (active) registered = Native.RegisterHotKey(child.Handle, 1, 0x4005, 0x50);
             else {
                 if (registered) Native.UnregisterHotKey(child.Handle, 1);
-                registered = dragging = false;
+                registered = dragging = mouseDown = false;
                 HitTest(false);
             }
             frame.Interval = TimeSpan.FromMilliseconds(active ? 16 : 150);
@@ -135,11 +139,15 @@ internal sealed partial class Prism {
         if (!ready) return;
         var now=DateTime.UtcNow;
         if (now>=moveUntil && (composer.Changed || now >= probe)) {
-            probe = now.AddMilliseconds(!active ? 950 : thread.IsEmpty ? 115 : now<resizeUntil ? 16 : 48);
-            composer.Measure((input,pane,box,isHome,label) => {
-                if (editor == input && pane == thread && box == composerBox && home == isHome && conversationTitle==label) return;
+            // UIA notifications bypass the slower fallback poll when the pane is at rest.
+            var measuredGeometry=geometry;
+            probe = now.AddMilliseconds(!active ? 950 : now<resizeUntil ? 16 : now<trackingUntil ? 48 : thread.IsEmpty ? 330 : 220);
+            composer.Measure((input,pane,box,slot,isHome,label) => {
+                if (geometry!=measuredGeometry) { probe=DateTime.MinValue; return; }
+                if (editor == input && pane == thread && box == composerBox && footer==slot && home == isHome && conversationTitle==label) return;
+                trackingUntil=DateTime.UtcNow.AddMilliseconds(420);
                 if (home!=isHome || pane.IsEmpty!=thread.IsEmpty || conversationTitle!=label) ResetStats();
-                editor = input; thread = pane; home = isHome; composerBox=box; conversationTitle=label;
+                editor = input; thread = pane; home = isHome; composerBox=box; footer=slot; conversationTitle=label;
                 Bounds();
                 ReadStats();
             });
@@ -155,15 +163,25 @@ internal sealed partial class Prism {
         bool inside = p.X >= 0 && p.Y >= 0 && p.X < width && p.Y < height;
         if (!dragging && !web.IsMouseCaptureWithin)
             HitTest(inside && Array.Exists(zones, z => px >= z[0] && py >= z[1] && px < z[2] && py < z[3]));
-        if (inside && (previousX != px || previousY != py)) Send(new { type="pointer", x=px, y=py });
+        // Only sample the left mouse button while the pointer is over foreground Codex.
+        bool down=inside && Native.GetAsyncKeyState(1)<0;
+        bool pressed=down && !mouseDown;
+        mouseDown=down;
+        if (pressed || (inside && (previousX!=px || previousY!=py) && down)) {
+            trackingUntil=now.AddMilliseconds(420);
+            if (pressed) probe=DateTime.MinValue;
+        }
+        if (inside && (pressed || previousX!=px || previousY!=py))
+            Send(new { type="pointer", x=px, y=py, burst=pressed && !interactive });
         previousX = px; previousY = py;
     }
     void ResetInput() {
         if (locationHook != IntPtr.Zero) Native.UnhookWinEvent(locationHook);
         locationHook = IntPtr.Zero; onLocation = null;
         if (registered && child != null && !child.IsDisposed) Native.UnregisterHotKey(child.Handle, 1);
-        ready = registered = dragging = active = interactive = shown = surfaceFocused = home = false;
-        editor = thread = composerBox = Rect.Empty;
+        ready = registered = dragging = active = interactive = shown = surfaceFocused = home = mouseDown = false;
+        editor = thread = composerBox = footer = Rect.Empty;
+        trackingUntil=resizeUntil=moveUntil=probe=DateTime.MinValue;
         local=null; localEnabled=false; conversationTitle=null;
         ResetStats();
         zones = new int[0][];

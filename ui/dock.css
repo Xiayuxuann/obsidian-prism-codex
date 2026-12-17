@@ -1,4 +1,4 @@
-/* Codex controls for the upstream Prism Dock, 2026-12-15. GPL-3.0-only. */
+/* Codex Dock modified 2026-12-17 by Xiayuxuann. GPL-3.0-only. */
 :host { --dock-titlebar-inset:32px; --radius-group:8px; --ag-prism-rim-gradient:linear-gradient(90deg,transparent,#579df3,#ae84cd,#f6bd64,#56c5af,transparent) }
 :host([data-theme=dark]) {
   color-scheme:dark;
@@ -11,7 +11,16 @@
   --sw-trk:#ffffff0a; --sw-trk-bd:#ffffff18; --sw-thmb:#ffffff20; --sw-thmb-bd:#ffffff2a;
   --seg-active-bg:#1b1d21; --rail-active-bg:#ffffff0b;
 }
-:host([data-theme=light][data-dark-tone=warm]) { --swiss-canvas:#fbf7ef; --swiss-shell:#f4eee3; --sw-surf:#fffaf4; --ink-primary:#302c26 }
+:host([data-theme=dark][data-dark-tone=default]) { --swiss-canvas:#0e0e11; --swiss-shell:#09090b }
+:host([data-theme=dark][data-dark-tone=warm]) { --swiss-canvas:#141413; --swiss-shell:#10100f; --swiss-stage:#211f1d; --ink-primary:#f5f1eb; --ink-secondary:#ddd9d2; --ink-muted:#b6ada2 }
+:host([data-theme=light][data-dark-tone=default]) { --swiss-canvas:#f4f7fb; --swiss-shell:#e8eef6; --ink-primary:#202735 }
+:host([data-theme=light][data-dark-tone=warm]) { --swiss-canvas:#f6f4ee; --swiss-shell:#ebe6dc; --sw-surf:#fffaf4; --ink-primary:#302c26 }
+.effort-track { height:28px; margin:3px 0 8px; min-width:0 }
+.scene-presets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; width:100%; padding:3px; background:var(--sw-trk); border:1px solid var(--sw-trk-bd); border-radius:7px }
+.scene-presets .action { border-color:transparent; background:transparent; color:var(--ink-secondary); padding:5px }
+.scene-presets .action[aria-pressed=true] { background:var(--seg-active-bg); border-color:var(--hairline); color:var(--ink-primary) }
+.account-block .effort-row select { width:auto; max-width:55% }
+:host([data-motion=off]) .effort-track *, :host([data-paused="1"]) .effort-track * { animation-play-state:paused!important; transition:none!important }
 .prism-dock { width:min(var(--dock-width),100vw); max-width:100vw; transition:none; grid-template-rows:auto minmax(0,1fr); border-radius:8px 0 0 0 }
 .dock-group { border-radius:8px; flex-shrink:0 }
 .dock-title, .group-title, .ctrl-label, button { letter-spacing:0 }

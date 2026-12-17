@@ -1,6 +1,31 @@
 // Codex companion adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 'use strict';
-let selectingFile = false, currentMedia = '', mediaUrl;
+let selectingFile = false, currentMedia = '', mediaUrl, wallpaperAccent;
+// Match the dominant saturated hue to one of the vial's native color families.
+function sampleWallpaper(node) {
+  const canvas=el('canvas');canvas.width=48;canvas.height=32;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(node,0,0,canvas.width,canvas.height);
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+  const weights={cobalt:0,iris:0,amber:0};
+  for (let i=0;i<pixels.length;i+=4) {
+    const r=pixels[i], g=pixels[i+1], b=pixels[i+2];
+    const peak=Math.max(r,g,b), chroma=peak-Math.min(r,g,b);
+    if (chroma<26 || peak<45 || pixels[i+3]<128) continue;
+    const hue=((peak===r?(g-b)/chroma:peak===g?2+(b-r)/chroma:4+(r-g)/chroma)+6)%6;
+    const family=hue<1.6 || hue>5.65 ? 'amber':hue<4.2 ? 'cobalt':'iris';
+    weights[family]+=chroma;
+  }
+  const best=Object.keys(weights).sort((a,b)=>weights[b]-weights[a])[0];
+  return weights[best]>1400 ? best:'mono';
+}
+function syncWallpaperTone() {
+  const node=$('wall').firstChild;
+  if (!node || !prefs.wallpaperTone || !prefs.wallpaper || prefs.hideWallpaper || wallpaperAccent) return;
+  if (!(node.naturalWidth || node.videoWidth)) return;
+  try {wallpaperAccent=sampleWallpaper(node);} catch {return;}
+  apply('accent');
+}
 function lineup() {
   const roster=rig.parseMascotSpec(prefs.roster);
   const row=el('div','pet-options'); row.style.width='100%';
@@ -53,6 +78,7 @@ function mediaStore(mode,file) {
 }
 async function loadWallpaper(file) {
   if (file===undefined) file=await mediaStore('get');
+  wallpaperAccent=null;
   currentMedia=file?.name || '';
   if (mediaUrl) URL.revokeObjectURL(mediaUrl);
   $('wall').replaceChildren();
@@ -60,6 +86,7 @@ async function loadWallpaper(file) {
   const video=file.type.startsWith('video/');
   const node=el(video?'video':'img');
   if (video) {node.loop=true;node.muted=true;node.playsInline=true;}
+  node.addEventListener(video?'loadeddata':'load',syncWallpaperTone,{once:true});
   node.onerror=()=>toast(text('无法解码该媒体','Unable to decode this media'));
   node.src=mediaUrl=URL.createObjectURL(file);
   node.style.objectFit=prefs.fit;
@@ -85,6 +112,7 @@ function wallpaperSettings() {
     ['wallpaper','',()=>{const line=el('div','ctrl-desc',currentMedia||text('尚未选择素材','No media selected'));line.style.overflowWrap='anywhere';return line;}]
   ]);
   section('wallpaper',text('画面调节','Optics'),[
+    check('wallpaperTone','从壁纸提取默认强调色','Match default accent to wallpaper'),
     range('opacity','壁纸不透明度','Opacity',0,50,'%'),range('blur','模糊半径','Blur',0,25,' px'),
     pick('fit','画面比例','Sizing',{cover:text('填充','Cover'),contain:text('适应','Contain'),fill:text('拉伸','Stretch')})
   ]);

@@ -5,6 +5,33 @@ const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const {mkdirSync}=require('node:fs');
 const base=pathToFileURL(resolve('ui/index.html')).href;
+async function checkGravity(browser) {
+  const page=await browser.newPage({viewport:{width:1024,height:768}});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  // On startup with winter enabled the rig used to retain a disposed snow frame callback.
+  await page.addInitScript(()=>localStorage.setItem('prism.codex.v1',JSON.stringify({winter:true,roster:'r:k1'})));
+  await page.goto(base);
+  await page.waitForTimeout(400);
+  await page.evaluate(()=>update('winter',false));
+  const pet=page.locator('.ag-v2-mascot-actor').first();
+  const {x,y}=await pet.boundingBox();
+  await page.mouse.move(x+48,y+48);
+  await page.mouse.down();
+  await page.mouse.move(x+48,y-107,{steps:8});
+  await page.waitForTimeout(90);
+  const held=(await pet.boundingBox()).y;
+  assert.ok(held<y-120);
+  await page.mouse.up();
+  await page.waitForFunction(({held,y})=>{
+    const pos=document.querySelector('.ag-v2-mascot-actor').getBoundingClientRect().y;
+    return pos>held+4 && pos<y-4;
+  },{held,y},{timeout:1800});
+  await page.waitForFunction(y=>Math.abs(document.querySelector('.ag-v2-mascot-actor').getBoundingClientRect().y-y)<2,y,{timeout:2500});
+  assert.deepEqual(errors,[]);
+  console.log('PASS Gravity: winter on at startup, disable, drag, fall and land');
+  await page.close();
+}
 async function checkHost(browser) {
   const page=await browser.newPage({viewport:{width:1400,height:900},deviceScaleFactor:1.5});
   page.setDefaultTimeout(6000);
@@ -67,15 +94,50 @@ async function checkHost(browser) {
   });
   const meter=page.locator('#meter');
   const popup=page.locator('#telemetry');
+  assert.ok(await meter.evaluate(el=>{
+    const b=el.getBoundingClientRect();
+    return b.left>editor.x+editor.w && b.right<=pane.x+pane.w && el.scrollWidth<=el.clientWidth;
+  }));
   assert.match(await meter.innerText(),/50%[\s\S]*75%/);
   await meter.click();
   assert.ok(await popup.isVisible());
+  const vial=popup.locator('.context-vial');
+  assert.ok(await vial.isVisible());
+  assert.equal(await page.evaluate(()=>contextVial.engine.getDebugState().fill),.5);
+  await vial.hover();
+  await page.screenshot({path:'build/context-vial.png'});
   const popupBounds=await popup.boundingBox();
   assert.ok(popupBounds.y+popupBounds.height<764);
   await popup.locator('.sample').click();
   assert.match(await popup.innerText(),/50%/);
+  assert.equal(await page.evaluate(()=>vials.length),1);
   await page.keyboard.press('Escape');
   assert.ok(await popup.isHidden());
+  assert.equal(await page.evaluate(()=>vials.length),0);
+  await page.evaluate(()=>{
+    update('theme','obsidian');
+    fromHost({type:'usage',status:'ok',limits:[{name:'Codex',primary:{used:18,minutes:300},secondary:{used:79,minutes:10080}}]});
+  });
+  for (const width of [115,175,240,325,420]) {
+    await page.evaluate(w=>fromHost({type:'layout',thread,composer:editor,box:{x:365,y:750,w:664,h:98},footer:{x:469,y:805,w,h:26}}),width);
+    const inline=await meter.evaluate(el=>{
+      const b=el.getBoundingClientRect();
+      return el.classList.contains('inline') && b.left>=footer.x+8 && b.right<=footer.x+footer.w-8 &&
+        b.top>=footer.y && b.bottom<=footer.y+footer.h && el.scrollWidth<=el.clientWidth+1;
+    });
+    assert.ok(inline,`inline meter at ${width}px`);
+  }
+  assert.match(await meter.innerText(),/5h 82%[\s\S]*7d 21%[\s\S]*50%/);
+  await meter.screenshot({path:'build/inline-meter.png'});
+  await meter.click();
+  assert.ok(await popup.isVisible());
+  assert.ok(await popup.evaluate(el=>el.getBoundingClientRect().bottom<composerBox.y));
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>{applyTheme('crystal');applyTheme('charcoal');});
+  await page.waitForTimeout(200);
+  assert.deepEqual(await page.evaluate(()=>events.filter(m=>/^(theme|settings|syncAppearance):/.test(m))),['theme:charcoal']);
+  await page.evaluate(()=>fromHost({type:'themeSaved',theme:'charcoal',status:'ok'}));
+  assert.equal(await meter.evaluate(el=>getComputedStyle(el).getPropertyValue('--accent')),'#efb565');
   await page.evaluate(()=>{
     fromHost({type:'layout',thread,composer:editor,revision:4});
     fromHost({type:'stats',revision:3,stats:{last:{input:100,cached:44,total:45},window:1000}});
@@ -85,7 +147,13 @@ async function checkHost(browser) {
   await page.evaluate(()=>{
     fromHost({type:'layout',revision:5,home:true,thread:{x:268,y:74,w:1132,h:826},box:{x:504,y:508,w:660,h:94},composer:{x:514,y:520,w:640,h:36}});
     fromHost({type:'usage',status:'ok',plan:'Pro',model:'demo',effort:'high',models:[{name:'demo',label:'Example model',levels:['low','medium','high','xhigh'],normal:'high'}],limits:[{name:'Example model',primary:{used:18,minutes:300},secondary:{used:79,minutes:10080}}]});
-    fromHost({type:'stats',revision:5,stats:{count:11,totals:{input:2000,cached:1000,total:2300,output:300}}});
+    const days=[];
+    for(let i=0;i<182;i++) {
+      const d=new Date();d.setDate(d.getDate()-i);
+      if(i%5!==3) days.push({date:localDate(d),model:i%3?'Example mini':'Example model',input:2000,cached:1000,tokens:2300+i%17*1000,output:300+i%17*1000});
+    }
+    days.push({date:days[0].date,model:'Example mini',tokens:700,input:500,cached:250,output:200});
+    fromHost({type:'stats',revision:5,stats:{count:11,days,totals:{}}});
   });
   const studio=page.locator('#studio');
   assert.ok(await studio.isVisible());
@@ -93,18 +161,43 @@ async function checkHost(browser) {
   assert.match(await studio.innerText(),/Example model[\s\S]*11[\s\S]*82%/);
   assert.equal(await studio.locator('.studio-effort').innerText(),'推理 · 高');
   assert.equal(await studio.locator('.daily-range').first().innerText(),'7 天');
+  assert.equal(await studio.locator('.daily-cell').count(),182);
+  await studio.screenshot({path:'build/home-heat.png'});
+  await studio.locator('.daily-cell').last().click();
+  assert.equal(await studio.locator('.metric b').first().innerText(),'3k');
+  assert.equal(await studio.locator('.share-row').count(),2);
+  assert.equal(await studio.locator('.share-row small').first().innerText(),'77%');
+  await studio.locator('.daily-range').first().click();
+  assert.equal(await studio.locator('.daily-cell').count(),7);
+  assert.equal(await studio.locator('.daily-cell:disabled').count(),1);
+  assert.equal(await studio.locator('.clear-day').count(),0);
+  await studio.locator('.daily-range').last().click();
+  for (const w of [530,296,1132]) {
+    await page.evaluate(w=>fromHost({type:'layout',revision:5,home:true,thread:{x:250,y:70,w,h:772},composer:{x:267,y:510,w:Math.min(660,w-34),h:38}}),w);
+    assert.ok(await studio.locator('.studio-view').evaluate(s=>s.clientWidth>=s.scrollWidth),`heatmap at ${w}px`);
+  }
   await studio.locator('[data-view=models]').click();
   assert.equal(await studio.locator('.model-levels').innerText(),'低 · 中 · 高 · 超高');
   await studio.locator('.model-settings').click();
+  const slider=page.locator('.effort-track .ces-track');
+  await slider.waitFor();
+  assert.equal(await slider.evaluate(s=>s.offsetHeight),28);
+  assert.equal(await page.evaluate(()=>!!window.__agCodexEffortSliderInstance),false);
   const effort=page.getByLabel('推理强度');
   assert.equal(await effort.inputValue(),'high');
   assert.equal(await effort.locator('option:checked').textContent(),'高');
+  await slider.click({position:{x:13,y:14}});
+  assert.equal(await effort.inputValue(),'low');
+  assert.equal(await page.evaluate(()=>events.some(m=>m.startsWith('model:'))),false);
   await effort.selectOption('xhigh');
+  await page.locator('.effort-track [aria-valuenow="3"]').waitFor();
+  await page.screenshot({path:'build/effort.png'});
   await page.getByRole('button',{name:'保存为默认值'}).click();
   assert.ok(await page.evaluate(()=>events.includes('model:["demo","xhigh"]')));
   await page.evaluate(()=>fromHost({type:'saved',status:'ok'}));
   const system=page.locator('.rail-btn[data-icon=system]');
   await system.click();
+  assert.equal(await page.evaluate(()=>effortSlider),null);
   const local=page.locator('[data-pref=language] select');
   await local.selectOption('en');
   assert.equal(await page.locator('.dock-title').innerText(),'System');
@@ -202,6 +295,14 @@ async function check(browser,width) {
   }
   await tab('appearance');await click('.theme:nth-child(3)');
   assert.equal(await lookup('#dock').getAttribute('data-theme'),'light');
+  await click('.scene-presets button:nth-child(3)');
+  assert.equal(await count(),0);
+  assert.equal(await page.evaluate(()=>!field && !glow && still),true);
+  await click('.feedback button');
+  assert.equal(await count(),4);
+  assert.equal(await page.evaluate(()=>!!field && !!glow && !still),true);
+  await page.keyboard.press('/');
+  assert.equal(await page.evaluate(()=>shadow.activeElement?.type),'search');
   await lookup('input[type=search]').fill('环境光');
   assert.equal(await lookup('.ctrl-row').count(),1);
   await tab('mascot');
@@ -235,6 +336,6 @@ async function check(browser,width) {
 (async()=>{
   mkdirSync('build',{recursive:true});
   const browser=await chromium.launch({channel:'msedge',headless:true});
-  try {await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
+  try {await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
   finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

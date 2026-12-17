@@ -1,4 +1,4 @@
-# Independent Codex port, 2026-12-15. GPL-3.0-only.
+# Codex build modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 param([switch]$RuntimeOnly)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -13,7 +13,9 @@ $lib = Join-Path $build $sdk
 foreach ($path in $build, $out, 'dist') { [void](New-Item -ItemType Directory -Force -Path $path) }
 if (!(Test-Path -LiteralPath $package)) {
     $uri = "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$sdk/microsoft.web.webview2.$sdk.nupkg"
-    Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $package
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile "$package.partial"
+    Move-Item -LiteralPath "$package.partial" -Destination $package
 }
 function Get-PrismDigest([string]$FileName) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -26,9 +28,17 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 if (!(Test-Path -LiteralPath $lib)) { [IO.Compression.ZipFile]::ExtractToDirectory($package, $lib) }
 Copy-Item -LiteralPath "$lib\lib\net462\Microsoft.Web.WebView2.Core.dll", "$lib\lib\net462\Microsoft.Web.WebView2.Wpf.dll", "$lib\build\native\x64\WebView2Loader.dll" -Destination $out
 Copy-Item -LiteralPath "$lib\LICENSE.txt" -Destination "$out\WebView2-LICENSE.txt"
-Copy-Item -LiteralPath 'LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','PORT.md','upstream','ui' -Destination $out -Recurse -Force
-[void](New-Item -ItemType Directory -Force -Path "$out\assets")
-Copy-Item -LiteralPath 'assets\logo.svg' -Destination "$out\assets" -Force
+# Package only runtime files. The build tree may contain screenshots or other local artifacts.
+$files = @('LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','PORT.md','assets/logo.svg',
+    'ui/index.html','ui/surface.js','ui/surface.css','ui/codex.js','ui/modules.js','ui/dock.js','ui/dock.css','ui/studio.js','ui/studio.css',
+    'upstream/dual-mascot-rig.js','upstream/ripple-core.js','upstream/vial-core.js','upstream/vendor/effort-slider/upstream-client.js')
+$files += 'holiday-snow-enhancer','mascot-bond-core','mascot-bond-i18n','mascot-codex-ui','mascot-hop-transition','mascot-winter-decor' | ForEach-Object { "upstream/src/runtime/$_.js" }
+$files += 'components.css','host-trigger.js','layout.css','swiss.css','tokens.css','ui-kit.js' | ForEach-Object { "upstream/vendor/prism-dock/dock-$_" }
+foreach ($name in $files) {
+    $target = Join-Path $out $name
+    [void](New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target))
+    Copy-Item -LiteralPath $name -Destination $target -Force
+}
 $flags = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', '/win32manifest:windows/prism.manifest')
 $refs = 'WindowsBase','PresentationCore','PresentationFramework','UIAutomationClient','UIAutomationTypes' | ForEach-Object { "/r:$framework\WPF\$_.dll" }
 & $compiler @flags @refs /r:System.Xaml.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.Wpf.dll" "/out:$out\Prism.Windows.exe" windows\CodexWindow.cs windows\Prism.cs windows\Surface.cs windows\Settings.cs windows\Account.cs windows\Usage.cs
@@ -36,7 +46,13 @@ if ($LASTEXITCODE) { throw 'Prism build failed.' }
 if ($RuntimeOnly) { return }
 $payload = Join-Path $build 'payload.zip'
 if (Test-Path -LiteralPath $payload) { Remove-Item -LiteralPath $payload }
-[IO.Compression.ZipFile]::CreateFromDirectory($out, $payload)
+$files += @('Prism.Windows.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wpf.dll','WebView2Loader.dll','WebView2-LICENSE.txt')
+$zip = [IO.Compression.ZipFile]::Open($payload, 'Create')
+try {
+    foreach ($name in $files) {
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $out $name),$name)
+    }
+} finally { $zip.Dispose() }
 & $compiler @flags /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$payload,prism.zip" /out:dist\obsidian-prism-codex-installer.exe windows\Setup.cs
 if ($LASTEXITCODE) { throw 'Installer build failed.' }
 $installerName = 'obsidian-prism-codex-installer.exe'
