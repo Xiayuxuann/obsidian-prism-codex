@@ -1,3 +1,4 @@
+// Modified 2026-12-17 by Xiayuxuann for Codex. GPL-3.0-only. Original Obsidian Prism by RMvdesi and contributors.
 (function (root, factory) {
   const api = factory(root);
   if (typeof module === 'object' && module.exports) {
@@ -234,6 +235,15 @@
   const PROPS = _A.p;
   const SYMS = _A.s;
   const MINI_SPRITES = _A.m;
+  const miniScarves = {
+    cowboy: {ox: 2, oy: 4, rows: ['11w11w11w111', '.........11w']},
+    shades: {ox: 2, oy: 4, rows: ['1ww1ww1ww1ww', 'w11']},
+    wizard: {ox: 2, oy: 4, rows: ['ww111ww111ww', '....1w1']},
+  };
+  for (const [id, color] of Object.entries({cowboy:'#ef4057', shades:'#2da897', wizard:'#9263de'})) {
+    PALETTES[id]['1'] = color;
+    PALETTES[id].w ??= '#fbf8f1';
+  }
   const MINI_ANIM_FRAMES = _A.ma;
   for (const id of ['cowboy', 'shades', 'wizard']) {
     const b = MINI_SPRITES[id];
@@ -892,7 +902,11 @@
     }
 
     const ears = resolvePart(p.ears, s.ears), paws = resolvePart(p.paws, s.paws), tail = resolvePart(p.tail, s.tail);
-    return [backProp, shadow, sh(tail), legs, sh(body), sh(mouth), sh(ears), sh(eyes), sh(paws), prop1, prop2, extraSym].filter(Boolean);
+    const outfit = opts.winter && G.__agPrismMascotWinterDecor?.buildWinterLayers?.({
+      kind, poseKey, bodyKey: s.body, body, tickIdx, reduced: !!opts.reduced,
+      hasTopProp: [prop1, prop2].some(part => part && part.oy < body.oy),
+    });
+    return [backProp, shadow, sh(tail), legs, sh(body), ...(outfit ? outfit.map(sh) : []), sh(mouth), sh(ears), sh(eyes), sh(paws), prop1, prop2, extraSym].filter(Boolean);
   }
 
   const BLINK_SINGLE = ['half', 'closed', 'half'];
@@ -2657,7 +2671,7 @@
         const snappedTy = round(Number(nodOffset || 0) / PX) * PX;
         const rc = a.lastRender, cw = a.canvas.width, ch = a.canvas.height;
         const ek = !inspectState && !st && !a.dragging && !a.ballisticActive && !a.leap && !(a.y < -3) && (effectivePose === 'idle' || effectivePose === 'sleep' || effectivePose === 'loaf')
-          ? [effectivePose, effectivePose === 'idle' ? (a.kind === 'clawd' || reducedMotion ? 0 : floor(localTick / 3) & 1) : effectivePose === 'loaf' && a.kind === 'cat' ? (floor(localTick / 4) & 1) : 0, sym, blinkStage, breath, earTwitch, clawSnap, eyeScan, crystalActive && (cBob ? 2 : 1), noSh, flip, hasRider, isChromaCat && `${phaseBucket}_${earSparkPhase}`, rimSig, eSig, round(a.x), round(a.stackedOn ? footYOf(a) : (a.y || 0)), a.kind === 'clawd' && winter ? 1 : 0].join('|')
+          ? [effectivePose, effectivePose === 'idle' ? (a.kind === 'clawd' || reducedMotion ? 0 : floor(localTick / 3) & 1) : effectivePose === 'loaf' && a.kind === 'cat' ? (floor(localTick / 4) & 1) : 0, sym, blinkStage, breath, earTwitch, clawSnap, eyeScan, crystalActive && (cBob ? 2 : 1), noSh, flip, hasRider, isChromaCat && `${phaseBucket}_${earSparkPhase}`, rimSig, eSig, round(a.x), round(a.stackedOn ? footYOf(a) : (a.y || 0)), winter ? 1 : 0].join('|')
           : null;
         if (ek && rc.poseKey === effectivePose && rc.ek === ek && rc.cw === cw && rc.ch === ch) {
           perfStats.canvasSkips += 1; perfStats.evalSkips += 1; continue;
@@ -2667,7 +2681,7 @@
           sym, blinkStage, breath, earTwitch, clawSnap,
           clipParam: a.clipParam, reduced: reducedMotion,
           crystal: crystalActive, crystalBob: cBob, eyeScan, noShadow: noSh,
-          winter: a.kind === 'clawd' && winter,
+          winter,
           dir: a.faceDir || (a.vx < 0 || a.patrolDir < 0 ? 'left' : 'right'),
         });
 
@@ -2821,10 +2835,11 @@
           }
           const mz = miniZ(mc);
           if (!mc.canvas) return;
-          const mKey = `${computeLayersFrameIdx([targetSprite])}|${targetMirror ? 1 : 0}|${targetTy}|${mc.canvas.width}`;
+          const miniLayers = winter ? [targetSprite, miniScarves[mc.id]] : [targetSprite];
+          const mKey = `${computeLayersFrameIdx(miniLayers)}|${targetMirror ? 1 : 0}|${targetTy}|${mc.canvas.width}`;
           if (mc.lastFrameKey !== mKey) {
             mc.lastFrameKey = mKey;
-            renderPixelLayers(mc.canvas, dpr, 2, 5, 2, PALETTES[mc.id], [targetSprite], { ctx: mc._ctx, mirror: targetMirror, tyPx: targetTy });
+            renderPixelLayers(mc.canvas, dpr, 2, 5, 2, PALETTES[mc.id], miniLayers, { ctx: mc._ctx, mirror: targetMirror, tyPx: targetTy });
           }
           applyMiniTransform(mc, targetX, targetY, mz, mc.dragging || mc.ballisticActive ? mc.rot : 0);
         });

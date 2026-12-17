@@ -1,3 +1,4 @@
+// Modified 2026-12-17 by Xiayuxuann for Codex. GPL-3.0-only. Original Obsidian Prism by RMvdesi and contributors.
 // Ch10 Clawd Winter Decor (0 deps, 0 innerHTML): pixel-aligned Santa hat, shell/claw snow dust & warm red-gold scarf
 (function (root, factory) {
   const api = factory();
@@ -75,8 +76,54 @@
     return hit;
   };
 
+  // The top anchor follows head tilts. Neck pieces stay on the shoulders.
+  const outfits = {
+    cat: {
+      head: ['....HHHHHHHH....','..HHppppppppHH..','.Hp..........pH.', '.p............p.',
+        'wHp..........pHw','Hwp..........pwH','ppp..........ppp','.p............p.'],
+      neck: ['.yVVyyVVyyVVy.', '..YyyYyyYyyY..'],
+      tails: [['.Vy','yy.','V..'],['.Vy','.yy','..V']],
+    },
+    dragon: {
+      head: ['.......ww.......','....E..AA..E....','....A.EwwE.A....','....EAAAACAE....','....CBBwwBBC....'],
+      neck: ['ACCEEyyyyEECCA','CCAAAAbbAAAACC'],
+      tails: [['CB..........BC','C............C'],['CB..........BC','.B..........B.']],
+    },
+    whale: {
+      head: ['.......ww.......','......wVwb......','.....yyyyyy.....','....yVyVyVyY....','...yyYyYyYyYY...',
+        '...wwVwwVwwVw...','...VVVVVVVVVc...'],
+      neck: ['.SSWSSWSSWSSW.', '..SSSSSSSSSS..'],
+      tails: [['...........WS','............SW'],['...........WS','...........SW']],
+    },
+  };
+
+  function companionLayers({kind, poseKey, bodyKey, body, tickIdx, reduced, hasTopProp}) {
+    const outfit = outfits[kind];
+    if (!outfit || !body) return null;
+    const dx = bodyKey === 'leanR' ? 1 : bodyKey === 'leanL' ? -1 : 0;
+    const sway = !reduced && !STATIC_POSES.has(poseKey) ? (Math.floor(tickIdx / 2) & 1) : 0;
+    const bottom = body.oy + body.rows.length;
+    const neck = bottom - (kind === 'whale' ? 3 : 2);
+    const layers = [];
+    const add = (name, rows, x, y) => layers.push(cachedLayer(`${kind}:${name}:${x}:${y}`, rows, x, y));
+    if (bodyKey === 'flat') {
+      add('snow', ['..Eww......wwE..'], 0, body.oy);
+      return layers;
+    }
+    // Leave room for the spout and overhead action props.
+    if (!hasTopProp && !HAT_HIDE_POSES.has(poseKey)) {
+      const above = kind === 'cat' ? 3 : outfit.head.length - 1;
+      add('head', outfit.head, dx, body.oy - above);
+    }
+    if (bodyKey !== 'peek' && body.rows.length >= 6) {
+      add('neck', outfit.neck, 1, neck);
+      if (bottom <= 8 || kind === 'whale') add('tail' + sway, outfit.tails[sway], 1, neck + 1);
+    }
+    return layers;
+  }
+
   function buildWinterLayers(ctx = {}) {
-    if (ctx.kind !== 'clawd') return null;
+    if (ctx.kind !== 'clawd') return companionLayers(ctx);
 
     const poseKey = String(ctx.poseKey || 'idle');
     const bodyKey = String(ctx.bodyKey || 'stand');

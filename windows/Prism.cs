@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 [assembly: AssemblyTitle("Obsidian Prism for Codex")]
 [assembly: AssemblyProduct("Prism for Codex - Community Port")]
-[assembly: AssemblyVersion("0.1.3.0")]
+[assembly: AssemblyVersion("0.1.4.0")]
 [assembly: AssemblyCopyright("2026 Xiayuxuann. Based on Obsidian Prism by RMvdesi and contributors. GPL-3.0-only.")]
 
 internal sealed partial class Prism {
@@ -33,10 +33,12 @@ internal sealed partial class Prism {
     bool attaching;
     static bool verify;
     static EventWaitHandle stop;
+    static RenderRecovery recovery;
 
     static void Status(string text) {
         try { File.WriteAllText(Path.Combine(State, "status.txt"), DateTime.Now.ToString("s") + " " + text); }
         catch (IOException) {}
+        catch (UnauthorizedAccessException) {}
     }
     [STAThread] static void Main(string[] args) {
         verify = Array.IndexOf(args,"--verify") >= 0;
@@ -45,15 +47,22 @@ internal sealed partial class Prism {
             if (EventWaitHandle.TryOpenExisting(Instance + ".Stop", out e)) using (e) e.Set();
             return;
         }
-        bool first;
-        using (var mutex = new Mutex(true, Instance, out first)) {
-            if (!first) return;
-            Directory.CreateDirectory(State);
-            AppDomain.CurrentDomain.UnhandledException += (s, e) => Status(e.ExceptionObject.ToString());
-            using (stop = new EventWaitHandle(false, EventResetMode.ManualReset, Instance + ".Stop")) {
+        bool recovering = args.Length == 1 && args[0] == "--recover";
+        using (var mutex = new Mutex(false, Instance))
+        using (stop = new EventWaitHandle(false, EventResetMode.ManualReset, Instance + ".Stop")) {
+            if (!RenderRecovery.Enter(mutex, recovering)) return;
+            try {
+                if (recovering && stop.WaitOne(500)) return;
+                Directory.CreateDirectory(State);
+                recovery = new RenderRecovery(recovering, stop, Status);
+                AppDomain.CurrentDomain.UnhandledException += (s,e) => {
+                    recovery.OnError(e.ExceptionObject as Exception);
+                    Status(e.ExceptionObject.ToString());
+                };
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                app.DispatcherUnhandledException += (s,e) => recovery.OnError(e.Exception);
                 var prism = new Prism();
-                app.Exit += (s,e) => prism.Detach();
+                app.Exit += (s,e) => { stop.Set(); prism.Detach(); };
                 prism.watch.Interval = TimeSpan.FromMilliseconds(900);
                 prism.watch.Tick += (s,e) => prism.CheckHost();
                 prism.frame.Tick += (s,e) => prism.Update();
@@ -64,7 +73,7 @@ internal sealed partial class Prism {
                     app.Dispatcher.BeginInvoke((Action)app.Shutdown),null,Timeout.Infinite,true);
                 try { app.Run(); }
                 finally { shutdown.Unregister(null); }
-            }
+            } finally { mutex.ReleaseMutex(); }
         }
     }
     async void CheckHost() {
@@ -72,10 +81,10 @@ internal sealed partial class Prism {
         if (child != null && !child.IsDisposed && Native.IsWindow(host)) return;
         if (child != null) Detach();
         host = Native.FindCodex();
-        if (host == IntPtr.Zero) return;
+        if (host == IntPtr.Zero || !Native.IsWindowVisible(host) || Native.IsIconic(host)) return;
         attaching = true;
         try { await Attach(); watch.Interval = TimeSpan.FromMilliseconds(900); }
-        catch (Exception ex) { Status(ex.ToString()); Detach(); watch.Interval = TimeSpan.FromSeconds(5); }
+        catch (Exception ex) { recovery.OnError(ex); Status(ex.ToString()); Detach(); watch.Interval = TimeSpan.FromSeconds(5); }
         finally { attaching = false; }
     }
     async Task Attach() {

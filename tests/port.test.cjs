@@ -4,8 +4,30 @@ const assert=require('node:assert/strict');
 const {readFileSync,existsSync}=require('node:fs');
 const {createHash}=require('node:crypto');
 const rig=require('../upstream/dual-mascot-rig.js');
+require('../upstream/src/runtime/mascot-winter-decor.js');
 const bond=require('../upstream/src/runtime/mascot-bond-core.js');
 const {ICONS}=require('../upstream/vendor/prism-dock/dock-host-trigger.js');
+
+test('winter wardrobe follows the rig and leaves the base sprites intact',()=>{
+  const layers=rig.mascotArt.buildClipLayers;
+  const styles=new Set();
+  for (const kind of ['clawd','cat','dragon','whale']) {
+    for(const pose of ['idle','walk','peek','pet','sleep','flat','stretch','happy']) {
+      const base=layers(kind,pose,0,{});
+      const dressed=layers(kind,pose,0,{winter:true});
+      const extra=dressed.filter(item=>!base.includes(item));
+      assert.ok(extra.length,`${kind} ${pose}`);
+      assert.deepEqual(dressed.filter(item=>base.includes(item)),base);
+      assert.deepEqual(layers(kind,pose,0,{winter:false}),base);
+      for (const item of extra) for(const ch of item.rows.join('')) {
+        assert.ok(ch==='.' || rig.PALETTES[kind][ch],`${kind} ${ch}`);
+      }
+      if(pose==='idle') styles.add(JSON.stringify(extra));
+      if(kind==='whale' && pose==='pet') assert.ok(extra.every(item=>item.oy>=0));
+    }
+  }
+  assert.equal(styles.size,4);
+});
 
 test('installer, runtime, manifest and Dock identify the same release',()=>{
   const {version}=require('../package.json');

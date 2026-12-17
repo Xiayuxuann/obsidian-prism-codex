@@ -33,7 +33,7 @@ function lineup() {
     const b=button(title,()=>{roster[k]=roster[k]?0:1;change('roster',rig.encodeMascotSpec(roster));});
     b.setAttribute('aria-pressed', String(!!roster[k]));
     const canvas=el('canvas'); canvas.width=60; canvas.height=54;
-    rig.mascotArt.drawMainActor(canvas.getContext('2d'),name,'idle',1,2,5,3,{winter:prefs.winter});
+    rig.mascotArt.drawMainActor(canvas.getContext('2d'),name,'idle',1,2,6,3,{winter:prefs.winter});
     b.prepend(canvas);row.append(b);
   }
   return row;

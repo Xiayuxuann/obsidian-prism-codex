@@ -1,47 +1,43 @@
 1
-00:00:00,120 --> 00:00:03,461
-I've got four little companions
-living on my Codex chat box.
+00:00:00,140 --> 00:00:02,602
+A winter look for Codex.
 
 2
-00:00:03,900 --> 00:00:06,906
-One click sends ripples
-through the letters in the background.
+00:00:03,000 --> 00:00:05,172
+Open Prism Dock and turn on Winter outfit.
 
 3
-00:00:07,040 --> 00:00:10,212
-Before I start, I check how much
-of my model quota is left.
+00:00:05,780 --> 00:00:07,313
+A red hat, pink earmuffs,
 
 4
-00:00:10,560 --> 00:00:12,108
-Click the prism in the top right.
+00:00:08,250 --> 00:00:10,438
+an ice crown and a knitted beanie.
 
 5
-00:00:12,460 --> 00:00:14,943
-Daylight by day, Obsidian by night.
+00:00:11,160 --> 00:00:13,683
+Pick up the cat, let go and watch it land.
 
 6
-00:00:15,440 --> 00:00:16,722
-Let's give them hats.
+00:00:13,950 --> 00:00:16,601
+Click for ripples. Type to shake loose the snow.
 
 7
-00:00:17,520 --> 00:00:19,194
-Now it snows when I type.
+00:00:17,580 --> 00:00:21,114
+Open the meter to check cache hits and context.
 
 8
-00:00:20,020 --> 00:00:24,410
-Click here to see context usage
-and the cache hit rate.
+00:00:21,470 --> 00:00:24,428
+Pick a day to see which model you used most.
 
 9
-00:00:24,980 --> 00:00:27,509
-This is Obsidian Prism. It's open source.
+00:00:25,360 --> 00:00:29,099
+Try a light theme, then switch back to Obsidian.
 
 10
-00:00:27,900 --> 00:00:29,622
-Here's the project on GitHub.
+00:00:29,920 --> 00:00:32,262
+Obsidian Prism for Codex is open source on GitHub.
 
 11
-00:00:30,050 --> 00:00:33,291
-Like it? Give the project a star.
+00:00:32,820 --> 00:00:35,457
+Enjoying Prism? Give it a star on GitHub.

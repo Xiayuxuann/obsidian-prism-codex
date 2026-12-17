@@ -228,7 +228,7 @@ function renderBody() {
   if (!main.childElementCount) main.append(el('div','empty',text('没有匹配的设置','No matching settings')));
   const credits=el('footer','credits');
   const logo=el('img'); logo.src='../assets/logo.svg';logo.alt='';
-  credits.append(logo,el('strong','', 'Obsidian Prism for Codex 0.1.3'),el('br'),text('独立社区移植版','Independent community port')+' · GPL-3.0-only',el('br'),
+  credits.append(logo,el('strong','', 'Obsidian Prism for Codex 0.1.4'),el('br'),text('独立社区移植版','Independent community port')+' · GPL-3.0-only',el('br'),
     text('原作 Obsidian Prism · RMvdesi 与上游贡献者','Based on Obsidian Prism by RMvdesi and contributors'),el('br'), 'https://github.com/RMvdesi/obsidian-prism');
   if (tab==='system') credits.append(el('br'),'https://github.com/Xiayuxuann/obsidian-prism-codex',el('br'),text('由 Xiayuxuann 移植 · 无官方背书','Port by Xiayuxuann · Unofficial'), ' · 2026-12-17');
   main.append(credits);

@@ -12,11 +12,11 @@ Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quota
 
 [Quick Start](#quick-start) · [Watch the film](assets/demo/prism-codex.mp4) · [Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [Issues](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](LICENSE)
 
-[![Demo of Home Studio, draggable companions, context capsule and Prism Dock](assets/demo/preview.webp)](assets/demo/prism-codex.mp4)
+[![Winter outfits, drag and drop, typing snow, the composer meter and Home Studio](assets/demo/preview.webp)](assets/demo/prism-codex.mp4)
 
-<sub>34 seconds · Mandarin AI narration · [Download MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4) · [English subtitles](assets/demo/prism.en.srt) · [中文字幕](assets/demo/prism.zh-CN.srt)</sub>
+<sub>36 seconds · 1080p · Mandarin AI narration · [Download MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4) · [English subtitles](assets/demo/prism.en.srt) · [中文字幕](assets/demo/prism.zh-CN.srt)</sub>
 
-<sub>The demo uses a simulated desktop and sample usage data. Some effects are for illustration only.</sub>
+<sub>The film and screenshots show Prism in a simulated workspace with sample data. Close-ups, transitions and the winter landscape are part of the film.</sub>
 
 </div>
 
@@ -33,6 +33,12 @@ This independent community port is based on [Obsidian Prism by RMvdesi and contr
 - **Prism Dock** includes three reversible scene presets and a reasoning slider. Theme changes recolor Prism immediately and save Codex colors in the background. If Codex still shows the previous colors, use **Open Appearance and sync now** or reopen Codex. Model changes require an explicit save.
 
 ## Preview
+
+### Winter wardrobe
+
+![Clawd in a red hat, Cat in pink earmuffs, Dragon wearing an ice crown and Deepy in a knit beanie](assets/demo/winter.png)
+
+Open **Mascots → Winter outfit** to dress the whole lineup. Each companion has its own outfit. The three minis wear matching scarves in different colors. Turn the switch off to restore the original sprites and stop the snow.
 
 ### Home Studio and model quotas
 
@@ -98,10 +104,10 @@ To remove Prism and its startup entry, run `npm run uninstall:plugin`. The insta
 
 **How does the window follow Codex?** A Windows helper draws a transparent WebView2 surface over the existing window. Windows UI Automation measures the chat, composer and free space between buttons. The meter shrinks or moves beside the composer when that space is unavailable. Keep using the original shortcut. No alternate launcher, DOM changes or debugging port are needed. Fast resizing may still show a delay. Client updates can affect positioning and theme controls.
 
-**Where is the icon?** With Codex open, run `npm run status`. Check `installed`, `daemonAlive` and `attached`. Try **Alt+Shift+P** and adjust **Workspace → Icon right inset**. Home Studio and the context capsule have separate switches in **AI → Usage display**.
+**Where is the icon?** Open the installer and choose **Start Prism**. If it reports a connection, press **Alt+Shift+P** and adjust **Workspace → Icon right inset**. Source installs can also run `npm run status`. The sign-in option starts Prism when you sign in to Windows. If its WPF render thread fails (`0x88980406`), Prism tries to restart itself once. If the failure repeats within a minute, it stops. You can restart it manually without closing Codex.
 
 ## License and credits
 
-Updated by Xiayuxuann on December 17, 2026 for v0.1.3. Chat effects, companions and the usage meter now follow the viewport during resizing and realign with native controls after the gesture.
+Updated by Xiayuxuann on December 17, 2026 for v0.1.4. This community port adds winter outfits for the full lineup, recovery from WPF render thread failure and a new winter walkthrough.
 
 Copyright (C) 2026 RMvdesi and upstream contributors. Modified for Codex Desktop by Xiayuxuann on December 15, 2026. Distributed under [GPL-3.0-only](LICENSE). See [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md) and the [port record](PORT.md) for the upstream revision, source and attribution requirements.

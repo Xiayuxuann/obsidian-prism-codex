@@ -12,11 +12,11 @@
 
 [快速安装指南](#快速安装指南) · [观看演示](../assets/demo/prism-codex.mp4) · [版本下载](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [反馈问题](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](../LICENSE)
 
-[![新聊天看板、像素伙伴、上下文胶囊与控制坞演示](../assets/demo/preview.webp)](../assets/demo/prism-codex.mp4)
+[![冬日换装、桌宠拖放、打字落雪、输入框用量条与新聊天看板](../assets/demo/preview.webp)](../assets/demo/prism-codex.mp4)
 
-<sub>34 秒横屏短片 · 普通话 AI 配音 · [下载 MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4) · [中文字幕](../assets/demo/prism.zh-CN.srt) · [英文字幕](../assets/demo/prism.en.srt)</sub>
+<sub>36 秒横屏短片 · 1080p · 普通话 AI 配音 · [下载 MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4) · [中文字幕](../assets/demo/prism.zh-CN.srt) · [英文字幕](../assets/demo/prism.en.srt)</sub>
 
-<sub>短片中的桌面和用量数据均为模拟，部分效果仅用于演示。</sub>
+<sub>短片和截图在模拟工作区内展示 Prism，使用示例数据。运镜、转场和冬日雪景仅用于演示。</sub>
 
 </div>
 
@@ -33,6 +33,12 @@
 - **右侧 Prism Dock** 新增三套可撤销的场景预设和推理强度滑杆。换主题时 Prism 立即变色，后台保存 Codex 配色。客户端仍显示旧颜色时，可点「打开外观设置并立即同步」或重新打开 Codex。模型和推理强度需点击保存后才写入默认配置。
 
 ## 界面预览
+
+### 冬日装扮
+
+![Clawd 的红帽、小紫猫的粉色耳罩、白龙的冰晶冠和 Deepy 的毛球针织帽](../assets/demo/winter.png)
+
+打开 **桌宠 → 冬日装扮**，四只主宠会换上各自的冬装，三只迷你伙伴也会戴上不同颜色的围巾。关闭开关后恢复原来的造型，同时停止落雪。
 
 ### 新聊天看板与模型配额
 
@@ -98,10 +104,10 @@ npm run install:plugin
 
 **窗口如何跟随 Codex？** Windows 辅助进程通过 UI Automation 测量对话区、输入框和按钮间的空隙，在已有窗口上方绘制 WebView2 透明层。用量条会随空间收窄，无法确定安全位置时退回输入框旁。保留原生启动入口，无需额外启动器、DOM 修改或调试端口。快速缩放可能有短暂延迟。客户端升级改变控件结构后，定位与主题操作可能需要适配。
 
-**找不到图标怎么办？** 打开 Codex 后运行 `npm run status`，检查 `installed`、`daemonAlive` 和 `attached`。按 **Alt+Shift+P** 打开控制坞，在 **工作区 → 棱镜图标右边距** 调整位置。新聊天看板和上下文胶囊可在 **AI → 用量显示** 分别开关。
+**找不到图标怎么办？** 打开安装器，点击「启动 Prism」。如果已连接，按 **Alt+Shift+P** 打开控制坞，在 **工作区 → 棱镜图标右边距** 调整位置。从源码安装的用户也可以运行 `npm run status`。登录自启动在登录 Windows 时触发。遇到 WPF 渲染线程故障 `0x88980406` 时，Prism 会尝试自动重启一次。一分钟内再次遇到同一故障会停止重试，这时可以手动启动 Prism，无需关闭 Codex。
 
 ## 许可与致谢
 
-Xiayuxuann 于 2026 年 12 月 17 日更新了社区移植版 v0.1.3。聊天特效、桌宠和用量条会在缩放过程中跟随窗口变化，结束后按原生控件位置校准。
+Xiayuxuann 于 2026 年 12 月 17 日更新了社区移植版 v0.1.4。这个版本为全员增加冬日装扮，支持 WPF 渲染线程故障后自动重启，并重新制作了冬日演示。
 
 Copyright (C) 2026 RMvdesi 与上游贡献者。Xiayuxuann 于 2026 年 12 月 15 日修改并移植到 Codex Desktop。项目按 [GPL-3.0-only](../LICENSE) 发布，详见 [作者声明](../NOTICE)、[第三方许可](../THIRD_PARTY_NOTICES.md) 和 [移植记录](../PORT.md)。

@@ -5,6 +5,42 @@ const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const {mkdirSync}=require('node:fs');
 const base=pathToFileURL(resolve('ui/index.html')).href;
+async function checkWinter(browser) {
+  const page=await browser.newPage({viewport:{width:1280,height:760},reducedMotion:'reduce'});
+  await page.addInitScript(()=>localStorage.setItem('prism.codex.v1',JSON.stringify({roster:'quad-minis',winter:false})));
+  await page.goto(base);
+  await page.locator('#prism').click();
+  await page.locator('.rail-btn[data-icon=mascot]').click();
+  const read=()=>page.evaluate(()=>{
+    const canvases=[...pets.querySelectorAll('.ag-v2-mascot-canvas,.ag-v2-mini-crab-canvas'),...shadow.querySelectorAll('.pet-options canvas')];
+    // Habitat lighting changes colors between frames. Compare the silhouette and scarf pixels.
+    return canvases.map(c=>{
+      const {data}=c.getContext('2d').getImageData(0,0,c.width,c.height);
+      let area=0,scarf=0;
+      for(let j=0;j<data.length;j+=4){
+        if(data[j+3]!==255)continue;
+        area++;
+        const rgb=(data[j]<<16)+(data[j+1]<<8)+data[j+2];
+        if([0xef4057,0x2da897,0x9263de].includes(rgb))scarf++;
+      }
+      return {area,scarf};
+    });
+  });
+  const before=await read();
+  assert.equal(before.length,11);
+  const toggle=()=>page.locator('[data-pref=winter] button').click();
+  await toggle();
+  const after=await read();
+  assert.equal(after.length,before.length);
+  after.forEach((pixels,i)=>assert.ok(pixels.area>before[i].area,`Missing outfit on canvas ${i}`));
+  assert.equal(after.filter(p=>p.scarf>0).length,3);
+  assert.ok(await page.locator('#snow').isHidden());
+  await toggle();
+  const restored=await read();
+  assert.deepEqual(restored,before);
+  console.log('PASS Winter: four actors, three minis and four Dock previews redraw immediately under reduced motion');
+  await page.close();
+}
 async function checkGravity(browser) {
   const page=await browser.newPage({viewport:{width:1024,height:768}});
   const errors=[];
@@ -383,6 +419,6 @@ async function check(browser,width) {
 (async()=>{
   mkdirSync('build',{recursive:true});
   const browser=await chromium.launch({channel:'msedge',headless:true});
-  try {await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
+  try {await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
   finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

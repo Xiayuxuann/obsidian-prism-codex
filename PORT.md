@@ -2,6 +2,8 @@
 
 **Modified distribution, 2026-12-15.** Obsidian Prism for Codex is an independent Windows community port maintained by Xiayuxuann. It is neither an official Obsidian Prism release nor an OpenAI product. No endorsement is implied.
 
+**2026-12-17, v0.1.4.** Xiayuxuann modified `upstream/dual-mascot-rig.js` and `upstream/src/runtime/mascot-winter-decor.js` to extend winter outfits beyond Clawd. New companion layers follow poses and the winter switch invalidates cached frames. The port also includes a bounded restart on WPF render thread failure, new tests and updated demonstration media.
+
 **2026-12-17, v0.1.3.** Xiayuxuann updated window resize handling. The renderer tracks chat edges and composer controls from the last measured insets during a gesture, then checks native control positions and redraws the effect buffers at the final size.
 
 **2026-12-17, v0.1.1.** Xiayuxuann updated the Windows installer, added a Codex language action with visible-label checks, and localized Prism controls and reasoning effort labels. These changes are confined to the community port.
@@ -10,6 +12,6 @@
 
 Original work [Obsidian Prism by RMvdesi and contributors](https://github.com/RMvdesi/obsidian-prism/tree/7d228e995aafcb8d2ff79f3cb28cead7ad9aee10), Copyright (C) 2026 RMvdesi. See the upstream [contributors](https://github.com/RMvdesi/obsidian-prism/blob/7d228e995aafcb8d2ff79f3cb28cead7ad9aee10/docs/CONTRIBUTORS.md).
 
-The files under `upstream/` retain the original relative paths and bytes at the revision above. `assets/logo.svg`, `LICENSE`, `NOTICE`, and `THIRD_PARTY_NOTICES.md` are also preserved. All changes for Codex, the Windows integration, configuration, installer, build tools and documentation are separate from the upstream sources. The project as a whole is GPL-3.0-only. Modified adaptations are marked with the date of change.
+Except for the two files identified in the v0.1.4 entry, files under `upstream/` retain their original relative paths and bytes at the revision above. `assets/logo.svg`, `LICENSE`, `NOTICE`, and `THIRD_PARTY_NOTICES.md` are also preserved. The project as a whole is GPL-3.0-only. Modified adaptations are marked with the date of change.
 
 [Full corresponding source](https://github.com/Xiayuxuann/obsidian-prism-codex) · [GPLv3](LICENSE) · [Attribution conditions](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
