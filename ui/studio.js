@@ -1,4 +1,4 @@
-// Home Studio and composer adapter for Codex Desktop. 2026-12-15. GPL-3.0-only.
+// Codex Studio adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const studio=$('studio'), meter=$('meter'), telemetry=$('telemetry');
 let stats, studioTab='overview', average=false, usageRange=7, statsEnabled;
@@ -102,7 +102,7 @@ function overview(view) {
   const intro=el('div','studio-intro');
   intro.append(el('strong','',modelName()));
   if (usage?.plan) intro.append(el('span','studio-plan',usage.plan));
-  if (usage?.effort) intro.append(el('span','studio-effort',text(`推理 ${usage.effort}`,`Reasoning ${usage.effort}`)));
+  if (usage?.effort) intro.append(el('span','studio-effort',text('推理 · ','Reasoning · ')+effortLabel(usage.effort)));
   const overview=el('div','studio-overview');
   const main=el('div','studio-overview-main'), aside=el('aside','studio-overview-aside');
   const grid=el('div','metrics');
@@ -121,7 +121,7 @@ function overview(view) {
   chartHead.append(el('span','',text('每日用量','Daily usage')));
   const ranges=el('div','daily-ranges');ranges.setAttribute('role','group');ranges.setAttribute('aria-label',text('用量时间范围','Usage time range'));
   for (const range of [7,30]) {
-    const b=button(`${range}D`,()=>{usageRange=range;drawStudio();},'daily-range');
+    const b=button(range+text(' 天','D'),()=>{usageRange=range;drawStudio();},'daily-range');
     b.setAttribute('aria-pressed',String(usageRange===range));ranges.append(b);
   }
   chartHead.append(ranges);
@@ -170,9 +170,10 @@ function showModels(view) {
     const swatch=el('i','model-swatch');swatch.setAttribute('aria-hidden','true');row.append(swatch);
     const meta=el('span','model-meta');
     if (chosen) meta.append(el('span','model-default',text('当前默认','Current default')));
-    meta.append(el('span','model-levels',(m.levels||[]).join(' · ')||text('标准推理','Standard reasoning')));
+    const levels=(m.levels||[]).map(effortLabel).join(' · ')||text('标准推理','Standard reasoning');
+    meta.append(el('span','model-levels',levels));
     row.append(el('strong','',m.label),meta);
-    row.title=(m.levels||[]).join(' · ');
+    row.title=levels;
     list.append(row);
   }
   const settings=button(text('管理默认模型','Manage model defaults'),()=>{tab='ai';query='';modified=false;toggle(true);main.querySelector('[data-pref=model]')?.scrollIntoView();},'model-settings');

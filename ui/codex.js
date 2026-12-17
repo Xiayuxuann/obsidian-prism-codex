@@ -1,6 +1,12 @@
-// Codex Desktop settings, model catalog and quota windows. GPL-3.0-only, 2026-12-15.
+// Codex settings adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 let usage, pendingModel, lastRequest=0, vials=[], vialFrame, pendingTheme=false;
+const languages={'zh-CN':'简体中文',en:'English'};
+let languageResult, languageTimeout;
+const efforts={none:['关闭','None'],minimal:['最低','Minimal'],low:['低','Low'],medium:['中','Medium'],high:['高','High'],xhigh:['超高','Extra high'],max:['最高','Max']};
+function effortLabel(value) {
+  return Object.hasOwn(efforts,value) ? text(...efforts[value]) : value;
+}
 function releaseVials() {
   cancelAnimationFrame(vialFrame);
   for (const vial of vials) vial.dispose();
@@ -113,7 +119,7 @@ function modelWidget() {
   selector.onchange=()=>{
     const selected=models[selector.selectedIndex];
     level.replaceChildren();
-    for (const value of selected.levels) level.add(new Option(value,value));
+    for (const value of selected.levels) level.add(new Option(effortLabel(value),value));
     const current=usage.model===selected.name ? usage.effort : null;
     level.value=selected.levels.includes(current) ? current : selected.normal;
     if (level.selectedIndex===-1 && level.length) level.selectedIndex=0;
@@ -123,6 +129,42 @@ function modelWidget() {
   form.append(el('span','ctrl-label',selector.getAttribute('aria-label')),selector,el('span','ctrl-label',level.getAttribute('aria-label')),level,save);
   return form;
 }
+function languageWidget() {
+  const group=el('div','account-block');
+  const row=el('div','row-actions');
+  const {status,language}=languageResult||{};
+  for (const [id,label] of Object.entries(languages)) {
+    const b=button(label,()=>{
+      if (pendingTheme || languageResult?.status==='pending') return;
+      languageResult={language:id,status:'pending'};
+      update('language',id);
+      go('system');
+      languageTimeout=setTimeout(()=>finishLanguage(id,'error'),12000);
+      send('language:'+id);
+    });
+    b.disabled=status==='pending' || !bridge;
+    row.append(b);
+  }
+  group.append(el('span','ctrl-label',text('Codex 与 Prism 语言','Codex and Prism language')),row);
+  const name=languages[language];
+  const messages={
+    pending:text('正在检查 Codex 界面…','Checking the Codex interface…'),
+    ok:text(`Codex 界面已显示${name}。`,`Codex is displaying ${name}.`),
+    selected:text(`Codex 已选${name}，界面仍未切换。可在工作结束后完全退出并重新打开 Codex 复查。`,`Codex selected ${name} but the interface has not switched. Quit and reopen Codex after your work to check again.`),
+    error:text('未能确认 Codex 语言，请在 Codex 的常规设置中检查应用语言。','Could not verify Codex. Check App language in Codex General settings.')
+  };
+  if (status || !bridge) {
+    const note=el('span','ctrl-desc',bridge?messages[status]:text('仅桌面版可用','Desktop only'));
+    note.setAttribute('role','status');group.append(note);
+  }
+  return group;
+}
+function finishLanguage(language,status) {
+  if (languageResult?.status!=='pending' || languageResult.language!==language) return;
+  clearTimeout(languageTimeout);
+  languageResult={language,status:['ok','selected'].includes(status)?status:'error'};
+  if (open) renderDock();
+}
 function codexControls() {
   if (tab==='ai' && !modified && !prefs.hideAI) readUsage();
   section('ai',text('模型与配额','Models & limits'),[
@@ -130,6 +172,10 @@ function codexControls() {
     ...(usage?.models?.length ? [['model','',modelWidget,'模型 推理强度 reasoning effort']] : [])
   ]);
   const pages=[['general','常规','General'],['appearance','外观','Appearance'],['notifications','通知','Notifications'],['personalization','个性化','Personalization'],['keys','键盘快捷键','Keyboard shortcuts']];
+  section('system',text('语言','Language'),[
+    ['appLanguage','',languageWidget,'中文 简体 English language 语言'],
+    pick('language','仅 Prism 界面','Prism only',languages)
+  ]);
   section('system',text('Codex 全局设置','Codex settings'),[
     commands('settings',pages.map(([id,zh,en])=>[zh,en,()=>{
       if (!bridge) {toast(text('仅桌面版可用','Desktop only'));return;}
@@ -139,7 +185,7 @@ function codexControls() {
 }
 function applyTheme(value) {
   if (!bridge) { change('theme',value);return; }
-  if (pendingTheme) return;
+  if (pendingTheme || languageResult?.status==='pending') return;
   pendingTheme=true;
   toast(text('正在应用到 Codex…','Applying to Codex…'));
   send('theme:'+value);
@@ -156,7 +202,8 @@ bridge?.addEventListener('message',({data})=>{
     if (open) renderBody();
     toast(data.status==='ok'?text('已保存 Codex 默认值','Codex defaults saved'):data.status==='okOverridden'?text('已保存，存在优先级更高的配置','Saved, overridden by higher-priority settings'):text('保存失败','Could not save defaults'));
   } else if (data.type==='settings') {
-    pendingTheme=false;
+    if (data.language) { finishLanguage(data.language,data.status);return; }
+    if (data.theme) pendingTheme=false;
     if (data.theme && data.status!=='error') {
       change('theme',data.theme);
       toast(data.status==='ok'?text('已应用到 Codex','Applied to Codex'):text('已切换深浅模式，配色需在外观页确认','Mode applied. Check colors in Appearance.'));

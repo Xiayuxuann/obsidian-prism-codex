@@ -1,4 +1,4 @@
-// Codex-specific Prism Dock controls, 2026-12-15. GPL-3.0-only.
+// Codex Dock adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const shadow = dock.attachShadow({mode:'open'});
 const tabs = {
@@ -83,7 +83,7 @@ function renderDock() {
   const input = el('input','dock-search-input'); input.type='search';input.value=query;
   input.placeholder=text('搜索设置','Search settings'); input.setAttribute('aria-label',input.placeholder);
   input.oninput = () => { query=input.value; main.scrollTop=0; renderBody(); };
-  search.append(icon('search',15),input,button('Changed',()=>{modified=!modified;renderDock();},'modified-pill'));
+  search.append(icon('search',15),input,button(text('已修改','Changed'),()=>{modified=!modified;renderDock();},'modified-pill'));
   head.append(top,search); updateCount(); renderBody(); main.scrollTop=scroll;
   reportZones();
 }
@@ -128,7 +128,10 @@ function pick(k,zh,en,options) {
   return [k,title,()=>{
     const control=el('select');control.setAttribute('aria-label',title);
     for (const [id,option] of Object.entries(options)) control.add(new Option(option,id));
-    control.value=String(prefs[k]);control.onchange=()=>change(k,typeof defaults[k]==='number'?Number(control.value):control.value);
+    control.value=String(prefs[k]);control.onchange=()=>{
+      if (k==='language') { update(k,control.value);go('system');return; }
+      change(k,typeof defaults[k]==='number'?Number(control.value):control.value);
+    };
     return control;
   }];
 }
@@ -153,8 +156,9 @@ function themePalette() {
 }
 function swatches() {
   const group=el('div','choices');
+  const labels={default:'默认',cobalt:'钴蓝',iris:'鸢尾紫',amber:'琥珀',mono:'灰色',warm:'暖橙'};
   for (const [name,color] of Object.entries(colors)) {
-    const b=button(name,()=>change('accent',name),'swatch'); b.textContent='';
+    const b=button(text(labels[name],name),()=>change('accent',name),'swatch'); b.textContent='';
     b.style.setProperty('--color',color); b.setAttribute('aria-pressed',String(prefs.accent===name));group.append(b);
   }
   return group;
@@ -165,7 +169,7 @@ function renderBody() {
   section('appearance',text('Codex 全局主题','Codex theme'),[
     ['theme','',themePalette,'外观 配色 深色 暖色 主题 theme'],
     ['theme',text('跟随系统','Follow system'),()=>{
-      const b=button('Auto',()=>applyTheme(prefs.theme==='auto'?(dark?'obsidian':'crystal'):'auto'),'prism-switch');
+      const b=button(text('跟随系统','Follow system'),()=>applyTheme(prefs.theme==='auto'?(dark?'obsidian':'crystal'):'auto'),'prism-switch');
       b.textContent='';b.setAttribute('role','switch');b.setAttribute('aria-checked',String(prefs.theme==='auto'));return b;
     }],['accent',text('光效强调色','Effect accent'),swatches]
   ]);
@@ -191,8 +195,7 @@ function renderBody() {
     commands('typing reaction', [['预览打字','Preview typing',()=>typing(true)],['预览完成','Preview completion',()=>stage?.notify('complete')]])
   ]);
   section('system',text('Prism 偏好设置','Prism preferences'),[
-    pick('language','面板语言','Panel language',{'zh-CN':'简体中文',en:'English'}),
-    pick('fps','光效帧率上限','Effect FPS limit',{15:'15 FPS',30:'30 FPS',60:'60 FPS',120:'120 FPS'}),
+    pick('fps','光效帧率上限','Effect FPS limit',Object.fromEntries([15,30,60,120].map(n=>[n,n+text(' 帧/秒',' FPS')]))),
     check('pause','失焦时暂停','Pause on blur')
   ]);
   section('system',text('模块管理','Modules'),[check('hideWallpaper','隐藏壁纸模块','Hide wallpaper'),check('hideMascot','隐藏桌宠模块','Hide mascots'),check('hideAI','隐藏 AI 模块','Hide AI')]);
@@ -203,9 +206,9 @@ function renderBody() {
   if (!main.childElementCount) main.append(el('div','empty',text('没有匹配的设置','No matching settings')));
   const credits=el('footer','credits');
   const logo=el('img'); logo.src='../assets/logo.svg';logo.alt='';
-  credits.append(logo,el('strong','', 'Obsidian Prism for Codex 0.1.0'),el('br'),text('独立社区移植版','Independent community port')+' · GPL-3.0-only',el('br'),
+  credits.append(logo,el('strong','', 'Obsidian Prism for Codex 0.1.1'),el('br'),text('独立社区移植版','Independent community port')+' · GPL-3.0-only',el('br'),
     text('原作 Obsidian Prism · RMvdesi 与上游贡献者','Based on Obsidian Prism by RMvdesi and contributors'),el('br'), 'https://github.com/RMvdesi/obsidian-prism');
-  if (tab==='system') credits.append(el('br'),'https://github.com/Xiayuxuann/obsidian-prism-codex',el('br'),text('由 Xiayuxuann 移植 · 无官方背书','Port by Xiayuxuann · Unofficial'), ' · 2026-12-15');
+  if (tab==='system') credits.append(el('br'),'https://github.com/Xiayuxuann/obsidian-prism-codex',el('br'),text('由 Xiayuxuann 移植 · 无官方背书','Port by Xiayuxuann · Unofficial'), ' · 2026-12-17');
   main.append(credits);
 }
 function restore(settings) {

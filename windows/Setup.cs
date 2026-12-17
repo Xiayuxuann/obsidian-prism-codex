@@ -1,17 +1,19 @@
-// Windows installer for the independent Codex port, 2026-12-15. GPL-3.0-only.
+// Codex Windows installer modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Obsidian Prism for Codex Setup")]
 [assembly: AssemblyProduct("Prism for Codex - Community Port")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.1.1.0")]
 [assembly: AssemblyCopyright("2026 Xiayuxuann. Based on Obsidian Prism by RMvdesi and contributors. GPL-3.0-only.")]
 
 internal static class Setup {
@@ -23,6 +25,7 @@ internal static class Setup {
     static readonly string Marker = Path.Combine(Folder, ".prism-codex-managed");
     const string LoginKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static readonly string LoginCommand = "\"" + Program + "\"";
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr window);
     static bool StartsAtLogin() {
         using (var key = Registry.CurrentUser.OpenSubKey(LoginKey))
             return key != null && String.Equals(key.GetValue(Name) as string, LoginCommand, StringComparison.OrdinalIgnoreCase);
@@ -38,7 +41,7 @@ internal static class Setup {
             else key.DeleteValue(Name,false);
         }
     }
-    static readonly bool Chinese = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
+    static bool Chinese = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
     static string L(string zh, string en) { return Chinese ? zh : en; }
     static void Stop() {
         // The named mutex goes away before Windows finishes unloading the DLLs.
@@ -103,28 +106,93 @@ internal static class Setup {
     }
     static void ShowInstaller() {
         Application.EnableVisualStyles();
-        var ui = new Form { Text=Name, AutoScaleDimensions=new SizeF(96,96), AutoScaleMode=AutoScaleMode.Dpi, ClientSize=new Size(540,290), FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, StartPosition=FormStartPosition.CenterScreen, Font=new Font("Segoe UI",10) };
-        var title = new Label { Left=22,Top=15,Width=500,Height=35,Text=Name,Font=new Font("Segoe UI",16,FontStyle.Bold) };
-        var info = new Label { Left=23,Top=59,Width=492,Height=74,Text=L("Windows 独立社区移植版  ·  GPL-3.0-only\n原作 Obsidian Prism  ·  RMvdesi 与上游贡献者\n","Windows community port  ·  GPL-3.0-only\nBased on Obsidian Prism by RMvdesi and contributors\n")+"https://github.com/RMvdesi/obsidian-prism" };
-        var path = new TextBox { Left=24,Top=135,Width=490,ReadOnly=true,Text=Path.GetDirectoryName(Folder) };
-        var source = new Label { Left=24,Top=165,Width=492,Height=25,Text="https://github.com/"+Signature };
-        var login = new CheckBox { Left=24,Top=190,Width=492,Height=27,Checked=StartsAtLogin(),Text=L("登录 Windows 时启动 Prism，自动跟随 Codex", "Start Prism at sign-in and follow Codex automatically") };
-        var install = new Button { Left=349, Top=224, Width=165, Height=38, Text=File.Exists(Program)?L("更新 / 修复","Update / repair"):L("安装","Install") };
-        var remove = new Button { Left=24, Top=224, Width=125, Height=38, Text=L("卸载","Uninstall"), Enabled=File.Exists(Program) };
-        var launch = new Button { Left=165,Top=224,Width=165,Height=38,Text=L("启动 Prism","Start Prism"),Enabled=File.Exists(Program) };
-        launch.Click+=(s,e)=>{ Process.Start(Program);ui.Close(); };
-        EventHandler action=(sender,evt)=>{
-            install.Enabled=remove.Enabled=launch.Enabled=false;
-            try {
-                Deploy(sender==remove,login.Checked);
-                if (sender!=remove) Process.Start(Program);
-                login.Checked=StartsAtLogin();
-                source.Text=sender==remove?L("已卸载。保留个人偏好。","Uninstalled. Preferences preserved."):L("安装完成。正常打开 Codex 即可。","Installed. Open Codex as usual.");
-            } catch(Exception ex) { MessageBox.Show(ui,ex.Message,Name); }
-            install.Enabled=true; remove.Enabled=launch.Enabled=File.Exists(Program);
+        var version=Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+        var ui = new Form { Text=Name+"  v"+version, Font=new Font("Segoe UI",10), AutoScaleDimensions=new SizeF(96,96), AutoScaleMode=AutoScaleMode.Dpi, ClientSize=new Size(554,354), FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, StartPosition=FormStartPosition.CenterScreen };
+        var title = new Label { Left=20,Top=16,Width=378,Height=36,Text=Name,Font=new Font("Segoe UI",16,FontStyle.Bold) };
+        var language = new ComboBox { Left=404,Top=20,Width=126,DropDownStyle=ComboBoxStyle.DropDownList };
+        language.Items.AddRange(new object[]{"简体中文","English"});
+        language.SelectedIndex=Chinese?0:1;
+        var info = new Label { Left=22,Top=58,Width=510,Height=64 };
+        var source = new Label { Left=22,Top=122,Width=510,Height=23,Text="https://github.com/"+Signature };
+        var path = new TextBox { Left=24,Top=152,Width=506,ReadOnly=true,Text=Path.GetDirectoryName(Folder) };
+        var login = new CheckBox { Left=24,Top=186,Width=506,Height=28,Checked=StartsAtLogin() };
+        var status = new Label { Left=22,Top=227,Width=510,Height=56 };
+        var install = new Button { Left=348,Top=292,Width=182,Height=39 };
+        var remove = new Button { Left=24,Top=292,Width=125,Height=39 };
+        var launch = new Button { Left=161,Top=292,Width=175,Height=39 };
+        bool busy=false;
+        string result=null;
+        Action render=()=>{
+            bool installed=File.Exists(Program);
+            language.AccessibleName=L("安装器语言","Installer language");
+            info.Text=L("Windows 独立社区移植版  ·  GPL-3.0-only\n原作 Obsidian Prism  ·  RMvdesi 与上游贡献者\n","Windows community port  ·  GPL-3.0-only\nBased on Obsidian Prism by RMvdesi and contributors\n")+"https://github.com/RMvdesi/obsidian-prism";
+            path.AccessibleName=L("安装位置","Installation folder");
+            login.Text=L("登录 Windows 时启动 Prism，自动跟随 Codex","Start Prism at sign-in and follow Codex automatically");
+            install.Text=installed?L("更新 / 修复","Update / repair"):L("安装并启动","Install and start");
+            remove.Text=L("卸载","Uninstall"); launch.Text=L("启动 Prism","Start Prism");
+            install.Enabled=login.Enabled=language.Enabled=!busy;
+            remove.Enabled=launch.Enabled=!busy && installed;
+            switch(result) {
+                case "busy":status.Text=L("正在处理，请稍候…","Working, please wait…");break;
+                case "removed":status.Text=L("已卸载，个人偏好已保留。","Uninstalled. Your preferences were kept.");break;
+                case "attached":status.Text=L("Prism 已启动并连接到 Codex。","Prism is running and connected to Codex.");break;
+                case "waiting":status.Text=L("Prism 已启动，正在等待 Codex。请照常打开 Codex。","Prism is waiting for Codex. Open Codex as usual.");break;
+                case "failed":status.Text=L("未确认 Prism 已连接。请检查 Codex 和 WebView2 运行时，再尝试修复。","Connection unconfirmed. Check Codex and WebView2 Runtime, then try repair.");break;
+                default:
+                    status.Text=L("安装包 ","Installer ")+"v"+version;
+                    if (installed) status.Text+=L("    已安装 ","    Installed ")+"v"+FileVersionInfo.GetVersionInfo(Program).FileVersion+"\n"+L("更新将保留个人偏好和壁纸。","Updates keep your preferences and wallpaper.");
+                    break;
+            }
         };
-        install.Click+=action;remove.Click+=action;
-        ui.Controls.AddRange(new Control[]{title,info,path,source,login,install,remove,launch});
+        language.SelectedIndexChanged+=(s,e)=>{ Chinese=language.SelectedIndex==0;render(); };
+        var refresh=new System.Windows.Forms.Timer { Interval=900 };
+        refresh.Tick+=(s,e)=>{
+            if (busy) return;
+            var next=RuntimeStatus();
+            if (next!=null && next!=result) { result=next;render(); }
+        };
+        ui.FormClosed+=(s,e)=>refresh.Dispose();
+        ui.FormClosing+=(s,e)=>{ if (busy && e.CloseReason==CloseReason.UserClosing) e.Cancel=true; };
+        EventHandler action=async (sender,evt)=>{
+            bool uninstall=sender==remove, startup=login.Checked;
+            if (uninstall && MessageBox.Show(ui,L("卸载 Prism 并保留个人偏好？","Uninstall Prism and keep your preferences?"),Name,MessageBoxButtons.OKCancel)!=DialogResult.OK) return;
+            refresh.Stop(); busy=true; result="busy"; render();
+            try {
+                if (sender!=launch) await Task.Run(()=>Deploy(uninstall,startup));
+                if (uninstall) result="removed";
+                else {
+                    using (Process.Start(Program)) {}
+                    result=await Task.Run((Func<string>)StartupStatus);
+                    refresh.Start();
+                }
+                login.Checked=StartsAtLogin();
+            } catch(Exception ex) { result=null; MessageBox.Show(ui,ex.Message,Name); }
+            finally { busy=false;render(); }
+        };
+        install.Click+=action; remove.Click+=action; launch.Click+=action;
+        ui.Controls.AddRange(new Control[]{title,language,info,path,source,login,status,install,remove,launch});
+        ui.AcceptButton=install;
+        render();
         Application.Run(ui);
+    }
+    static string StartupStatus() {
+        for (int i=0;i<40;i++) {
+            Thread.Sleep(150);
+            var current=RuntimeStatus();
+            if (current=="attached" || (current=="waiting" && i>=20)) return current;
+        }
+        return "failed";
+    }
+    static string RuntimeStatus() {
+        EventWaitHandle handle;
+        if (!EventWaitHandle.TryOpenExisting(Instance+".Stop",out handle)) return "failed";
+        handle.Dispose();
+        try {
+            string line=File.ReadAllText(Path.Combine(Path.GetDirectoryName(Folder),"Prism.Data","status.txt"));
+            var match=System.Text.RegularExpressions.Regex.Match(line,@" Ready child=(\d+) parent=(\d+)");
+            if (match.Success && GetParent(new IntPtr(Int64.Parse(match.Groups[1].Value))).ToInt64()==Int64.Parse(match.Groups[2].Value)) return "attached";
+            if (line.EndsWith(" Waiting for Codex")) return "waiting";
+        } catch (IOException) { /* The runtime is updating its status. */ }
+        return null;
     }
 }

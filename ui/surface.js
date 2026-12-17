@@ -1,4 +1,4 @@
-// Obsidian Prism for Codex, 2026-12-15. GPL-3.0-only. UI-only host adaptation.
+// Codex surface adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const $ = id => document.getElementById(id);
 const bridge = window.chrome?.webview;
@@ -25,6 +25,7 @@ for (const name of Object.keys(defaults)) {
   if (typeof saved[name] === typeof defaults[name]) prefs[name] = saved[name];
 }
 prefs.roster = rig.normalizeMascotValue(prefs.roster, 'quad');
+if (!['zh-CN','en'].includes(prefs.language)) prefs.language=defaults.language;
 const app = document.documentElement;
 const dock = $('dock');
 const trigger = $('prism');
@@ -217,6 +218,10 @@ function apply(name) {
   app.dataset.agCsIgnoreRm = prefs.reduced ? '0':'1';
   app.dataset.agCsAccent = prefs.accent;
   app.lang = prefs.language;
+  const dockName=text('Prism 控制坞','Prism Dock');
+  trigger.title=dockName+' (Alt+Shift+P)';
+  trigger.setAttribute('aria-label',dockName);
+  sheet.setAttribute('aria-label',dockName);
   app.style.setProperty('--accent', colors[prefs.accent]);
   app.style.setProperty('--trigger', dark ? '#babcc3' : '#71747b');
   dock.style.setProperty('--ag-prism-accent',colors[prefs.accent]);

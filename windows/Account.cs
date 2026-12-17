@@ -1,4 +1,4 @@
-// Codex model and usage adapter, 2026-12-15. GPL-3.0-only.
+// Codex model adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -95,7 +95,7 @@ internal sealed class Account {
             var remaining = new HashSet<int>();
             var end = DateTime.UtcNow.AddSeconds(18);
             try {
-                Request(process,1,"initialize",new {clientInfo=new {name="obsidian_prism_codex",version="0.1.0"}});
+                Request(process,1,"initialize",new {clientInfo=new {name="obsidian_prism_codex",version=typeof(Account).Assembly.GetName().Version.ToString(3)}});
                 while (DateTime.UtcNow < end) {
                     var line = process.StandardOutput.ReadLineAsync();
                     if (!line.Wait(Math.Max(1,(int)(end-DateTime.UtcNow).TotalMilliseconds)) || line.Result==null) break;

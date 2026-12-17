@@ -7,3 +7,7 @@ node_modules/
 *.dll
 *.nupkg
 *.zip
+/work/
+/tools/*
+!/tools/install-plugin.cjs
+/assets/demo/*-vertical.*

@@ -1,4 +1,4 @@
-// Companion and local wallpaper adapters for Codex, 2026-12-15. GPL-3.0-only.
+// Codex companion adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 let selectingFile = false, currentMedia = '', mediaUrl;
 function lineup() {
@@ -22,7 +22,7 @@ function mascotSettings() {
     commands('roster', [['双宠','Duo',()=>change('roster','crab')],['四宠','Quartet',()=>change('roster','quad')],['加入迷你伙伴','Add minis',()=>change('roster','quad-minis')]]),
     ['roster',text('迷你伙伴','Mini companions'),()=>{
       const roster=rig.parseMascotSpec(prefs.roster);
-      const b=button('Minis',()=>change('roster',rig.encodeMascotSpec({...roster,minis:!roster.minis})),'prism-switch');
+      const b=button(text('迷你伙伴','Mini companions'),()=>change('roster',rig.encodeMascotSpec({...roster,minis:!roster.minis})),'prism-switch');
       b.textContent=''; b.setAttribute('role','switch'); b.setAttribute('aria-checked',String(!!roster.minis)); return b;
     }],
     check('winter','冬日装扮','Winter outfit'), pick('habitat','像素摆件','Habitat',options)

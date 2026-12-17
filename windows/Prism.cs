@@ -1,4 +1,4 @@
-// Independent Codex port, 2026-12-15. GPL-3.0-only.
+// Independent Codex port modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 [assembly: AssemblyTitle("Obsidian Prism for Codex")]
 [assembly: AssemblyProduct("Prism for Codex - Community Port")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.1.1.0")]
 [assembly: AssemblyCopyright("2026 Xiayuxuann. Based on Obsidian Prism by RMvdesi and contributors. GPL-3.0-only.")]
 
 internal sealed partial class Prism {
@@ -127,7 +127,7 @@ internal sealed partial class Prism {
                     "({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,active,icon:trigger.getBoundingClientRect().toJSON(),pane,composer:editor,box:composerBox,"+
                     "actors:[...pets.querySelectorAll('.ag-v2-mascot-actor')].map(a=>({...a.getBoundingClientRect().toJSON(),moving:a.dataset.dragging==='1'})),"+
                     "field:field?.mode,glow:glow?.mode,open,tab,quota:usage?.limits?.length,models:usage?.models?.length,account:usage?.status,"+
-                    "studio:!studio.hidden,meter:!meter.hidden,readings:!!stats,context:contextFill()!=null,popup:!telemetry.hidden,revision})");
+                    "language:app.lang,nativeLanguage:languageResult,studio:!studio.hidden,meter:!meter.hidden,readings:!!stats,context:contextFill()!=null,popup:!telemetry.hidden,revision})");
             } catch (InvalidOperationException) { return; }
             if (!ready || web != surface) return;
             Status("Ready child=" + child.Handle + " parent=" + Native.GetParent(child.Handle) + " zones=" + zones.Length + " interactive=" + interactive + " dragging=" + dragging + " " + data);
@@ -135,6 +135,7 @@ internal sealed partial class Prism {
     }
     void Detach() {
         frame.Stop();
+        if (ready) Status("Waiting for Codex");
         ResetInput();
         if (composer != null) composer.Dispose();
         if (web != null) web.Dispose();

@@ -1,4 +1,4 @@
-// Native Codex appearance and settings controls, 2026-12-15. GPL-3.0-only.
+// Native Codex settings adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,7 +11,7 @@ internal sealed partial class Prism {
         var labels = Array.ConvertAll(names,n=>(Condition)new PropertyCondition(AutomationElement.NameProperty,n));
         return root.FindFirst(TreeScope.Descendants,new AndCondition(
             new PropertyCondition(AutomationElement.ControlTypeProperty,type),
-            new PropertyCondition(AutomationElement.IsOffscreenProperty,false),new OrCondition(labels)));
+            new PropertyCondition(AutomationElement.IsOffscreenProperty,false),labels.Length==1 ? labels[0] : new OrCondition(labels)));
     }
     static AutomationElement WaitFor(IntPtr hwnd,AutomationElement root,ControlType type,params string[] names) {
         for (int n=0;n<18 && Native.GetForegroundWindow()==hwnd;n++) {
@@ -65,9 +65,81 @@ internal sealed partial class Prism {
         return String.Equals(bg.Current.Value,colors[2],StringComparison.OrdinalIgnoreCase) &&
             String.Equals(fg.Current.Value,colors[3],StringComparison.OrdinalIgnoreCase) ? "ok" : "mode";
     }
-    async void OpenSettings(string id,string theme) {
+    static AutomationElement LanguageButton(AutomationElement label) {
+        // Other preferences have similar menus. Only use the button in the App language row.
+        var row=TreeWalker.ControlViewWalker.GetParent(label);
+        if (row==null) return null;
+        var buttons=row.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button));
+        return buttons.Count==1 ? buttons[0] : null;
+    }
+    static string ApplyLanguage(IntPtr hwnd,AutomationElement root,string language) {
+        string target=language=="zh-CN" ? "简体中文" : "English";
+        string heading=language=="zh-CN" ? "应用语言" : "App language";
+        string search=language=="zh-CN" ? "搜索设置" : "Search settings";
+        // General can open with this row below the fold on small windows.
+        var title=new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Text),
+            new OrCondition(new PropertyCondition(AutomationElement.NameProperty,"应用语言"),
+                new PropertyCondition(AutomationElement.NameProperty,"App language")));
+        AutomationElement label=null;
+        for (int i=0;i<16 && Native.GetForegroundWindow()==hwnd;i++) {
+            label=root.FindFirst(TreeScope.Descendants,title);
+            if (label!=null) break;
+            Thread.Sleep(85);
+        }
+        var button=label==null ? null : LanguageButton(label);
+        if (button==null || Native.GetForegroundWindow()!=hwnd) return "error";
+        if (button.Current.Name!=target) {
+            if (button.Current.IsOffscreen) {
+                ((ScrollItemPattern)button.GetCurrentPattern(ScrollItemPattern.Pattern)).ScrollIntoView();
+                for (int i=0;i<12 && button.Current.IsOffscreen;i++) Thread.Sleep(75);
+                if (button.Current.IsOffscreen || Native.GetForegroundWindow()!=hwnd) return "error";
+            }
+            var menu=(ExpandCollapsePattern)button.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+            menu.Expand();
+            var option=new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.ListItem),
+                new PropertyCondition(AutomationElement.NameProperty,target));
+            bool selected=false;
+            for (int i=0;i<16 && Native.GetForegroundWindow()==hwnd;i++) {
+                Thread.Sleep(85);
+                var choices=root.FindAll(TreeScope.Descendants,option);
+                if (choices.Count!=1) continue;
+                var item=choices[0];
+                if (item.Current.IsOffscreen) {
+                    ((ScrollItemPattern)item.GetCurrentPattern(ScrollItemPattern.Pattern)).ScrollIntoView();
+                    continue;
+                }
+                if (Native.GetForegroundWindow()!=hwnd) return "error";
+                ((InvokePattern)item.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+                selected=true;
+                break;
+            }
+            if (!selected) {
+                if (Native.GetForegroundWindow()==hwnd) menu.Collapse();
+                return "error";
+            }
+        }
+        // The selected language can change before (or without) the translated UI loading.
+        string status="error";
+        for (int i=0;i<15 && Native.GetForegroundWindow()==hwnd;i++) {
+            Thread.Sleep(125);
+            try {
+                label=root.FindFirst(TreeScope.Descendants,title);
+                if (label==null) continue;
+                button=LanguageButton(label);
+                if (button==null || button.Current.Name!=target) { status="error"; continue; }
+                if (label.Current.Name==heading && Find(root,ControlType.Edit,search)!=null) return "ok";
+                status="selected";
+            } catch (ElementNotAvailableException) { /* React replaced the settings row. */ }
+        }
+        return status;
+    }
+    async void OpenSettings(string id,string theme,string language=null) {
         string[] section=Section(id), colors=Palette(theme);
-        if (applying || !active || section==null || (theme!=null && colors==null)) return;
+        if (applying || !active || section==null || (theme!=null && colors==null) ||
+            (language!=null && language!="zh-CN" && language!="en")) {
+            Send(new {type="settings",theme,language,status="error"});
+            return;
+        }
         var hwnd=host;
         var view=web;
         string status="error";
@@ -85,14 +157,20 @@ internal sealed partial class Prism {
                 var tab=Find(root,ControlType.Button,section);
                 if (tab==null || Native.GetForegroundWindow()!=hwnd) return "error";
                 ((InvokePattern)tab.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+                if (language!=null) return ApplyLanguage(hwnd,root,language);
                 return colors==null ? "ok" : ApplyPalette(hwnd,root,colors);
             });
-            if (theme!=null && status=="ok" && !already && await Task.Run(()=>InSettings(root)) && Native.GetForegroundWindow()==hwnd)
-                SendKeys.SendWait("{ESC}");
+            if ((theme!=null || language!=null) && (status=="ok" || status=="selected") && !already && Native.GetForegroundWindow()==hwnd) {
+                await Task.Run(()=>{
+                    var back=Find(root,ControlType.Hyperlink,"Back to app","返回应用","返回应用程序");
+                    if (back!=null && Native.GetForegroundWindow()==hwnd)
+                        ((InvokePattern)back.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+                });
+            }
         } catch (Exception) { status="error"; }
         finally {
             applying=false;
-            if (view==web) Send(new {type="settings",theme,status});
+            if (view==web) Send(new {type="settings",theme,language,status});
         }
     }
 }

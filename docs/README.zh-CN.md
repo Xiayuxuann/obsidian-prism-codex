@@ -16,11 +16,11 @@
 
 <sub>34 秒横屏短片 · 普通话 AI 配音 · [下载 MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4) · [中文字幕](../assets/demo/prism.zh-CN.srt) · [英文字幕](../assets/demo/prism.en.srt)</sub>
 
-<sub>短片使用本项目的界面代码，桌面和用量数据均为模拟。运镜、主题转场、额外的涟漪高光和音效仅用于演示。</sub>
+<sub>短片中的桌面和用量数据均为模拟，部分效果仅用于演示。</sub>
 
 </div>
 
-照常打开 Codex，点击右上角棱镜图标，或按 **Alt+Shift+P** 展开控制坞。默认界面为简体中文，可在 **系统 → 面板语言** 切换为英文。
+照常打开 Codex，点击右上角棱镜图标，或按 **Alt+Shift+P** 展开控制坞。当前面板是英文时，在 **System → Codex and Prism language → 简体中文** 同时切换两个界面。只想切换 Prism 时，选 **System → Prism only → 简体中文**。
 
 本项目由 Xiayuxuann 于 2026 年 12 月 15 日基于 [RMvdesi 与贡献者开发的 Obsidian Prism](https://github.com/RMvdesi/obsidian-prism) 独立移植。项目由社区维护，未经 OpenAI 或原项目官方背书。
 
@@ -59,8 +59,14 @@
 ### 方式一 · Windows 图形安装包
 
 1. 下载 [obsidian-prism-codex-installer.exe](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe) 和 [SHA256SUMS.txt](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt)。社区构建暂未签名，请用 `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256` 核对校验值。
-2. 运行安装器，按需勾选「登录 Windows 时启动 Prism」，点击「安装」。再次打开同一个安装器可更新、修复或卸载。
-3. 从原来的入口打开 Codex。没有开启自启动时，之后可用安装器中的「启动 Prism」手动启动。
+2. 双击安装器，右上角可切换中文或英文。按需勾选「登录 Windows 时启动 Prism」，点击「安装并启动」。已有旧版时点「更新 / 修复」。安装包内已包含 Prism，无需安装 Git 或 Node.js。
+3. 照常打开 Codex。安装器会检查 Prism 是否已连接，或正在等待 Codex。没有开启自启动时，下次登录 Windows 后可用安装器中的「启动 Prism」手动启动。升级保留原来的自启动选择、偏好和壁纸。
+
+### 切换语言
+
+**系统 → 仅 Prism 界面** 会立即切换控制坞、看板和用量胶囊。**系统 → Codex 与 Prism 语言** 还会在 Codex 的常规设置中选择对应的应用语言。切换期间请保持 Codex 在前台，Prism 会核对选项和设置页的实际文字。安装器右上角的语言只影响安装器。
+
+如果提示「Codex 已选简体中文，界面仍未切换」，可以在工作结束后完全退出 Codex，再打开复查。我们在 Windows 客户端 `26.1212.2500.0` 上复现过这种情况。Prism 不修改 Codex 安装文件，也不会强制重启客户端。
 
 ### 方式二 · 源码部署
 
@@ -93,5 +99,7 @@ npm run install:plugin
 **找不到图标怎么办？** 打开 Codex 后运行 `npm run status`，检查 `installed`、`daemonAlive` 和 `attached`。按 **Alt+Shift+P** 打开控制坞，在 **工作区 → 棱镜图标右边距** 调整位置。新聊天看板和上下文胶囊可在 **AI → 用量显示** 分别开关。
 
 ## 许可与致谢
+
+Xiayuxuann 于 2026 年 12 月 17 日更新了社区移植版 v0.1.1 的安装器和语言设置。
 
 Copyright (C) 2026 RMvdesi 与上游贡献者。Xiayuxuann 于 2026 年 12 月 15 日修改并移植到 Codex Desktop。项目按 [GPL-3.0-only](../LICENSE) 发布，详见 [作者声明](../NOTICE)、[第三方许可](../THIRD_PARTY_NOTICES.md) 和 [移植记录](../PORT.md)。

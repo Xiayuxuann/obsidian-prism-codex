@@ -1,4 +1,4 @@
-// Local-only surface events for the Codex port, 2026-12-15. GPL-3.0-only.
+// Codex surface adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
@@ -63,6 +63,7 @@ internal sealed partial class Prism {
         else if (msg.StartsWith("model:") && msg.Length<512) ReadAccount(msg.Substring(6));
         else if (msg.StartsWith("settings:")) OpenSettings(msg.Substring(9),null);
         else if (msg.StartsWith("theme:")) OpenSettings("appearance",msg.Substring(6));
+        else if (msg=="language:zh-CN" || msg=="language:en") OpenSettings("general",null,msg.Substring(9));
         else if (msg == "stop") stop.Set();
         else if (msg.StartsWith("error:")) Status(msg.Substring(0,Math.Min(360,msg.Length)));
     }

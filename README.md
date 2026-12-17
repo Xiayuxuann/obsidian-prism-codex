@@ -16,11 +16,11 @@ Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quota
 
 <sub>34 seconds · Mandarin AI narration · [Download MP4](https://github.com/Xiayuxuann/obsidian-prism-codex/raw/refs/heads/main/assets/demo/prism-codex.mp4) · [English subtitles](assets/demo/prism.en.srt) · [中文字幕](assets/demo/prism.zh-CN.srt)</sub>
 
-<sub>The film pairs this port's UI with a simulated desktop and sample usage data. Camera moves, the theme wipe, extra ripple highlights and audio are part of the film.</sub>
+<sub>The demo uses a simulated desktop and sample usage data. Some effects are for illustration only.</sub>
 
 </div>
 
-Open Codex from your usual shortcut. Click the prism in the top-right corner or press **Alt+Shift+P** to open the Dock. Use **系统 → 面板语言 → English** to switch from Simplified Chinese.
+Open Codex from your usual shortcut. Click the prism in the top-right corner or press **Alt+Shift+P**. To switch just Prism to English, open **系统 → 仅 Prism 界面 → English**. To change both interfaces, use **系统 → Codex 与 Prism 语言 → English**.
 
 This independent community port is based on [Obsidian Prism by RMvdesi and contributors](https://github.com/RMvdesi/obsidian-prism). Xiayuxuann adapted it for Codex Desktop on December 15, 2026. Neither OpenAI nor the upstream project endorses this port.
 
@@ -59,8 +59,14 @@ Use the **Windows x64 Store build of Codex Desktop** with Microsoft Edge WebView
 ### Windows installer
 
 1. Download [obsidian-prism-codex-installer.exe](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe) and [SHA256SUMS.txt](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt). The community build is unsigned. Compare the published checksum with `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256`.
-2. Run the installer. Select **Start Prism at sign-in** for automatic startup, then choose **Install**. The same installer supports repair and uninstall.
-3. Open Codex normally. To start Prism manually later, use **Start Prism** in the installer.
+2. Double-click the installer and choose English or 简体中文 at the top right. Optionally select **Start Prism at sign-in**. Choose **Install and start** or **Update / repair**. The installer includes Prism and needs neither Git nor Node.js.
+3. Open Codex normally. The installer checks whether Prism connected or is waiting for Codex. If you skipped automatic startup, use **Start Prism** after signing in again. An update preserves your startup choice, preferences and wallpaper.
+
+### Language
+
+**System → Prism only** changes the Dock, dashboard and usage meter immediately. **System → Codex and Prism language** also selects the language in Codex General settings. Keep the window in the foreground while Prism checks the selected language and the visible settings labels. The installer language is independent.
+
+If the selection changes but Codex stays in English, finish your work, fully quit Codex and reopen it to check. We reproduced this on Windows build `26.1212.2500.0` with Simplified Chinese selected. Prism reports the mismatch. It leaves Codex application files untouched and never forces a restart.
 
 ### Install from source
 
@@ -93,5 +99,7 @@ To remove Prism and its startup entry, run `npm run uninstall:plugin`. The insta
 **Where is the icon?** With Codex open, run `npm run status`. Check `installed`, `daemonAlive` and `attached`. Try **Alt+Shift+P** and adjust **Workspace → Icon right inset**. Home Studio and the context capsule have separate switches in **AI → Usage display**.
 
 ## License and credits
+
+Updated by Xiayuxuann on December 17, 2026 for the v0.1.1 installer and language settings.
 
 Copyright (C) 2026 RMvdesi and upstream contributors. Modified for Codex Desktop by Xiayuxuann on December 15, 2026. Distributed under [GPL-3.0-only](LICENSE). See [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md) and the [port record](PORT.md) for the upstream revision, source and attribution requirements.
