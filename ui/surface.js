@@ -1,7 +1,7 @@
 // Codex surface adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const embedded=typeof prismMode==='object' ? prismMode : null;
-const $ = id => (embedded?.root || document).getElementById(id);
+const $ = id => embedded ? embedded.root.getElementById(id) || embedded.background.getElementById(id) : document.getElementById(id);
 const bridge = embedded?.bridge || window.chrome?.webview;
 const send = message => bridge?.postMessage(message);
 const fail = error => send('error:' + String(error));
@@ -11,9 +11,10 @@ if (!embedded) {
 }
 const rig = window.__agDualMascotRig;
 const core = window.__agCsRippleCore;
+const aura = window.__agPrismConvAura;
 const icon = (name, size = 18) => window.__agPrismDockHostTrigger.mkIcon(document, name, size);
 const defaults = Object.freeze({
-  theme:'auto', accent:'default', motion:true, glow:true, ripple:true, ambient:68,
+  theme:'auto', accent:'default', motion:true, glow:true, ripple:true, ambient:100, convRipple:'medium', darkAura:'subtle', darkAuraStyle:'prism',
   reduced:true, fps:30, width:420, pinned:false, inset:151, offset:0, shift:0,
   enabled:true, roster:'quad', habitat:'auto', winter:false, typing:true,
   wallpaper:false, wallpaperTone:false, opacity:14, blur:0, fit:'cover', language:'zh-CN', pause:true,
@@ -39,18 +40,29 @@ const conversation = $('conversation');
 const darkMedia = matchMedia('(prefers-color-scheme:dark)');
 const reduceMedia = matchMedia('(prefers-reduced-motion:reduce)');
 const colors = { default:'#71a7fa', cobalt:'#3284f6', iris:'#9370eb', amber:'#d89232', mono:'#999999', warm:'#dd7451' };
+const palettes={
+  obsidian:{mode:'dark',bg:'#0e0e11',card:'#16161b',ink:'#f4f4f7',muted:'#c4c6cf',glyph:'#92949c',wave:'#d6dae4'},
+  charcoal:{mode:'dark',bg:'#141413',card:'#201f1d',ink:'#f5f1eb',muted:'#cfc9c1',glyph:'#b4aea2',wave:'#d97757',warm:true},
+  crystal:{mode:'light',bg:'#f4f7fb',card:'#ffffff',ink:'#202735',muted:'#505e72',glyph:'#556682',wave:'#2563eb'},
+  alabaster:{mode:'light',bg:'#f6f4ee',card:'#fffdf8',ink:'#302c26',muted:'#675f52',glyph:'#665c4e',wave:'#c25934',warm:true}
+};
+if (!Object.hasOwn(palettes,prefs.theme)) prefs.theme='auto';
+let scheme,spectrum,glyphInk,waveInk;
 function themeInk(warm) {
   const media=prefs.wallpaperTone && prefs.wallpaper && !prefs.hideWallpaper && wallpaperAccent;
   const tone=prefs.accent==='default' ? (media || (warm?'amber':'cobalt')) : prefs.accent;
   const accents=dark ? {cobalt:'#71a7fa',iris:'#bc9bff',amber:'#efb565',mono:'#c8c9cc',warm:'#ff9674'} :
     {cobalt:'#225fbe',iris:'#7144bc',amber:'#965817',mono:'#5d6068',warm:'#b13f20'};
-  return {tone:tone==='warm'?'amber':tone,ink:accents[tone]||accents.cobalt};
+  const spectrum=prefs.accent==='default' ? media || (warm?'warm':dark && prefs.darkAuraStyle==='neon'?'neon':'default') : tone;
+  return {tone:tone==='warm'?'amber':tone,ink:accents[tone]||accents.cobalt,spectrum};
 }
 let active = !bridge, editor, thread, pane, stage, snowfall, dark, still, previousZones = '', open = false, home = false;
 let composerBox, footer, revision, reserveWidth, fxSize='';
 let measured, widestBox=0, settleFrame, petX=0, petY=0;
-let timer, frame, lastPaint = 0, lastWave = 0, until = 0, field, waves, glow, pointer, resizeTimer, nearUntil=0;
-let releaseTimer, minimized=false;
+let timer, frame, lastPaint = 0, until = 0, field, waves, glow, pointer, resizeTimer, nearUntil=0;
+let auraTimer,phase='idle',phaseAt=0,runAt=0,tideAt=0,typingAt=0;
+light.style.setProperty('--aura-height',`${100*aura.CONV_AURA_HEIGHT_RATIO}%`);
+let releaseTimer, minimized=false, pendingFX=false;
 trigger.append(icon('prism'));
 const isZh = () => prefs.language === 'zh-CN';
 const text = (zh,en) => isZh() ? zh : en;
@@ -111,6 +123,7 @@ function locate(viewportResize=false) {
   const resized = width !== pane?.w || height !== pane?.h || entering;
   pane = {x:area.x,y:area.y,w:width,h:height,home};
   conversation.dataset.home = home ? '1' : '0';
+  light.dataset.home=conversation.dataset.home;
   conversation.hidden = false;
   if (entering) syncScene();
   Object.assign(conversation.style,{left:`${pane.x}px`,top:`${pane.y}px`,
@@ -139,9 +152,10 @@ function locate(viewportResize=false) {
     // Stretch existing textures during the gesture and allocate once at the final resolution.
     if (!fxSize || entering) resizeFX();
     else if (!viewportResize) scheduleResize();
-    if (home && entering && !still && prefs.ripple && waves) {
-      waves.disturb(width*.5/core.RIPPLE.cellWidth,height*.54/core.RIPPLE.cellHeight,{amplitudeScale:1});
-      animate(2200);
+    if (home && entering && !still && (field || glow)) {
+      tideAt=performance.now();
+      field?.triggerTideSwell();
+      animate(1600);
     }
   }
   const studioWasHidden=studio.hidden, meterWasHidden=meter.hidden;
@@ -195,7 +209,11 @@ function snowRoot() {
     get devicePixelRatio(){return devicePixelRatio;},get innerHeight(){return innerHeight;},
     getComputedStyle:window.getComputedStyle.bind(window),
     requestAnimationFrame:window.requestAnimationFrame.bind(window),cancelAnimationFrame:window.cancelAnimationFrame.bind(window),
-    addEventListener:window.addEventListener.bind(window),removeEventListener:window.removeEventListener.bind(window)};
+    // Embedded snow follows syncScene, including a recovered focus with no native focus event.
+    addEventListener(type,fn,opts) {
+      if (embedded && (type==='blur' || type==='focus')) return;
+      window.addEventListener(type,fn,opts);
+    },removeEventListener:window.removeEventListener.bind(window)};
 }
 function refreshStage() {
   pets.hidden = !prefs.enabled || prefs.hideMascot || prefs.roster === 'off';
@@ -229,9 +247,10 @@ function syncScene() {
   } else {
     clearTimeout(releaseTimer);
     releaseTimer=null;
-    if (!fxSize) resizeFX();
+    if (!fxSize || (!asleep && pendingFX)) resizeFX(performance.now());
   }
   app.dataset.agCsWinBlur = asleep ? '1' : '0';
+  embedded?.syncSleep(app.dataset.agCsWinBlur);
   dock.dataset.paused=minimized || (!active && prefs.pause) ? '1':'0';
   stage?.notify('host-sleep', {sleep:asleep, on:asleep});
   snowfall?.syncState();
@@ -242,39 +261,71 @@ function syncScene() {
   }
   watchCompanions();
   if (asleep) {
+    clearTimeout(auraTimer);auraTimer=null;
     cancelAnimationFrame(frame);
     frame=null; until=0; pointer=null;
   } else animate(420);
 }
 function releaseEffects() {
+  cancelAnimationFrame(frame);frame=null;until=0;pointer=null;
+  clearTimeout(auraTimer);auraTimer=null;
   field?.dispose(true); glow?.dispose(true);
   field=waves=glow=null;
   fxSize='';
+  pendingFX=false;
   for (const canvas of [$('waves'),$('horizon')]) canvas.width=canvas.height=1;
 }
+function restoreFX() {
+  // The core rebuilds its graphics resources, but an idle scene has no frame pending.
+  field?.invalidate();glow?.invalidate();
+  if (canPaint()) animate(120);
+  else pendingFX=true;
+}
+for (const canvas of [$('waves'),$('horizon')]) {
+  for (const event of ['webglcontextrestored','contextrestored']) {
+    canvas.addEventListener(event,restoreFX,embedded ? {signal:embedded.signal}:undefined);
+  }
+}
+function hasWallpaper() {
+  const media=$('wall').firstChild;
+  return !$('wall').hidden && prefs.opacity>0 && !!(media?.naturalWidth || media?.videoWidth);
+}
 function resizeFX(now) {
-  if (!pane || minimized) return;
+  const wallpaper=hasWallpaper();
+  const ripple=prefs.ripple && !wallpaper && (home || (!still && prefs.convRipple!=='off'));
+  const horizon=prefs.glow && !(home && wallpaper);
+  $('waves').hidden=!ripple || !prefs.ambient;
+  $('horizon').hidden=!horizon || !prefs.ambient;
+  if (!prefs.ambient || (!ripple && !horizon)) {
+    if (fxSize) releaseEffects();
+    return;
+  }
+  // A width/height write discards the last frame. Stretch it until a repaint is possible.
+  if (!pane || minimized || (!active && prefs.pause && fxSize)) {pendingFX=true;return;}
+  pendingFX=false;
   const w = Math.max(Math.round(pane.w), 1), h = Math.max(Math.round(pane.h), 1);
   // Only downsample ambient glyphs. The Dock, text and companion sprites retain native DPI.
   const dpr = Math.min(devicePixelRatio, 1.5, Math.sqrt(1500000/(w*h)));
-  const size=`${w}:${h}:${dpr}:${prefs.glow}:${prefs.ripple}`;
-  if (size===fxSize) { animate(300); return; }
+  const size=`${w}:${h}:${dpr}:${home}:${horizon}:${ripple}`;
+  if (size===fxSize) { restoreFX(); return; }
   fxSize=size;
-  if (!prefs.glow && glow) { glow.dispose(true); glow=null; $('horizon').width=$('horizon').height=1; }
-  if (!prefs.ripple && field) { field.dispose(true); field=waves=null; $('waves').width=$('waves').height=1; }
-  if (prefs.glow) {
+  if (!horizon && glow) { glow.dispose(true); glow=null; $('horizon').width=$('horizon').height=1; }
+  if (!ripple && field) { field.dispose(true); field=waves=pointer=null; $('waves').width=$('waves').height=1; }
+  if (horizon) {
     // Soft light needs less resolution than the glyphs, including on the CPU fallback.
-    const glowDpr=Math.min(dpr,Math.sqrt(460800/(w*h)));
+    const height=home ? h:Math.round(h*aura.CONV_AURA_HEIGHT_RATIO);
+    const glowDpr=Math.min(dpr,Math.sqrt(460800/(w*height)));
     glow ??= core.mountBrandHorizonGlow($('horizon'), {conv:true,dpr:glowDpr});
-    glow.resize(w, h, glowDpr);
+    glow.resize(w, height, glowDpr);
   }
-  if (prefs.ripple) {
+  if (ripple) {
     const cols = Math.ceil(w / core.RIPPLE.cellWidth), rows = Math.ceil(h / core.RIPPLE.cellHeight);
     const cv = $('waves');
     const pw=Math.round(w*dpr), ph=Math.round(h*dpr);
     if (cv.width!==pw) cv.width=pw;
     if (cv.height!==ph) cv.height=ph;
-    if (!field || cv.dataset.grid!==`${cols}x${rows}`) {
+    if (!field || cv.dataset.grid!==`${cols}x${rows}` || cv.dataset.home!==String(home)) {
+      cv.dataset.home=String(home);
       cv.dataset.grid=`${cols}x${rows}`;
       waves=core.createWaveField(cols,rows);
       if (!field) field=core.createGlyphField(cv,cols,rows,waves);
@@ -283,40 +334,107 @@ function resizeFX(now) {
     field.invalidate();
   }
   // Resizing clears the canvas. Repaint in the same frame, independently of the effect FPS cap.
-  if (now!=null) {
+  if (now!=null || (!active && prefs.pause)) {
     cancelAnimationFrame(frame);
-    paint(now,true);
+    paint(now ?? performance.now(),true);
   } else animate(300);
 }
+// Interaction profiles from RMvdesi's home-ripple-host.js. The home field uses full strength.
+const profiles={
+  subtle:{alpha:.6,nebula:.4,lift:.45,gain:.55,gap:32,speed:340,distance:72,radius:196,prism:.62,duration:.28,load:.72},
+  medium:{alpha:.85,nebula:.75,lift:.75,gain:.82,gap:22,speed:270,distance:54,radius:215,prism:.85,duration:.34,load:.88},
+  full:{alpha:1,nebula:1,lift:1,gain:1,gap:16,speed:220,distance:42,radius:230,prism:1}
+};
+const profile=()=>home ? profiles.full : profiles[prefs.convRipple] || profiles.medium;
+const darkGain=()=>dark ? ({subtle:.72,vivid:1.24}[prefs.darkAura] || 1) : 1;
+function setPhase(value,now) {
+  phase=value;phaseAt=now;light.dataset.phase=value;
+}
+function syncRun(running,changed) {
+  const now=performance.now();
+  if (changed) {runAt=0;tideAt=0;pointer=null;setPhase('idle',now);}
+  if (running && !runAt) {
+    pointer=null;runAt=now;setPhase('start',now);animate(1200);
+  } else if (!running && runAt) {
+    setPhase(now-runAt>=aura.CONV_AURA_LONG_TASK_THRESHOLD_MS?'long-task-complete':'complete',now);
+    runAt=0;animate(1450);
+    if (active && !still && prefs.reaction) stage?.notify('aura-complete');
+  }
+}
+const optics={};
+function paintGlow(now) {
+  if (!glow || !prefs.glow) return;
+  const ambientIntensity=prefs.ambient/100*(hasWallpaper() ? (spectrum==='mono' ? .72 : .85) : 1);
+  if (home) {
+    const t=still || !tideAt ? 1:Math.min(1,Math.max(0,now-tideAt)/480);
+    const ease=1-(1-t)**2.2;
+    const gain=darkGain();
+    glow.draw(now,{dark,still,spectrum,conv:false,ambientIntensity,strength:(.32+.68*ease)*gain,reach:.2+.27*ease,prism:gain>1 ? .28:0});
+    return;
+  }
+  if (phase==='start' && now-phaseAt>=1150) setPhase('running',now);
+  if ((phase==='complete' && now-phaseAt>=1400) || (phase==='long-task-complete' && now-phaseAt>=aura.CONV_AURA_LONG_COMPLETE_MS)) setPhase('idle',now);
+  aura.computeConvAuraOptics(phase,phaseAt,now,dark,!!runAt,optics,prefs.darkAura);
+  if (dark && spectrum==='warm' && optics.semantic==='none') {optics.strength*=.9;optics.reach*=.93;}
+  glow.draw(now,{...optics,dark,still,spectrum,conv:true,ambientIntensity});
+}
+function canPaint() {
+  return pane && !minimized && (active || !prefs.pause) && prefs.ambient>0 && (field || glow);
+}
 function animate(ms) {
-  if (!pane || minimized || (!active && prefs.pause) || (!prefs.glow && !prefs.ripple)) return;
+  if (!canPaint()) return;
+  clearTimeout(auraTimer);auraTimer=null;
   until = Math.max(until, performance.now()+ms);
   if (!frame) frame = requestAnimationFrame(paint);
 }
 function paint(now,force=false) {
   frame = null;
-  if (!pane || minimized || (!active && prefs.pause)) return;
+  // A previously occluded window may become visible before it receives focus.
+  const snapshot=force && pane && !minimized && !active && prefs.pause;
+  if (!snapshot && !canPaint()) return;
   if (force || now-lastPaint >= 1000/prefs.fps-1 || still) {
     const ambient = prefs.ambient/100;
-    const spectrum = prefs.accent==='default' ? app.dataset.agCsAccent : prefs.accent;
-    if (prefs.glow && glow) glow.draw(now, {dark,still,spectrum,conv:!home,ambientIntensity:ambient,strength:home ? 1 : ambient,reach:home ? .65 : .47,prism:.48});
+    paintGlow(now);
     if (prefs.ripple && field) {
-      if (!still) waves.advance(Math.min(.05,(now-lastPaint)/1000), 12);
-      const strength = pointer && !still ? Math.max(0, 1-(now-pointer.time)/760) : 0;
-      field.draw(now, {dark, conv:!home, spectrum, ink:dark?[146,148,156]:[104,114,134],
-        wave:dark?[214,218,228]:[37,99,235], fontFamily:'Consolas, monospace',
-        ambientIntensity:ambient, alphaScale:(home ? .77 : .48)*ambient, prismStrength:ambient,
-        aura:{active:!!strength, x:pointer?.x||0, y:pointer?.y||0, radius:142, strength:strength*ambient}
-      },still);
+      if (!still && !runAt && !snapshot) waves.advance(Math.min(.05,(now-lastPaint)/1000), 12);
+      const p=profile();
+      const fade=pointer && !still ? Math.min(1,Math.max(0,(1200-now+pointer.time)/450)) : 0;
+      const strength=fade ? fade*fade*(3-2*fade)*Math.max(.12,Math.min(1,(now-pointer.start)/180)) : 0;
+      field.draw(now, {dark,conv:!home,spectrum,ink:glyphInk,wave:waveInk,fontFamily:'ui-monospace, Consolas, monospace',
+        ambientIntensity:ambient,alphaScale:p.alpha,prismStrength:p.prism*ambient*darkGain()*(spectrum==='mono' ? .45:1),
+        nebulaLiftScale:p.nebula,auraLiftScale:p.lift,auraPhase:now*(.00045+.00015*p.gain),
+        aura:{active:!!strength,x:pointer?.x||0,y:pointer?.y||0,radius:p.radius,strength:strength*ambient*p.gain}
+      },still || !!runAt || snapshot);
     }
     lastPaint = now;
+    if (snapshot) return;
+    // Keep a static glyph layer while Codex streams. Only the small aura stays live.
+    if (runAt) return scheduleGlow();
   }
-  if (!still && until>now) frame = requestAnimationFrame(paint);
+  if (still) return;
+  if (until>now || field?.busy()) frame = requestAnimationFrame(paint);
+  else scheduleGlow();
 }
-function motion(x,y,burst = false) {
-  if (!active || !pane || (open && x >= innerWidth-prefs.width)) return;
+function scheduleGlow() {
+  if (home || !glow || !active || auraTimer || still) return;
+  // Let the small glow breathe without redrawing the full-size glyph field.
+  const delay=Math.max(1000/prefs.fps,phase==='idle' ? (glow.mode==='webgl2'?56:110) : optics.frameMs);
+  auraTimer=setTimeout(()=>{
+    auraTimer=null;
+    if (canPaint() && !home && !still && active && !frame) {
+      paintGlow(performance.now());
+      scheduleGlow();
+    }
+  },delay);
+}
+function leaveField() {
+  if (pointer) { pointer=null;field?.invalidate();animate(80); }
+}
+function motion(x,y,burst = false,foreground = false) {
+  if (!active || !pane) return;
+  if (open && x >= innerWidth-prefs.width) return leaveField();
   const localX=x-pane.x, localY=y-pane.y;
-  if (localX < 0 || localY < 0 || localX >= pane.w || localY >= pane.h) return;
+  if (localX < 0 || localY < 0 || localX >= pane.w || localY >= pane.h) return leaveField();
   const time = performance.now();
   const near=stage && Math.abs(localY-petY-42)<140;
   if (near && bridge && !embedded) {
@@ -324,25 +442,52 @@ function motion(x,y,burst = false) {
     nearUntil=time+500;
     if (idle) watchCompanions();
   }
-  if (still) return;
-  if (!burst && time-lastWave<80) return;
-  lastWave=time;
-  pointer = {x:localX, y:localY, time};
+  if (still || runAt) return;
   if (waves && prefs.ripple) {
-    waves.disturb(localX/core.RIPPLE.cellWidth,localY/core.RIPPLE.cellHeight,{wake:!burst,amplitudeScale:burst?1:.35});
-    animate(burst ? 2250 : 1220);
+    const p=profile(),col=localX/core.RIPPLE.cellWidth,row=localY/core.RIPPLE.cellHeight;
+    if (!pointer || time-pointer.time>1200) pointer={start:time,carry:0,sampleAt:time,sampleX:localX,sampleY:localY};
+    const elapsed=time-pointer.sampleAt;
+    if (burst) {
+      waves.disturb(col,row,p===profiles.full ? undefined:{amplitudeScale:p.gain,radiusScale:.72+.28*p.gain,duration:p.duration,loadWeight:p.load});
+    } else if (foreground || pointer.foreground) pointer.carry=0;
+    else if (home || elapsed>=p.gap) {
+      const distance=Math.hypot(localX-pointer.sampleX,localY-pointer.sampleY);
+      const speed=1000*distance/Math.max(4,elapsed);
+      if (speed>=p.speed) {
+        pointer.carry+=distance;
+        if (pointer.carry>=p.distance) {
+          pointer.carry=Math.min(20,pointer.carry-p.distance);
+          waves.skimmer(col,row,Math.max(.05,Math.min(1,(speed-p.speed)/1800))*p.gain);
+        }
+      } else pointer.carry*=.85;
+    }
+    if (home || foreground || pointer.foreground || burst || elapsed>=p.gap)
+      Object.assign(pointer,{sampleX:localX,sampleY:localY,sampleAt:time});
+    Object.assign(pointer,{x:localX,y:localY,time,foreground});
+    animate(1250);
   }
   if (near && prefs.reaction && Math.abs(localY-petY-84)<72)
     stage.notify('ripple',{x:localX-petX});
 }
 function apply(name) {
-  dark = prefs.theme === 'auto' ? darkMedia.matches : ['obsidian','charcoal'].includes(prefs.theme);
+  scheme=palettes[prefs.theme] || (darkMedia.matches ? palettes.obsidian : palettes.crystal);
+  dark = scheme.mode==='dark';
   still = !prefs.motion || (prefs.reduced && reduceMedia.matches);
-  const warm = ['charcoal','alabaster'].includes(prefs.theme);
-  const {tone,ink}=themeInk(warm);
-  embedded?.palette(prefs.theme,ink);
+  const warm = !!scheme.warm;
+  const accent=themeInk(warm), {tone,ink}=accent;
+  spectrum=accent.spectrum;
+  glyphInk=core.parseCssColorToRgb(scheme.glyph);
+  waveInk=core.parseCssColorToRgb(spectrum==='default' || spectrum==='neon' || spectrum==='warm' ? scheme.wave:ink);
+  embedded?.palette(scheme,ink,tone);
+  app.style.setProperty('--prism-base',scheme.bg);
+  app.style.setProperty('--prism-card',scheme.card);
+  app.style.setProperty('--prism-ink',scheme.ink);
+  app.style.setProperty('--prism-muted',scheme.muted);
+  app.style.colorScheme=scheme.mode;
   dock.dataset.theme = app.dataset.agCsTheme = dark ? 'dark' : 'light';
   dock.dataset.darkTone = warm ? 'warm' : 'default';
+  dock.dataset.accent=tone;
+  dock.dataset.lightPaper=warm?'alabaster':'crystal';
   dock.dataset.motion = app.dataset.agCsMotion = still ? 'off':'ultra';
   app.dataset.agCsIgnoreRm = prefs.reduced ? '0':'1';
   app.dataset.agCsAccent = tone;
@@ -359,14 +504,12 @@ function apply(name) {
   dock.style.setProperty('--ag-dock-user-width', prefs.width+'px');
   const tint = dark ? (warm ? '#603c20':'#17264a') : (warm ? '#fff0ca':'#e4f3ff');
   light.style.background = tint + Math.round(prefs.tint*2.55).toString(16).padStart(2,'0');
-  if (name==='theme' || name==='accent') {
+  if (name==='theme' || name==='accent' || name==='darkAura' || name==='darkAuraStyle') {
     field?.invalidate(); glow?.invalidate();
-    if (!open) drawStudio();
+    if (!telemetry.hidden) drawTelemetry();
     animate(280);
     return;
   }
-  $('horizon').hidden = !prefs.glow;
-  $('waves').hidden = !prefs.ripple;
   $('wall').hidden = !prefs.wallpaper || prefs.hideWallpaper;
   if (!name || name==='wallpaper' || name==='hideWallpaper') syncWallpaper();
   $('wall').style.opacity = prefs.opacity/100;
@@ -375,7 +518,7 @@ function apply(name) {
   if (!name || ['roster','enabled','hideMascot','winter','motion','reduced','habitat'].includes(name)) refreshStage();
   if (!name || ['hideAI','meter','dashboard','localStats','language','motion','reduced'].includes(name)) configureStudio();
   locate();
-  if (!name || ['ripple','glow'].includes(name)) resizeFX();
+  if (!name || ['ripple','glow','convRipple','ambient','motion','reduced','wallpaper','hideWallpaper','opacity'].includes(name)) resizeFX();
   field?.invalidate(); glow?.invalidate();
   syncVisibility(active);
 }
@@ -399,11 +542,18 @@ function store() {
   localStorage.setItem(key,value);
   if (!embedded) send('prefs:'+value);
 }
-function typing(preview=false) {
+function typing(preview=false,caretX) {
   if (!pane || (!prefs.typing && !preview)) return;
   stage?.onUserType(preview?'!':'');
-  snowfall?.triggerTypingShed($('snow'), {caretRatio:.15+Math.random()*.7});
-  motion(pane.x+pets.offsetLeft+100,pane.y+pets.offsetTop+80,true);
+  const ratio=Number.isFinite(caretX) && editor?.w ? Math.max(0,Math.min(1,(caretX-editor.x)/editor.w)) : .15+Math.random()*.7;
+  snowfall?.triggerTypingShed($('snow'), {caretRatio:ratio});
+  const now=performance.now();
+  if (still || runAt || !active || !waves || now-typingAt<70) return;
+  typingAt=now;
+  const x=editor ? editor.x-pane.x+editor.w*ratio : petX+100;
+  const y=composerBox ? composerBox.y-pane.y-5 : petY+80;
+  waves.disturb(x/core.RIPPLE.cellWidth,y/core.RIPPLE.cellHeight,{amplitudeScale:.48,radiusScale:.72,duration:.22,loadWeight:.4});
+  animate(700);
 }
 function toggle(next = !open) {
   open = next;
@@ -422,6 +572,7 @@ bridge?.addEventListener('message', ({data}) => {
     case 'layout': {
       const changed=data.revision!==revision || home!==!!data.home || !!thread!==!!data.thread;
       revision=data.revision; home=!!data.home;
+      syncRun(!!data.running,changed);
       measured={...data,viewport:data.viewport || {w:innerWidth,h:innerHeight}};
       if (changed) { clearStudio();widestBox=0; }
       const box=data.box || data.composer;
@@ -436,8 +587,9 @@ bridge?.addEventListener('message', ({data}) => {
     }
     case 'toggle': toggle(); break;
     case 'outside': closeUnpinned(); closeTelemetry(); break;
-    case 'typing': typing(); break;
-    case 'pointer': motion(data.x,data.y,data.burst); break;
+    case 'typing': typing(false,data.x); break;
+    case 'pointer': motion(data.x,data.y,data.burst,data.foreground); break;
+    case 'leave': leaveField();break;
   }
 });
 if (!bridge) {
@@ -454,4 +606,4 @@ reduceMedia.addEventListener('change',()=>apply(),embedded ? {signal:embedded.si
 darkMedia.addEventListener('change',()=>{
   if (prefs.theme==='auto') { apply('theme'); syncThemeControls(); }
 },embedded ? {signal:embedded.signal}:undefined);
-addEventListener('pagehide', () => { if (layoutSave) store(); stage?.dispose(); snowfall?.destroy(); releaseWallpaper(); cancelAnimationFrame(frame);field?.dispose(); glow?.dispose(); clearTimeout(timer); clearTimeout(releaseTimer); clearTimeout(resizeTimer); cancelAnimationFrame(settleFrame); });
+addEventListener('pagehide', () => { if (layoutSave) store(); stage?.dispose(); snowfall?.destroy(); releaseWallpaper(); cancelAnimationFrame(frame);field?.dispose(); glow?.dispose(); clearTimeout(auraTimer);clearTimeout(timer); clearTimeout(releaseTimer); clearTimeout(resizeTimer); cancelAnimationFrame(settleFrame); });

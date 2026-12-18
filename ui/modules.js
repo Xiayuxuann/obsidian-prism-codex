@@ -100,8 +100,14 @@ async function loadWallpaper(file) {
   const video=file.type.startsWith('video/');
   const node=el(video?'video':'img');
   if (video) {node.loop=true;node.muted=true;node.playsInline=true;}
-  node.addEventListener(video?'loadeddata':'load',syncWallpaperTone,{once:true});
-  node.onerror=()=>{if (revision===mediaRevision) toast(text('无法解码该媒体','Unable to decode this media'));};
+  node.addEventListener(video?'loadeddata':'load',()=>{
+    if (revision!==mediaRevision) return;
+    syncWallpaperTone();resizeFX();
+  },{once:true});
+  node.onerror=()=>{
+    if (revision!==mediaRevision) return;
+    releaseWallpaper();resizeFX();toast(text('无法解码该媒体','Unable to decode this media'));
+  };
   node.src=mediaUrl=URL.createObjectURL(file);
   node.style.objectFit=prefs.fit;
   $('wall').append(node); syncVisibility(active);

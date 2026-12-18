@@ -198,7 +198,7 @@ internal sealed class Embedded : IDisposable {
         code.AppendLine("window.__agCodexEffortSliderDisableAutoBoot=true;");
         foreach (var script in new[]{"vendor/prism-dock/dock-host-trigger","src/runtime/mascot-bond-core","src/runtime/mascot-bond-i18n",
             "src/runtime/mascot-codex-ui","src/runtime/mascot-hop-transition","src/runtime/mascot-winter-decor","src/runtime/holiday-snow-enhancer",
-            "dual-mascot-rig","ripple-core","vial-core","vendor/effort-slider/upstream-client"})
+            "dual-mascot-rig","ripple-core","conv-aura","vial-core","vendor/effort-slider/upstream-client"})
             code.AppendLine(read("upstream/"+script+".js")).AppendLine(";");
         code.AppendLine("{const addEventListener=prismMode.listen;");
         foreach (var script in new[]{"surface","codex","studio","modules","dock"})

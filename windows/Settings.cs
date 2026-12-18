@@ -37,8 +37,8 @@ internal sealed partial class Prism {
     static string[] Palette(string theme) {
         switch(theme) {
             case "auto": return new [] {"系统","System"};
-            case "obsidian": return new [] {"深色","Dark","#0E0E11","#E6E6EB"};
-            case "charcoal": return new [] {"深色","Dark","#141413","#E8E5DE"};
+            case "obsidian": return new [] {"深色","Dark","#0E0E11","#F4F4F7"};
+            case "charcoal": return new [] {"深色","Dark","#141413","#F5F1EB"};
             case "crystal": return new [] {"浅色","Light","#F4F7FB","#202735"};
             case "alabaster": return new [] {"浅色","Light","#F6F4EE","#302C26"};
             default: return null;

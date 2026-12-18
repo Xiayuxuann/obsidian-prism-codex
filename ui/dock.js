@@ -82,7 +82,8 @@ function renderDock() {
   const preview=tool('peek','按住预览','Hold to preview',()=>{});
   preview.onpointerdown=e=>{preview.setPointerCapture(e.pointerId);sheet.classList.add('is-peeking');};
   preview.onlostpointercapture=()=>sheet.classList.remove('is-peeking');
-  actions.append(tool(dark?'theme':'sun','切换 Codex 深浅色','Toggle Codex theme',()=>applyTheme(dark?'crystal':'obsidian')),preview,pin,tool('close','关闭','Close',()=>toggle(false)));
+  const flip=()=>applyTheme(scheme.warm ? (dark?'alabaster':'charcoal') : (dark?'crystal':'obsidian'));
+  actions.append(tool(dark?'theme':'sun','切换 Codex 深浅色','Toggle Codex theme',flip),preview,pin,tool('close','关闭','Close',()=>toggle(false)));
   top.append(el('h2','dock-title',text(...tabs[tab])),actions);
   const search = el('div','dock-search-wrap');
   const input = el('input','dock-search-input'); input.type='search';input.value=query;
@@ -250,14 +251,13 @@ function syncThemeControls() {
 }
 function themePalette() {
   const palette=el('div','palette');palette.style.width='100%';
-  for (const [value, zh, en, bg, side, fg] of [
-    ['obsidian','黑曜深色','Obsidian Dark','#0e0e11','#09090b','#e6e6eb'],
-    ['charcoal','暖调炭黑','Warm Charcoal','#141413','#10100f','#e8e5de'],
-    ['crystal','日光水晶','Daylight Crystal','#f4f7fb','#e8eef6','#202735'],
-    ['alabaster','暖白瓷','Warm Alabaster','#f6f4ee','#ebe6dc','#302c26']]) {
+  for (const [value, zh, en] of [
+    ['obsidian','黑曜深色','Obsidian Dark'],['charcoal','暖调炭黑','Warm Charcoal'],
+    ['crystal','日光水晶','Daylight Crystal'],['alabaster','暖白瓷','Warm Alabaster']]) {
+    const {bg,card,ink}=palettes[value];
     const item=button(text(zh,en),()=>applyTheme(value),'theme');
     item.dataset.value=value;
-    const sample=el('div','sample');sample.style.cssText=`--bg:${bg};--side:${side};--fg:${fg}`;
+    const sample=el('div','sample');sample.style.cssText=`--bg:${bg};--side:${card};--fg:${ink}`;
     sample.append(el('i')); item.prepend(sample);item.setAttribute('aria-pressed',String(value===prefs.theme));palette.append(item);
   }
   return palette;
@@ -304,6 +304,9 @@ function renderBody() {
   section('appearance',text('光效与动效','Light & motion'),[
     ['motion glow ripple ambient fps enabled','',scenePresets,'预设 沉浸 专注 省电 preset ultra focus eco'],
     check('glow','地平线辉光','Horizon glow'), check('ripple','字符涟漪','Glyph ripples'),
+    pick('darkAuraStyle','暗色光谱','Dark spectrum',{prism:text('棱镜','Prism'),neon:text('霓虹','Neon')}),
+    pick('darkAura','暗色辉光','Dark glow',{subtle:text('柔和','Subtle'),balanced:text('均衡','Balanced'),vivid:text('鲜明','Vivid')}),
+    pick('convRipple','对话涟漪','Chat ripples',{off:text('关闭','Off'),subtle:text('轻微','Subtle'),medium:text('适中','Medium'),full:text('完整','Full')}),
     range('ambient','环境光强度','Ambient light',0,100,'%'),range('tint','窗口色调','Window tint',0,20,'%'),
     check('motion','动态效果','Motion'),check('reduced','遵循系统减少动态效果','Respect reduced motion')
   ]);

@@ -6,8 +6,10 @@ body { pointer-events:none }
 #light, #wall, #wall>* , #horizon, #waves { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
 #waves, #horizon { object-fit:fill }
 [data-ag-cs-resizing="1"] :is(.ag-v2-mascot-actor,.ag-v2-mini-crab-canvas,#meter) { transition:none!important }
-#light { overflow:hidden; pointer-events:none; mask-image:linear-gradient(to bottom,#000 0%,#0009 28%,#0008 72%,#000 100%) }
-#conversation[data-home="1"] #light { mask-image:none }
+#light { overflow:hidden; pointer-events:none }
+#light[data-home="0"] #horizon { top:auto; height:var(--aura-height,32%) }
+/* The compatibility surface sits above native chat text. Keep its center quieter. */
+body #light[data-home="0"] #waves { mask-image:linear-gradient(to bottom,#000 0%,#0009 28%,#0008 72%,#000 100%) }
 #wall { overflow:hidden }
 #snow { position:absolute; pointer-events:none; z-index:23; height:112px }
 #snow > div { height:6px; width:100% }

@@ -2,7 +2,7 @@
 
 **Modified distribution, 2026-12-15.** Obsidian Prism for Codex is an independent Windows community port maintained by Xiayuxuann. It is neither an official Obsidian Prism release nor an OpenAI product. No endorsement is implied.
 
-**2026-12-18, v0.1.8.** Xiayuxuann added an experimental opt-in Start menu launcher and isolated Codex renderer, a persistent usage settings entry, local thread ID matching and Canvas2D vials. Design references: [Codex Prism](https://github.com/XiGuaOhh/codex-prism), [Prism Facets](https://github.com/SgAlice/codexhost-prism-facets) and [Miku-Long](https://github.com/Just-Miku094/Miku-Long). No changes to the upstream tree.
+**2026-12-18, v0.1.8.** Xiayuxuann added an experimental opt-in Start menu launcher and isolated Codex renderer, a persistent usage settings entry, local thread ID matching and Canvas2D vials. The Codex adapter synchronizes the desktop palette, uses the original `conv-aura.js` optics and adapts interaction profiles from RMvdesi's `home-ripple-host.js` to the composer and conversation. Design references: [Codex Prism](https://github.com/XiGuaOhh/codex-prism), [Prism Facets](https://github.com/SgAlice/codexhost-prism-facets) and [Miku-Long](https://github.com/Just-Miku094/Miku-Long). The added upstream file is unmodified.
 
 **2026-12-18, v0.1.7.** Xiayuxuann added adaptive input polling, earlier effect and wallpaper resource release, incremental composer readings, in-place theme changes, cancellable downloads, repair checks and rollback on startup failure. Changes are confined to the community port.
 

@@ -29,8 +29,8 @@ This independent community port is based on [Obsidian Prism by RMvdesi and contr
 - **Home Studio** shows daily token use for 7, 30 or 90 days or 26 weeks. Select a square for that day's model breakdown. The Models tab lists all recorded models and the available reasoning levels.
 - **Composer meter** fits between the native buttons. Check remaining quotas, cache reuse and context size while typing. Open the meter for a water vial and a comparison of the latest and average cache hit rates.
 - **Pixel companions** live above the composer. Drag them, change the lineup, add minis or enable winter outfits and typing snow.
-- **Light and motion** stay within the chat pane. Choose a local image or video, change the ripple intensity, cap the frame rate or pause effects when Codex loses focus.
-- **Prism Dock** includes three reversible scene presets and a reasoning slider. Theme changes recolor Prism immediately and save Codex colors in the background. If Codex still shows the previous colors, use **Open Appearance and sync now** or reopen Codex. Model changes require an explicit save.
+- **Light and motion** stay within the chat pane. New chats open with a tide of glyphs. In conversations, choose a ripple level and a dark glow style under **Appearance**. A visible wallpaper replaces the glyph layer. In embedded mode the bottom glow follows generation while the glyphs pause.
+- **Prism Dock** includes three reversible scene presets and a reasoning slider. In embedded mode the sidebar, conversation, panels and Dock change color together without opening Settings. In compatibility mode, use **Open Appearance and sync now** if Codex still shows the previous colors. Model changes require an explicit save.
 
 ## Preview
 

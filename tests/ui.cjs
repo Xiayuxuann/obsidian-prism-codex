@@ -5,6 +5,64 @@ const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const {mkdirSync}=require('node:fs');
 const base=pathToFileURL(resolve('ui/index.html')).href;
+async function checkAmbient(browser) {
+  const page=await browser.newPage({viewport:{width:1040,height:720},colorScheme:'dark'});
+  await page.goto(base);
+  const state=await page.evaluate(()=>{
+    const rect=$('horizon').getBoundingClientRect();
+    return [rect.height/pane.h,rect.bottom,pane.y+pane.h];
+  });
+  assert.ok(Math.abs(state[0]-.32)<.002,'The original conversation glow occupies the bottom 32%');
+  assert.equal(state[1],state[2]);
+  const result=await page.evaluate(()=>{
+    const calls=[];
+    for (const name of ['skimmer','disturb']) {
+      const draw=waves[name];
+      waves[name]=(...args)=>{calls.push(name);draw(...args);};
+    }
+    motion(123,121);motion(124,122);
+    const tracked=pointer.x===124 && pointer.y===122-pane.y;
+    const slow=calls.length;
+    pointer.sampleAt-=25;
+    motion(392,182);
+    motion(415,152,true);
+    return {tracked,slow,calls};
+  });
+  assert.deepEqual(result,{tracked:true,slow:0,calls:['skimmer','disturb']});
+  await page.waitForFunction(()=>glow.getExtendedState().spectrum==='default');
+  await page.evaluate(()=>update('darkAuraStyle','neon'));
+  await page.waitForFunction(()=>glow.getExtendedState().spectrum==='neon',null,{timeout:1500});
+  await page.evaluate(()=>update('accent','iris'));
+  await page.waitForFunction(()=>glow.getExtendedState().spectrum==='iris',null,{timeout:1500});
+  await page.evaluate(()=>update('accent','default'));
+  await page.evaluate(()=>update('theme','charcoal'));
+  await page.waitForFunction(()=>glow.getExtendedState().spectrum==='warm');
+  await page.evaluate(()=>{
+    window.glyphFrames=0;
+    const draw=field.draw;
+    field.draw=(...args)=>{window.glyphFrames++;return draw(...args)};
+    syncRun(true,false);
+  });
+  await page.waitForFunction(()=>window.glyphFrames>0);
+  const frozen=await page.evaluate(()=>window.glyphFrames);
+  await page.mouse.move(540,280);
+  await page.mouse.click(530,245);
+  await page.waitForTimeout(310);
+  assert.equal(await page.evaluate(()=>window.glyphFrames),frozen,'Streaming should only animate the bottom glow');
+  await page.evaluate(()=>syncRun(false,false));
+  await page.waitForFunction(n=>window.glyphFrames>n,frozen,{timeout:1500});
+  await page.evaluate(()=>update('convRipple','off'));
+  assert.equal(await page.evaluate(()=>!!glow && !field && $('waves').hidden),true);
+  await page.evaluate(()=>update('convRipple','medium'));
+  await page.evaluate(()=>update('ambient',0));
+  assert.ok(await page.evaluate(()=>!field && !glow && !frame && $('waves').width===1));
+  await page.evaluate(()=>update('ambient',100));
+  await page.waitForFunction(()=>field && glow && $('waves').width>1);
+  await page.evaluate(()=>update('motion',false));
+  await page.waitForFunction(()=>!frame && !auraTimer);
+  await page.close();
+  console.log('PASS Ambient: original conversation bounds, palette, skimmer, click and zero-cost pause');
+}
 async function checkWinter(browser) {
   const page=await browser.newPage({viewport:{width:1280,height:760},reducedMotion:'reduce'});
   await page.addInitScript(()=>localStorage.setItem('prism.codex.v1',JSON.stringify({roster:'quad-minis',winter:false})));
@@ -109,6 +167,18 @@ async function checkResize(browser) {
   assert.ok(Math.abs(buffer[0]*buffer[1]-1500000)<2000);
   assert.ok(Math.abs(buffer[0]/buffer[1]-1380/1008)<.003);
   assert.equal((await page.locator('#companions').boundingBox()).y,864);
+  // A WebGL surface can return after the animation scheduler has gone to sleep.
+  await page.waitForFunction(()=>!frame);
+  const resumed=await page.evaluate(async()=>{
+    let draws=0;
+    const render=field.draw;
+    field.draw=(...args)=>{draws++;return render(...args);};
+    $('waves').dispatchEvent(new Event(field.mode==='webgl2'?'webglcontextrestored':'contextrestored'));
+    await new Promise(resolve=>setTimeout(resolve,180));
+    field.draw=render;
+    return draws;
+  });
+  assert.ok(resumed>0,'Restoring a lost canvas must redraw even without a click');
   await page.evaluate(()=>fromHost({...original,revision:4,home:true,viewport:{w:1680,h:1080},thread:{x:300,y:72,w:1380,h:1008},
     composer:{x:670,y:558,w:640,h:36},box:{x:660,y:546,w:660,h:96},footer:null}));
   await page.setViewportSize({width:1480,height:880});
@@ -315,7 +385,7 @@ async function checkHost(browser) {
   assert.ok(await page.locator('.prism-dock').isHidden());
   for (const box of [{x:0,y:74,w:1400,h:826},{x:287,y:74,w:1113,h:826},{x:287,y:74,w:880,h:762}]) {
     await layout(box);
-    for (const selector of ['#conversation','#light','#waves','#horizon']) {
+    for (const selector of ['#conversation','#light','#waves']) {
       assert.deepEqual(await page.locator(selector).boundingBox(),{x:box.x,y:box.y,width:box.w,height:box.h});
     }
     const hits=await page.evaluate(()=>{
@@ -596,10 +666,12 @@ async function check(browser,width) {
   await page.getByRole('button',{name:'选择图片或视频'}).click();
   await (await file).setFiles(`build/dock-${width}.png`);
   await lookup('#wall img').waitFor();
+  await page.waitForFunction(()=>!field && !!glow && $('waves').hidden,null,{timeout:2000});
   const wallpaper=page.getByRole('switch',{name:'显示本地壁纸'});
   await wallpaper.click();
   assert.equal(await lookup('#wall img').count(),0);
   assert.equal(await page.evaluate(()=>!!mediaUrl),false);
+  assert.ok(await page.evaluate(()=>!!field && !$('waves').hidden));
   await wallpaper.click();
   await lookup('#wall img').waitFor();
   await page.reload();
@@ -618,6 +690,6 @@ async function check(browser,width) {
 (async()=>{
   mkdirSync('build',{recursive:true});
   const browser=await chromium.launch({channel:'msedge',headless:true});
-  try {await checkUsageRecovery(browser);await checkTheme(browser);await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
+  try {await checkAmbient(browser);await checkUsageRecovery(browser);await checkTheme(browser);await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
   finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

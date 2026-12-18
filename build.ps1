@@ -31,7 +31,7 @@ Copy-Item -LiteralPath "$lib\LICENSE.txt" -Destination "$out\WebView2-LICENSE.tx
 # Package only runtime files. The build tree may contain screenshots or other local artifacts.
 $files = @('LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','PORT.md','assets/logo.svg',
     'ui/index.html','ui/embedded.js','ui/surface.js','ui/surface.css','ui/codex.js','ui/modules.js','ui/dock.js','ui/dock.css','ui/studio.js','ui/studio.css',
-    'upstream/dual-mascot-rig.js','upstream/ripple-core.js','upstream/vial-core.js','upstream/vendor/effort-slider/upstream-client.js')
+    'upstream/dual-mascot-rig.js','upstream/ripple-core.js','upstream/conv-aura.js','upstream/vial-core.js','upstream/vendor/effort-slider/upstream-client.js')
 $files += 'holiday-snow-enhancer','mascot-bond-core','mascot-bond-i18n','mascot-codex-ui','mascot-hop-transition','mascot-winter-decor' | ForEach-Object { "upstream/src/runtime/$_.js" }
 $files += 'components.css','host-trigger.js','layout.css','swiss.css','tokens.css','ui-kit.js' | ForEach-Object { "upstream/vendor/prism-dock/dock-$_" }
 foreach ($name in $files) {

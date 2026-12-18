@@ -3,16 +3,25 @@ function mountPrism(assets) {
   if (!document.body || document.querySelector('prism-codex')) return null;
   const host=document.createElement('prism-codex');
   const root=host.attachShadow({mode:'open'});
+  const scene=document.createElement('prism-ambient');
+  const background=scene.attachShadow({mode:'open'});
+  const shared=new CSSStyleSheet();
+  shared.replaceSync(assets.surface);
+  root.adoptedStyleSheets=[shared];
+  background.adoptedStyleSheets=[shared];
   const style=document.createElement('style');
   const theme=document.createElement('style');
   const template=new DOMParser().parseFromString(assets.html,'text/html');
   const app=document.createElement('div');
   app.className='prism-body';
   app.append(...template.body.querySelectorAll(':scope > :not(script)'));
-  style.textContent=assets.surface+`\n:host{all:initial;position:fixed;inset:0;pointer-events:none;z-index:10000}
+  style.textContent=`:host{all:initial;position:fixed;inset:0;pointer-events:none;z-index:10000}
     .prism-body{position:absolute;inset:0;pointer-events:none;font:13px 'Segoe UI','Microsoft YaHei UI',sans-serif;user-select:none}
     #prism,#studio,#meter,#telemetry,#companions{-webkit-app-region:no-drag}`;
   root.append(style,app);
+  background.append(app.querySelector('#light'));
+  scene.setAttribute('aria-hidden','true');
+  scene.style.cssText='position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;contain:strict';
   document.head.append(theme);
   document.body.append(host);
   const bridge=new EventTarget();
@@ -36,10 +45,41 @@ function mountPrism(assets) {
   const listen=(name,fn,opts={})=>window.addEventListener(name,fn,{
     ...(typeof opts==='boolean'?{capture:opts}:opts),signal:signal.signal
   });
-  let editor,area,body,header,home,previous,raf,serial=0,statsMode='off',layoutKey,pathname;
+  let editor,area,body,header,home,previous,raf,caretFrame,serial=0,statsMode='off',layoutKey,pathname;
+  let lastActivity,resizeCheck;
+  function syncActivity() {
+    const hidden=document.hidden, value=!hidden && document.hasFocus();
+    const state=hidden?'hidden':value?'focused':'blurred';
+    if (state===lastActivity) return;
+    lastActivity=state;
+    dispatch({type:'active',value,hidden});
+  }
+  function viewportResize() {
+    queue();
+    // Windows may return focus to the renderer after the last maximize event.
+    clearTimeout(resizeCheck);
+    resizeCheck=setTimeout(syncActivity,120);
+  }
   const regionSelector='[class~="group/thread-scroll-layout"],[class~="group/home-composer-layout"]';
   const editorSelector='.ProseMirror[contenteditable=true]';
   const controlSelector='button,[role=button],[role=combobox],select';
+  const overlaySelector='aside,[data-side-panel-body],[role=dialog],[role=menu],[role=listbox],.monaco-editor';
+  const interactiveSelector='button,a,input,select,textarea,label,summary,[contenteditable=true],[role=button],[role=textbox],[role=menuitem],[role=tab],[role=switch]';
+  // Keep the ambience below text, without wrapping or moving any Codex children.
+  function seat(node) {
+    if (scene.parentElement===node && node?.isConnected) return;
+    area?.removeAttribute('data-prism-scene');
+    scene.remove();
+    if (!node) return;
+    node.dataset.prismScene=getComputedStyle(node).position==='static'?'relative':'positioned';
+    node.append(scene);
+  }
+  function isRunning(container) {
+    return !!container && [...container.querySelectorAll('button')].some(b=>
+      (b.matches('[data-testid="stop-button"],[data-testid="input-cancel-button"]') ||
+       /^(?:stop|interrupt|停止|中断|终止)(?:\b|生成|响应|任务|本轮|输出|$)/i.test(b.ariaLabel||b.title||'')) &&
+      !b.closest('[hidden],[aria-hidden=true]') && b.checkVisibility({visibilityProperty:true}));
+  }
   function composerBox(input,region) {
     // The rich text editor can be nested in a scroll wrapper, separate from its toolbar.
     const parent=input?.parentElement;
@@ -92,6 +132,7 @@ function mountPrism(assets) {
     const pane=home ? region.closest('[class~="[container-name:home-main-content]"]')||region : region;
     const bar=document.querySelector('.shell-header-controls');
     const container=composerBox(candidate,region);
+    seat(pane);
     if (editor!==candidate || pane!==area || header!==bar || body!==container) {
       editor=candidate;area=pane;header=bar;body=container;
       resize.disconnect();
@@ -108,40 +149,67 @@ function mountPrism(assets) {
       post('view:'+JSON.stringify({revision:++serial,home,visible:!!editor,title,id}));
     }
     const thread=rect(area),composer=rect(editor),box=rect(body);
-    const data={type:'layout',home,thread,composer,box,footer:slot(composer,box),revision:serial,viewport:{w:innerWidth,h:innerHeight}};
+    const data={type:'layout',home,thread,composer,box,footer:slot(composer,box),running:!home && isRunning(body),revision:serial,viewport:{w:innerWidth,h:innerHeight}};
     const signature=JSON.stringify(data);
     if (signature!==previous) {previous=signature;dispatch(data);}
+    syncActivity();
   }
-  let currentPalette;
-  function palette(name,accent) {
-    const key=name+':'+accent;
+  const html=document.documentElement, previousAttrs=new Map();
+  let currentPalette,appliedMode;
+  function setRoot(name,value) {
+    if (!previousAttrs.has(name)) previousAttrs.set(name,html.getAttribute(name));
+    if (html.getAttribute(name)!==value) html.setAttribute(name,value);
+  }
+  // The host can restore its last disk setting after Prism has painted a newer selection.
+  const nativeTheme=new MutationObserver(()=>{
+    if (appliedMode && html.dataset.theme!==appliedMode) {
+      previousAttrs.set('data-theme',html.getAttribute('data-theme'));
+      setRoot('data-theme',appliedMode);
+    }
+  });
+  nativeTheme.observe(html,{attributes:true,attributeFilter:['data-theme']});
+  function palette({mode,bg,card,ink,muted,warm},accent,tone) {
+    const key=bg+':'+accent;
     if (key===currentPalette) return;
     currentPalette=key;
-    const schemes={obsidian:['dark','#0e0e11','#09090b','#16161b','#f4f4f7','#c4c6cf'],
-      charcoal:['dark','#141413','#10100f','#201f1d','#f5f1eb','#cfc9c1'],
-      crystal:['light','#f4f7fb','#e8eef6','#ffffff','#202735','#505e72'],
-      alabaster:['light','#f6f4ee','#ebe6dc','#fffdf8','#302c26','#675f52']};
-    if (!Object.hasOwn(schemes,name)) {theme.textContent='';return;}
-    const [mode,bg,side,card,ink,muted]=schemes[name];
+    appliedMode=mode;
+    setRoot('data-theme',mode);
+    setRoot('data-ag-cs-theme',mode);
+    setRoot('data-ag-cs-palette',warm?'warm':'obsidian');
+    setRoot('data-ag-cs-light-preset',warm?'alabaster':'crystal');
+    setRoot('data-ag-cs-accent',tone);
     const props={};
     const assign=(keys,value)=>keys.split(' ').forEach(k=>props[k]=value);
     assign('color-scheme',mode);
     assign('--color-surface --color-token-bg-primary --color-token-main-surface-primary --app-color-background-surface --color-background-primary-surface',bg);
-    assign('--app-color-background-shell --app-color-background-surface-under --color-token-side-bar-background --color-token-bg-secondary',side);
+    assign('--app-color-background-shell --app-color-background-surface-under --color-token-side-bar-background --color-token-bg-secondary --color-background-panel --color-surface-secondary --color-surface-recovery',bg);
+    assign('--color-background-composer-action-bar --color-background-composer-surface --app-color-background-elevated-secondary-opaque --app-color-background-elevated-tertiary-opaque --color-surface-elevated --color-surface-card',card);
     assign('--color-surface-elevated-secondary --app-color-background-control --app-color-background-card --app-color-background-editor-opaque --app-color-background-elevated-primary --app-color-background-elevated-primary-opaque --app-color-background-elevated-secondary --app-color-background-application-menu --color-token-dropdown-background --color-background-control-opaque',card);
     assign('--color-text --color-text-primary --color-text-emphasis --color-text-prose --color-token-foreground --color-token-text-primary --app-color-text-foreground --app-color-foreground-application-menu --color-token-dropdown-foreground',ink);
     assign('--color-text-secondary --color-text-tertiary --color-token-text-secondary --color-token-text-tertiary --app-color-text-foreground-secondary --app-color-text-foreground-tertiary',muted);
-    assign('--app-color-text-accent --app-color-icon-accent --color-text-accent',accent);
-    assign('--color-border --color-border-subtle --color-token-border-default',`color-mix(in srgb,${ink} 14%,transparent)`);
-    theme.textContent=`html:root,html:root body{${Object.entries(props).map(([k,v])=>`${k}:${v}!important;`).join('')}background-color:${bg}!important;color:${ink}!important;}`;
+    assign('--app-color-icon-primary --color-icon-primary',ink);
+    assign('--app-color-icon-secondary --app-color-icon-tertiary --color-icon-secondary --color-icon-tertiary',muted);
+    assign('--color-text-inverse --color-text-primary-solid --color-text-composer-primary',bg);
+    assign('--app-color-text-accent --app-color-icon-accent --color-text-accent --color-token-text-link-foreground',accent);
+    const wash=amount=>`color-mix(in srgb,${ink} ${amount}%,transparent)`;
+    assign('--app-color-border --color-border --color-border-subtle --color-token-border-default --app-color-border-application-menu-separator',wash(13));
+    assign('--app-color-border-heavy --color-token-border-heavy --color-token-input-border',wash(20));
+    assign('--app-color-border-light --color-token-border-light --color-token-text-code-block-background --app-color-simple-scrim',wash(6));
+    assign('--color-token-list-hover-background --color-token-interactive-bg-secondary-hover --color-background-primary-ghost-hover --color-background-secondary-ghost-hover',wash(8));
+    assign('--color-token-interactive-bg-secondary-selected --app-color-background-accent',`color-mix(in srgb,${accent} 13%,${bg})`);
+    theme.textContent=`html:root,html:root body{${Object.entries(props).map(([k,v])=>`${k}:${v}!important;`).join('')}background-color:${bg}!important;color:${ink}!important;}
+      [data-prism-scene]{isolation:isolate}[data-prism-scene=relative]{position:relative}`;
   }
   const close=new EventTarget();
   function dispose() {
     if (signal.signal.aborted) return;
-    clearTimeout(wake);clearTimeout(expiry);
-    signal.abort();mutations.disconnect();resize.disconnect();cancelAnimationFrame(raf);
+    clearTimeout(wake);clearTimeout(expiry);clearTimeout(resizeCheck);
+    signal.abort();mutations.disconnect();nativeTheme.disconnect();resize.disconnect();cancelAnimationFrame(raf);cancelAnimationFrame(caretFrame);
     close.dispatchEvent(new Event('pagehide'));
-    theme.remove();host.remove();
+    for (const [name,value] of previousAttrs) {
+      if (value==null) html.removeAttribute(name); else html.setAttribute(name,value);
+    }
+    seat(null);theme.remove();host.remove();
     messages.length=0;pending?.(null);pending=null;
     delete window.prismNext;delete window.prismReceive;delete window.prismDispose;
   }
@@ -151,24 +219,40 @@ function mountPrism(assets) {
   bridge.postMessage=msg=>{
     if (msg.startsWith('stats:')) {statsMode=msg.slice(6);queue();}
     if (msg==='ready') {
-      listen('pointermove',ev=>{if(!ev.composedPath().includes(host)) dispatch({type:'pointer',x:ev.clientX,y:ev.clientY});},{passive:true});
+      listen('pointermove',ev=>{
+        if (ev.target!==host && area?.contains(ev.target) && !ev.target.closest?.(overlaySelector))
+          dispatch({type:'pointer',x:ev.clientX,y:ev.clientY,foreground:body?.contains(ev.target) || !!ev.target.closest?.(interactiveSelector)});
+        else dispatch({type:'leave'});
+      },{passive:true});
+      listen('pointerout',ev=>{if (!ev.relatedTarget) dispatch({type:'leave'});});
       listen('pointerdown',ev=>{
         if (ev.composedPath().includes(host)) return;
-        dispatch({type:'outside'});dispatch({type:'pointer',x:ev.clientX,y:ev.clientY,burst:true});
+        dispatch({type:'outside'});
+        if (ev.button===0 && area?.contains(ev.target) && !body?.contains(ev.target) && !ev.target.closest?.(overlaySelector+','+interactiveSelector))
+          dispatch({type:'pointer',x:ev.clientX,y:ev.clientY,burst:true});
       },true);
-      listen('input',ev=>{if(editor?.contains(ev.target)) dispatch({type:'typing'});},true);
-      listen('resize',queue);listen('popstate',queue);
+      listen('input',ev=>{
+        if (caretFrame || !editor?.contains(ev.target)) return;
+        caretFrame=requestAnimationFrame(()=>{
+          caretFrame=0;
+          const selection=document.getSelection();
+          const rect=selection?.rangeCount && editor?.contains(selection.focusNode) ? selection.getRangeAt(0).getBoundingClientRect():null;
+          dispatch({type:'typing',x:rect?.height ? rect.x:undefined});
+        });
+      },true);
+      listen('resize',viewportResize);listen('popstate',queue);
+      window.visualViewport?.addEventListener('resize',viewportResize,{signal:signal.signal});
       window.navigation?.addEventListener('currententrychange',queue,{signal:signal.signal});
-      mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','contenteditable']});
-      const syncActivity=()=>dispatch({type:'active',value:!document.hidden && document.hasFocus(),hidden:document.hidden});
+      mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','contenteditable','aria-label','data-testid','hidden','aria-hidden','title']});
       listen('focus',syncActivity);
       listen('blur',syncActivity);
-      document.addEventListener('visibilitychange',syncActivity,{signal:signal.signal});
+      document.addEventListener('visibilitychange',()=>{syncActivity();if (!document.hidden) queue();},{signal:signal.signal});
       syncActivity();
       measure();
     }
     if (!msg.startsWith('zones:') && !msg.startsWith('error:') && msg!=='drag' && msg!=='release') post(msg);
   };
-  return {assets,root,app,bridge,palette,host,signal:signal.signal,
+  return {assets,root,background,app,bridge,palette,host,signal:signal.signal,
+    syncSleep:value=>setRoot('data-ag-cs-win-blur',value),
     listen:(name,fn,opts)=>name==='pagehide'?close.addEventListener(name,fn):listen(name,fn,opts)};
 }

@@ -9,8 +9,7 @@
   --ink:#f5f6f8; --muted:#b1b6bf; --surface:#0e0e11fa; --line:#ffffff20;
   --subtle:#ffffff0c; --good:#71d5bb; --tag:var(--accent); --shadow:#00000070;
 }
-[data-ag-cs-theme=dark][data-ag-cs-palette=warm] #conversation { --surface:#141413fa; --ink:#f5f1eb; --muted:#b6ada2 }
-[data-ag-cs-theme=light][data-ag-cs-palette=warm] #conversation { --surface:#f6f4eefa; --ink:#302c26; --muted:#635c52 }
+[data-ag-cs-theme] #conversation { --surface:var(--prism-base); --ink:var(--prism-ink); --muted:var(--prism-muted) }
 :is(#studio,#telemetry,#meter) {
   position:absolute; pointer-events:auto; z-index:24; box-sizing:border-box; color:var(--ink);
   background:var(--surface); border:1px solid var(--line); border-radius:8px;

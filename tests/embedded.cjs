@@ -11,8 +11,11 @@ const {execFileSync}=require('node:child_process');
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));
     await page.route('https://prism.test/',r=>r.fulfill({contentType:'text/html',body:`<!DOCTYPE html>
-      <style>body{margin:0;background:var(--app-color-background-surface,#abc);color:var(--color-text,black)}
-        #side{width:240px;height:100vh}main{position:fixed;inset:60px 0 0 240px}
+      <html data-theme="dark"><style>body{margin:0;background:var(--app-color-background-surface,#abc);color:var(--color-text,black)}
+        html[data-theme=dark]{--color-background-panel:#18181b;--app-color-icon-primary:#eee;--color-background-composer-action-bar:#1d1d20}
+        #side{background:var(--app-color-background-shell);color:var(--app-color-icon-primary);width:240px;height:100vh}
+        main{position:fixed;inset:60px 0 0 240px;background:var(--color-background-panel)}
+        .buttons{background:var(--color-background-composer-action-bar)}
         .box{position:absolute;bottom:20px;left:10%;width:80%;height:100px}
         .ProseMirror{height:60px}.buttons{display:flex;justify-content:space-between}.buttons button{height:26px;width:78px}
         .home .box{bottom:38%}</style>
@@ -42,10 +45,62 @@ const {execFileSync}=require('node:child_process');
     await evaluate(`Object.defineProperty(document,'hidden',{value:true,configurable:true});
       document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'))`);
     assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'1','A focus event must not wake a hidden scene');
-    await page.waitForFunction(()=>document.querySelector('prism-codex').shadowRoot.getElementById('waves').width===1,null,{timeout:5000});
-    await evaluate(`delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))`);
+    await page.waitForFunction(()=>document.querySelector('prism-ambient').shadowRoot.getElementById('waves').width===1,null,{timeout:5000});
+    await evaluate(`Object.defineProperty(document,'hasFocus',{value:()=>false,configurable:true});
+      delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))`);
+    assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'1');
+    assert.ok(await page.locator('#waves').evaluate(el=>el.width>1),'Restore a still frame before the window gets focus');
+    assert.ok(await pixels()>200,'A restored buffer must contain a visible frame');
+    await evaluate(`delete document.hasFocus;window.dispatchEvent(new Event('focus'))`);
     assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'0');
     assert.ok(await page.locator('#waves').evaluate(el=>el.width>1));
+    assert.equal(await page.locator('main > prism-ambient').count(),1);
+    assert.equal(await page.locator('prism-ambient').evaluate(el=>getComputedStyle(el).zIndex),'-1');
+    assert.equal(await page.locator('#horizon').evaluate(el=>Math.round(el.getBoundingClientRect().height)),272);
+    // A title-bar maximize can blur the renderer, then restore focus without another focus event.
+    async function pixels() {
+      const png=await page.screenshot({clip:{x:270,y:138,width:230,height:220}});
+      return page.evaluate(async data=>{
+        const img=await createImageBitmap(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/png'}));
+        const ctx=new OffscreenCanvas(img.width,img.height).getContext('2d');
+        ctx.drawImage(img,0,0);
+        const rgba=ctx.getImageData(0,0,img.width,img.height).data;
+        img.close();
+        let glyphs=0;
+        for(let i=0;i<rgba.length;i+=4) if(rgba[i]>16 || rgba[i+1]>16 || rgba[i+2]>19) glyphs++;
+        return glyphs;
+      },png.toString('base64'));
+    }
+    await page.waitForTimeout(150);
+    assert.ok(await pixels()>200,'Expected glyphs before resizing');
+    await evaluate(`Object.defineProperty(document,'hasFocus',{value:()=>false,configurable:true});window.dispatchEvent(new Event('blur'))`);
+    await page.setViewportSize({width:1810,height:1080});
+    await page.waitForTimeout(220);
+    assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'1');
+    assert.ok(await pixels()>200,'A paused maximize must not erase the last painted frame');
+    await evaluate('delete document.hasFocus');
+    await page.setViewportSize({width:1820,height:1080});
+    await page.waitForTimeout(200);
+    assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'0','Resize must reconcile the foreground state without a click');
+    assert.equal(await page.locator('html').getAttribute('data-ag-cs-win-blur'),'0','Companions must resume too');
+    assert.ok(await pixels()>200,'Maximized renderer must repaint without pointer input');
+    await page.setViewportSize({width:1350,height:910});
+    await page.waitForTimeout(170);
+    assert.ok(await pixels()>200,'Restore must repaint without pointer input');
+    await page.locator('.buttons button').last().evaluate(el=>el.setAttribute('aria-label','Stop generating'));
+    await page.locator('#light[data-phase=start],#light[data-phase=running]').waitFor();
+    await page.locator('.buttons button').last().evaluate(el=>el.setAttribute('aria-label','Send'));
+    await page.locator('#light[data-phase=complete]').waitFor();
+    const stop=page.locator('.buttons button').first();
+    await stop.evaluate(el=>{el.hidden=true;el.setAttribute('aria-label','停止');});
+    await page.waitForTimeout(100);
+    assert.notEqual(await page.locator('#light').getAttribute('data-phase'),'start','Ignore inactive controls');
+    await stop.evaluate(el=>el.hidden=false);
+    await page.locator('#light[data-phase=start],#light[data-phase=running]').waitFor();
+    await stop.evaluate(el=>el.setAttribute('aria-label','Plus'));
+    await page.locator('#light[data-phase=complete]').waitFor();
+    await page.evaluate(()=>document.querySelector('prism-ambient').remove());
+    await page.locator('main > prism-ambient').waitFor();
     assert.ok(await page.locator('#snow').isVisible());
     await page.locator('.ProseMirror').pressSequentially('test');
     const snow=page.locator('#snow canvas');
@@ -78,6 +133,27 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await color(),'rgb(14, 14, 17)');
     await page.locator('.theme[data-value=crystal]').click();
     assert.equal(await color(),'rgb(244, 247, 251)');
+    const shell=()=>page.evaluate(()=>{
+      const get=sel=>getComputedStyle(document.querySelector(sel));
+      const dock=document.querySelector('prism-codex').shadowRoot.getElementById('dock');
+      return [document.documentElement.dataset.theme,get('body').backgroundColor,get('#side').backgroundColor,
+        get('main').backgroundColor,get('#side').color,get('.buttons').backgroundColor,getComputedStyle(dock).getPropertyValue('--swiss-canvas').trim()];
+    });
+    const checkPalette=async(mode,base,ink,card,hex)=>assert.deepEqual(await shell(),[mode,base,base,base,ink,card,hex]);
+    const light=()=>checkPalette('light','rgb(244, 247, 251)','rgb(32, 39, 53)','rgb(255, 255, 255)','#f4f7fb');
+    await light();
+    await page.evaluate(()=>document.documentElement.dataset.theme='dark');
+    await light();
+    await page.locator('.theme[data-value=charcoal]').click();
+    await checkPalette('dark','rgb(20, 20, 19)','rgb(245, 241, 235)','rgb(32, 31, 29)','#141413');
+    await page.locator('.head-btn[data-icon=theme]').click();
+    await checkPalette('light','rgb(246, 244, 238)','rgb(48, 44, 38)','rgb(255, 253, 248)','#f6f4ee');
+    await page.emulateMedia({colorScheme:'dark'});
+    await page.locator('[data-pref=theme] [role=switch]').click();
+    await checkPalette('dark','rgb(14, 14, 17)','rgb(244, 244, 247)','rgb(22, 22, 27)','#0e0e11');
+    await page.emulateMedia({colorScheme:'light'});
+    await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
+    await light();
     await page.locator('#prism').click();
     for (const width of [930,1490,1170]) {
       await page.setViewportSize({width,height:910});
@@ -125,12 +201,16 @@ const {execFileSync}=require('node:child_process');
     assert.match(await meter.innerText(),/75%/);
     await page.evaluate(()=>document.querySelector('main').remove());
     await page.locator('#conversation').waitFor({state:'hidden'});
-    await page.waitForFunction(()=>document.querySelector('prism-codex').shadowRoot.getElementById('waves').width===1,null,{timeout:5000});
+    assert.equal(await page.locator('prism-ambient').count(),0);
     assert.equal((await nextView()).visible,false);
     await evaluate('window.prismDispose()');
     assert.equal(await evaluate('typeof window.prismNext'),'undefined');
+    assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
+    assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-ag-cs-theme')),false);
+    assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-ag-cs-win-blur')),false);
     assert.equal(await color(),'rgb(170, 187, 204)');
     assert.equal(await page.locator('#prism').count(),0);
+    assert.equal(await page.locator('[data-prism-scene]').count(),0);
     assert.equal(await evaluate(bundle),true);
     assert.equal(await evaluate('window.prismNext()'),'stats:on');
     await page.locator('#prism').waitFor({state:'detached',timeout:14500});

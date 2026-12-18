@@ -49,7 +49,8 @@ function fillVial(canvas, fill, maxTokens) {
   // Choose the rig's Canvas2D path before mount so opening a small vial needs no GPU program.
   canvas.getContext('2d');
   const vial=window.__agVialCore.mountPhysicalWaterVial(canvas,{
-    isDark:dark,reduceMotion:still,fill,maxTokens,streaming:false,onWake:wakeVials
+    isDark:dark,reduceMotion:still,fill,maxTokens,streaming:false,onWake:wakeVials,
+    getState:()=>({isDark:dark,fill,maxTokens,accentTone:app.dataset.agCsAccent,palette:app.dataset.agCsPalette,lightPreset:dock.dataset.lightPaper})
   });
   vials.push(vial);
   canvas.onpointerenter=()=>{if(!still) vial.agitate();};
@@ -292,8 +293,10 @@ bridge?.addEventListener('message',({data})=>{
     writingTheme=null;
     if (data.status==='ok') savedTheme=data.theme;
     if (queuedTheme) {flushTheme();return;}
-    if (data.status==='ok') {
-      toast(embedded ? text('已同步 Codex 主题','Codex theme synced') : text('已保存。Codex 未刷新时可重启应用。','Saved. Reopen Codex if its colors are unchanged.'));
+    if (embedded) {
+      if (data.status!=='ok') toast(text('当前窗口已应用，Codex 默认主题未同步。','Applied here. Codex default was not updated.'));
+    } else if (data.status==='ok') {
+      toast(text('已保存。Codex 未刷新时可重启应用。','Saved. Reopen Codex if its colors are unchanged.'));
     } else {
       update('theme',savedTheme);
       syncThemeControls();
