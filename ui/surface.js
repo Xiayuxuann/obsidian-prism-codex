@@ -333,7 +333,7 @@ function resizeFX(now) {
   if (horizon) {
     // Soft light needs less resolution than the glyphs, including on the CPU fallback.
     const height=home ? h:Math.round(h*aura.CONV_AURA_HEIGHT_RATIO);
-    const glowDpr=Math.min(dpr,Math.sqrt(460800/(w*height)));
+    const glowDpr=Math.min(dpr,core.resolveHorizonDpr(devicePixelRatio,.72,'balanced'),Math.sqrt(230400/(w*height)));
     glow ??= core.mountBrandHorizonGlow($('horizon'), {conv:true,dpr:glowDpr});
     glow.resize(w, height, glowDpr);
   }

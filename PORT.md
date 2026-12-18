@@ -4,7 +4,7 @@
 
 **2026-12-18, v0.1.8.** Xiayuxuann added an experimental opt-in Start menu launcher and isolated Codex renderer, a persistent usage settings entry, local thread ID matching and Canvas2D vials. The Codex adapter synchronizes the desktop palette, uses the original `conv-aura.js` optics and adapts interaction profiles from RMvdesi's `home-ripple-host.js` to the composer and conversation. Design references: [Codex Prism](https://github.com/XiGuaOhh/codex-prism), [Prism Facets](https://github.com/SgAlice/codexhost-prism-facets) and [Miku-Long](https://github.com/Just-Miku094/Miku-Long). The added upstream file is unmodified.
 
-**2026-12-18, Windows icon.** Xiayuxuann converted RMvdesi's unmodified `assets/logo.svg` to a multi-resolution `assets/logo.ico` for the launcher, Start menu shortcut and installer. The artwork and its attribution are unchanged.
+**2026-12-18, Windows integration.** Xiayuxuann converted RMvdesi's unmodified `assets/logo.svg` to `assets/logo.ico` for the default Windows build. The optional Start shortcut prefers the installed app's ChatGPT icon, cached locally during setup. No ChatGPT artwork is included in the repository or default distribution. The port also distinguishes Prism and host settings searches, refreshes three fixed sidebar labels when the host language changes and reduces glow buffer and messaging allocations.
 
 **2026-12-18, v0.1.7.** Xiayuxuann added adaptive input polling, earlier effect and wallpaper resource release, incremental composer readings, in-place theme changes, cancellable downloads, repair checks and rollback on startup failure. Changes are confined to the community port.
 

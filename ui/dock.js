@@ -87,7 +87,8 @@ function renderDock() {
   top.append(el('h2','dock-title',text(...tabs[tab])),actions);
   const search = el('div','dock-search-wrap');
   const input = el('input','dock-search-input'); input.type='search';input.value=query;
-  input.placeholder=text('搜索设置','Search settings'); input.setAttribute('aria-label',input.placeholder);
+  // The native settings adapter locates Codex's search box by its accessible name.
+  input.placeholder=text('搜索 Prism 设置','Search Prism settings'); input.setAttribute('aria-label',input.placeholder);
   input.oninput = () => { query=input.value; main.scrollTop=0; renderBody(); };
   search.append(icon('search',15),input,button(text('已修改','Changed'),()=>{modified=!modified;renderDock();},'modified-pill'));
   head.append(top,search); updateCount(); renderBody(); main.scrollTop=scroll;

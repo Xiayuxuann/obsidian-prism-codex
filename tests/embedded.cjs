@@ -10,7 +10,7 @@ const {execFileSync}=require('node:child_process');
     page.setDefaultTimeout(3500);
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));
-    await page.route('https://prism.test/',r=>r.fulfill({contentType:'text/html',body:`<!DOCTYPE html>
+    await page.route('https://prism.test/',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:`<!DOCTYPE html>
       <html data-theme="dark"><style>body{margin:0;background:var(--app-color-background-surface,#abc);color:var(--color-text,black)}
         html[data-theme=dark]{--color-background-panel:#18181b;--app-color-icon-primary:#eee;--color-background-composer-action-bar:#1d1d20}
         #side{background:var(--app-color-background-shell);color:var(--app-color-icon-primary);width:240px;height:100vh}
@@ -23,6 +23,13 @@ const {execFileSync}=require('node:child_process');
         .ProseMirror{height:60px}.buttons{display:flex;justify-content:space-between}.buttons button{height:26px;width:78px}
         .home .box{bottom:38%}</style>
       <button id="side" onclick="this.dataset.hit='yes'">Sidebar</button>
+      <nav data-sidebar-navigation-root hidden>
+        <div data-sidebar-primary-navigation><button aria-label="搜索"></button>
+          <div data-codex-tab-conversation-drop-target><button><svg></svg><span>新聊天</span></button></div>
+        </div>
+        <button data-sidebar-destination="builtin:skills"><span>插件</span></button>
+        <button id="user-thread">新聊天</button>
+      </nav>
       <span class="text-conversation-title">Local fixture title</span>
       <main class="group/thread-scroll-layout"><div data-app-action-timeline-scroll><div class="foot"><div data-thread-scroll-footer>
       <div class="box"><div><div contenteditable="true" class="ProseMirror"></div></div>
@@ -46,6 +53,15 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await evaluate('window.prismNext()'),'stats:on');
     assert.equal(JSON.parse((await evaluate('window.prismNext()')).slice(5)).revision,1);
     const scene=page.locator('.prism-body');
+    const navLabels=()=>page.evaluate(()=>[...document.querySelectorAll('nav button')].map(b=>b.ariaLabel||b.textContent));
+    const originalLabels=['搜索','新聊天','插件','新聊天'];
+    const englishLabels=['Search','New chat','Plugins','新聊天'];
+    const nativeLang=code=>page.evaluate(code=>document.documentElement.lang=code,code);
+    await nativeLang('en-US');
+    assert.deepEqual(await navLabels(),englishLabels,'Refresh only fixed sidebar labels');
+    await nativeLang('zh-CN');
+    assert.deepEqual(await navLabels(),originalLabels);
+    assert.equal(await page.locator('nav button svg').count(),1);
     // The actor elements keep their CSS size even when the rig has released every bitmap.
     const paintedPets=()=>page.locator('#companions .ag-v2-mascot-canvas').evaluateAll(nodes=>nodes.filter(c=>{
       const {width,height}=c;
@@ -164,6 +180,14 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await page.locator('#side').getAttribute('data-hit'),'yes');
     assert.ok(await page.locator('#telemetry').isHidden());
     await page.locator('#prism').click();
+    await page.locator('.rail-btn[data-icon=system]').click();
+    const search=page.locator('.dock-search-input');
+    assert.notEqual(await search.getAttribute('aria-label'),'搜索设置','Do not impersonate native settings in UI Automation');
+    await page.locator('[data-pref=language] select').selectOption('en');
+    assert.deepEqual(await navLabels(),originalLabels,'Prism-only language leaves the host alone');
+    assert.notEqual(await search.getAttribute('aria-label'),'Search settings');
+    await page.locator('[data-pref=language] select').selectOption('zh-CN');
+    await page.locator('.rail-btn[data-icon=appearance]').click();
     await page.locator('.theme[data-value=obsidian]').click();
     const footerPaint=()=>page.locator('.foot').evaluate(n=>[getComputedStyle(n,'::before').backgroundImage,getComputedStyle(n,'::after').backgroundColor]);
     const transparent=['none','rgba(0, 0, 0, 0)'];
@@ -252,7 +276,10 @@ const {execFileSync}=require('node:child_process');
     await page.locator('#conversation').waitFor({state:'hidden'});
     assert.equal(await page.locator('prism-ambient').count(),0);
     assert.equal((await nextView()).visible,false);
+    await nativeLang('en-US');
+    assert.deepEqual(await navLabels(),englishLabels);
     await evaluate('window.prismDispose()');
+    assert.deepEqual(await navLabels(),originalLabels,'Restore labels on detach');
     assert.equal(await evaluate('typeof window.prismNext'),'undefined');
     assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
     assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-ag-cs-theme')),false);

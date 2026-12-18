@@ -154,6 +154,7 @@ function mountPrism(assets) {
     const key=JSON.stringify([!!editor,home,title,pathname,statsMode]);
     if (key!==layoutKey) {
       layoutKey=key;
+      syncNavigation();
       // Only a validated local rollout ID or its unique title is needed, never editor content.
       post('view:'+JSON.stringify({revision:++serial,home,visible:!!editor,title,id}));
     }
@@ -169,14 +170,46 @@ function mountPrism(assets) {
     if (!previousAttrs.has(name)) previousAttrs.set(name,html.getAttribute(name));
     if (html.getAttribute(name)!==value) html.setAttribute(name,value);
   }
+  // Some desktop builds retain three translated navigation labels across a locale change.
+  // Only touch known controls and their exact text nodes, never thread or project names.
+  const labels=new Map();
+  function restoreNavigation() {
+    for (const [node,{key,before,after}] of labels) if (node[key]===after) node[key]=before;
+    labels.clear();
+  }
+  function syncNavigation() {
+    const zh=/^zh-(CN|Hans)$/i.test(html.lang);
+    if (!zh && !/^en(-US)?$/i.test(html.lang)) return restoreNavigation();
+    for (const node of labels.keys()) if (!node.isConnected) labels.delete(node);
+    const nav=document.querySelector('[data-sidebar-navigation-root]');
+    if (!nav) return;
+    function localize(selector,chinese,english,key='nodeValue') {
+      const control=nav.querySelector(selector);
+      if (!control) return;
+      const before=zh?english:chinese, after=zh?chinese:english;
+      let node=control;
+      if (key==='nodeValue') {
+        const walker=document.createTreeWalker(control,NodeFilter.SHOW_TEXT);
+        while ((node=walker.nextNode()) && node.nodeValue!==before) {}
+      }
+      if (!node || node[key]!==before) return;
+      if (labels.get(node)?.before===after) labels.delete(node);
+      else labels.set(node,{key,before,after});
+      node[key]=after;
+    }
+    localize('[data-sidebar-primary-navigation] [data-codex-tab-conversation-drop-target] button','新聊天','New chat');
+    localize('button[data-sidebar-destination="builtin:skills"]','插件','Plugins');
+    localize('[data-sidebar-primary-navigation] button:is([aria-label="Search"],[aria-label="搜索"])','搜索','Search','ariaLabel');
+  }
   // The host can restore its last disk setting after Prism has painted a newer selection.
-  const nativeTheme=new MutationObserver(()=>{
+  const nativeTheme=new MutationObserver(records=>{
+    if (records.some(r=>r.attributeName==='lang')) syncNavigation();
     if (appliedMode && html.dataset.theme!==appliedMode) {
       previousAttrs.set('data-theme',html.getAttribute('data-theme'));
       setRoot('data-theme',appliedMode);
     }
   });
-  nativeTheme.observe(html,{attributes:true,attributeFilter:['data-theme']});
+  nativeTheme.observe(html,{attributes:true,attributeFilter:['data-theme','lang']});
   function palette({mode,bg,card,ink,muted,warm},accent,tone) {
     const key=bg+':'+accent;
     if (key===currentPalette) return;
@@ -218,6 +251,7 @@ function mountPrism(assets) {
     clearTimeout(wake);clearTimeout(expiry);clearTimeout(resizeCheck);
     signal.abort();mutations.disconnect();nativeTheme.disconnect();resize.disconnect();cancelAnimationFrame(raf);cancelAnimationFrame(caretFrame);
     close.dispatchEvent(new Event('pagehide'));
+    restoreNavigation();
     for (const [name,value] of previousAttrs) {
       if (value==null) html.removeAttribute(name); else html.setAttribute(name,value);
     }

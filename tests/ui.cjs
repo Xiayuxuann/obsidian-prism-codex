@@ -164,6 +164,8 @@ async function checkResize(browser) {
     box:{x:660,y:950,w:660,h:110},composer:{x:670,y:962,w:640,h:50},footer:{x:750,y:1020,w:420,h:26}}));
   await page.waitForFunction(()=>app.dataset.agCsResizing==='0' && pane.w===1380,null,{timeout:2500});
   const buffer=await page.locator('#waves').evaluate(c=>[c.width,c.height]);
+  const glowPixels=await page.locator('#horizon').evaluate(c=>c.width*c.height);
+  assert.ok(glowPixels>100000 && glowPixels<=232000,`Unexpected glow budget: ${glowPixels}`);
   assert.ok(Math.abs(buffer[0]*buffer[1]-1500000)<2000);
   assert.ok(Math.abs(buffer[0]/buffer[1]-1380/1008)<.003);
   assert.equal((await page.locator('#companions').boundingBox()).y,864);

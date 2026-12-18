@@ -27,6 +27,30 @@ internal static class Setup {
     static readonly string Program = Path.Combine(Folder, "Prism.Windows.exe");
     static readonly string Marker = Path.Combine(Folder, ".prism-codex-managed");
     static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Codex (Prism).lnk");
+    const string IconFile = @"assets\chatgpt.ico";
+    // Keep the shortcut independent of versioned WindowsApps paths. Never ship host artwork.
+    static string LocalAppIcon() {
+        const string repository=@"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+        const string personalize=@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+        try {
+            using (var packages=Registry.CurrentUser.OpenSubKey(repository)) {
+                if (packages==null) return null;
+                bool light=Object.Equals(Registry.GetValue(personalize,"SystemUsesLightTheme",1),1);
+                foreach (string name in packages.GetSubKeyNames()) {
+                    if (!name.StartsWith("OpenAI.Codex_",StringComparison.OrdinalIgnoreCase) || !name.EndsWith("__2p2nqsd0c76g0",StringComparison.OrdinalIgnoreCase)) continue;
+                    using (var key=packages.OpenSubKey(name)) {
+                        string root=key==null ? null : key.GetValue("PackageRootFolder") as string;
+                        if (root==null || !root.EndsWith(@"\WindowsApps\"+name,StringComparison.OrdinalIgnoreCase)) continue;
+                        foreach (string icon in new[]{light?"chatgpt-app-light.ico":"chatgpt-app-dark.ico","icon-chatgpt.ico"}) {
+                            var path=Path.Combine(root,"app","resources",icon);
+                            if (File.Exists(path)) return path;
+                        }
+                    }
+                }
+            }
+        } catch (UnauthorizedAccessException) {} catch (IOException) {} catch (System.Security.SecurityException) {}
+        return null;
+    }
     [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
     static extern void SHChangeNotify(int change,uint flags,string path,IntPtr other);
     internal static void ShortcutAt(string path,string program,ShortcutAction action) {
@@ -43,14 +67,16 @@ internal static class Setup {
                 throw new IOException(L("同名快捷方式已存在。","Another shortcut already uses this name."));
             }
             if (action==ShortcutAction.Remove) {File.Delete(path);return;}
+            string local=Path.Combine(Path.GetDirectoryName(program),IconFile);
             if (action==ShortcutAction.Refresh) {
                 string icon=link.IconLocation;
-                if (!String.IsNullOrEmpty(icon) && icon!=",0") return;
+                if (!String.IsNullOrEmpty(icon) && icon!=",0" && !String.Equals(icon,program+",0",StringComparison.OrdinalIgnoreCase) &&
+                    !String.Equals(icon,local+",0",StringComparison.OrdinalIgnoreCase)) return;
             } else {
                 link.TargetPath=program;link.Arguments="--launch";link.Description=Signature;
                 link.WorkingDirectory=Path.GetDirectoryName(program);
             }
-            link.IconLocation=program+",0";
+            link.IconLocation=(File.Exists(local)?local:program)+",0";
             link.Save();
             SHChangeNotify(0x2000,0x0005,path,IntPtr.Zero); // SHCNE_UPDATEITEM, SHCNF_PATHW
         } finally {
@@ -186,6 +212,22 @@ internal static class Setup {
                     entry.ExtractToFile(staged);
                     if (new FileInfo(staged).Length!=entry.Length) throw new InvalidDataException(entry.FullName);
                     if (entry.Name=="WebView2Loader.dll") CheckRuntime(staged);
+                }
+                var iconPath=Destination(IconFile);
+                if (remove) files.Add(iconPath);
+                else {
+                    var source=LocalAppIcon();
+                    if (source!=null) {
+                        var staged=Path.Combine(temp,files.Count+".new");
+                        try {
+                            // Copy only icon data, not WindowsApps file encryption attributes.
+                            using (var input=File.OpenRead(source)) {
+                                if (input.Length>1048576) throw new IOException("Unexpected icon size");
+                                using (var output=File.Create(staged)) input.CopyTo(output);
+                            }
+                            files.Add(iconPath);
+                        } catch (IOException) {File.Delete(staged);} catch (UnauthorizedAccessException) {File.Delete(staged);}
+                    }
                 }
                 var restart=RuntimeStatus()!="failed";
                 Stop();

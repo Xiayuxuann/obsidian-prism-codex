@@ -114,14 +114,23 @@ internal sealed class Embedded : IDisposable {
     }
     async Task<Map> Call(string method,object args) {
         int id=await Write(method,args);
-        while (Connected) using (var bytes=new MemoryStream()) {
-            WebSocketReceiveResult item;
-            do {
-                item=await socket.ReceiveAsync(new ArraySegment<byte>(buffer),cancel.Token);
-                if (item.MessageType!=WebSocketMessageType.Text || bytes.Length+item.Count>1048576) throw new IOException();
+        while (Connected) {
+            // Most replies fit in one frame. Only allocate a stream for fragmented messages.
+            var segment=new ArraySegment<byte>(buffer);
+            var item=await socket.ReceiveAsync(segment,cancel.Token);
+            if (item.MessageType!=WebSocketMessageType.Text) throw new IOException();
+            string payload;
+            if (item.EndOfMessage) payload=Encoding.UTF8.GetString(buffer,0,item.Count);
+            else using (var bytes=new MemoryStream()) {
                 bytes.Write(buffer,0,item.Count);
-            } while (!item.EndOfMessage);
-            var reply=json.Deserialize<Map>(Encoding.UTF8.GetString(bytes.GetBuffer(),0,(int)bytes.Length));
+                do {
+                    item=await socket.ReceiveAsync(segment,cancel.Token);
+                    if (item.MessageType!=WebSocketMessageType.Text || bytes.Length+item.Count>1048576) throw new IOException();
+                    bytes.Write(buffer,0,item.Count);
+                } while (!item.EndOfMessage);
+                payload=Encoding.UTF8.GetString(bytes.GetBuffer(),0,(int)bytes.Length);
+            }
+            var reply=json.Deserialize<Map>(payload);
             if (!reply.ContainsKey("id") || !Object.Equals(reply["id"],id)) continue;
             if (reply.ContainsKey("error")) throw new InvalidDataException();
             return (Map)reply["result"];
@@ -154,7 +163,12 @@ internal sealed class Embedded : IDisposable {
         var script=await Task.Run(()=>Bundle(root,prefs));
         MountStarted=true;
         if (!Object.Equals(await Evaluate(script),true)) throw new InvalidOperationException("Prism mount failed");
+        script=null;
         cancel.CancelAfter(Timeout.Infinite);
+        // Bundle, escaped JSON and UTF-8 buffers are startup-only. An idle helper may
+        // otherwise keep their large-object segments until the next full collection.
+        if (GC.GetTotalMemory(false)>8*1024*1024)
+            GC.Collect(GC.MaxGeneration,GCCollectionMode.Forced,false);
     }
     internal async void Listen(Action<string> receive) {
         try {

@@ -76,6 +76,8 @@ The stable installer may not include this experiment. To try it from this branch
 
 Fully quit Codex, then open **Codex (Prism)** from Start. Confirm the local debugging warning only on a trusted PC. **System → Maintenance** shows the active mode. The original shortcut is unchanged.
 
+Setup uses the locally installed ChatGPT icon for this shortcut when available. It chooses a light or dark variant for the Windows Start menu at install time. Updates preserve custom shortcut icons.
+
 If that launch falls back to the overlay, open **Codex (Prism)** again to retry without closing your window. This only works for an authorized window started with the embedded launch options.
 
 Embedded mode runs the UI in the Codex renderer, follows the composer using DOM layout events and applies the palette to the desktop window immediately. It skips the separate WebView2 renderer; actual memory savings depend on the workload. The first run imports available overlay preferences. Subsequent settings and local wallpaper storage are separate in each mode.
@@ -88,7 +90,7 @@ Embedded mode runs the UI in the Codex renderer, follows the composer using DOM 
 
 **System → Prism only** changes the Dock, dashboard and usage meter immediately. **System → Codex and Prism language** also selects the language in Codex General settings. Keep the window in the foreground while Prism checks the selected language and the visible settings labels. The installer language is independent.
 
-Opening **System** compares the saved Codex preference with visible navigation or settings labels. On Windows build `26.1212.5555.0` we saw `zh-CN` in the Codex configuration while the sidebar still said “New chat” and “Search”. Use **Check again** to verify the interface, or **Open Codex General** to review the setting. Prism cannot force the desktop app to load translations. It never patches Codex or restarts it.
+Opening **System** checks visible navigation or settings labels. In embedded mode, **New chat**, **Search** and **Plugins** follow the language Codex actually loads, even when the sidebar retains old labels. This does not translate conversations or change project names. If Codex has not applied the selected language, use **Check again** or **Open Codex General**. Prism does not modify installation files or restart Codex.
 
 ### Performance
 

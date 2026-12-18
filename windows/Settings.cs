@@ -22,7 +22,8 @@ internal sealed partial class Prism {
         return null;
     }
     static bool InSettings(AutomationElement root) {
-        return Find(root,ControlType.Edit,"搜索设置","Search settings")!=null;
+        return Find(root,ControlType.Edit,"搜索设置","Search settings")!=null &&
+            Find(root,ControlType.Button,Section("general"))!=null;
     }
     static string[] Section(string id) {
         switch(id) {
@@ -114,13 +115,15 @@ internal sealed partial class Prism {
         string saved=null, visible=null;
         try {
             await Task.Run(()=>{
+                visible=VisibleLanguage(AutomationElement.FromHandle(hwnd));
+                // Reading visible labels does not need a separate app-server process.
+                if (!fresh && !force && visible!=null) return;
                 if (!fresh) {
                     cached=new Account(hwnd);
                     cached.Run(configOnly:true);
                 }
                 if (cached.Locale=="zh-CN") saved="zh-CN";
                 else if (cached.Locale=="en" || cached.Locale=="en-US") saved="en";
-                visible=VisibleLanguage(AutomationElement.FromHandle(hwnd));
             });
         } catch (Exception) { /* Unknown is distinct from a confirmed mismatch. */ }
         finally {
@@ -217,7 +220,7 @@ internal sealed partial class Prism {
             if (!already) SendKeys.SendWait("^,");
             status=await Task.Run(()=>{
                 if (WaitFor(hwnd,root,ControlType.Edit,"搜索设置","Search settings")==null) return "error";
-                var tab=Find(root,ControlType.Button,section);
+                var tab=WaitFor(hwnd,root,ControlType.Button,section);
                 if (tab==null || Native.GetForegroundWindow()!=hwnd) return "error";
                 ((InvokePattern)tab.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
                 if (language!=null) return ApplyLanguage(hwnd,root,language);

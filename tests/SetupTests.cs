@@ -31,6 +31,17 @@ internal static class SetupTests {
         Check(ShortcutIcon(link)==",0");
         Setup.ShortcutAt(link,app,ShortcutAction.Refresh);
         Check(String.Equals(ShortcutIcon(link),app+",0",StringComparison.OrdinalIgnoreCase));
+        string hostIcon=Path.GetFullPath("assets/chatgpt.ico");
+        Directory.CreateDirectory(Path.GetDirectoryName(hostIcon));
+        File.Copy(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"..","..","assets","logo.ico"),hostIcon);
+        Setup.ShortcutAt(link,app,ShortcutAction.Refresh);
+        Check(String.Equals(ShortcutIcon(link),hostIcon+",0",StringComparison.OrdinalIgnoreCase));
+        Setup.ShortcutAt(link,app,ShortcutAction.Remove);
+        Setup.ShortcutAt(link,app,ShortcutAction.Add);
+        Check(String.Equals(ShortcutIcon(link),hostIcon+",0",StringComparison.OrdinalIgnoreCase));
+        File.Delete(hostIcon);
+        Setup.ShortcutAt(link,app,ShortcutAction.Refresh);
+        Check(String.Equals(ShortcutIcon(link),app+",0",StringComparison.OrdinalIgnoreCase));
         string custom=Path.GetFullPath("custom.ico")+",0";
         ShortcutIcon(link,custom);
         Setup.ShortcutAt(link,app,ShortcutAction.Refresh);
