@@ -95,15 +95,23 @@ internal sealed partial class Prism {
     static string Localized(string zh,string en) {
         return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="zh" ? zh:en;
     }
-    void LaunchEmbedded() {
+    async Task LaunchEmbedded() {
         if (launchId!=0 && (DateTime.UtcNow-launched).TotalSeconds<30) return;
-        if (Native.FindCodex()!=IntPtr.Zero) {
+        var consent=Path.Combine(State,"embedded-consent-v1");
+        var current=Native.FindCodex();
+        if (current!=IntPtr.Zero) {
             if (embedded!=null && embedded.Connected) { Native.SetForegroundWindow(host);return; }
+            uint pid;
+            Native.GetWindowThreadProcessId(current,out pid);
+            if (File.Exists(consent) && await Task.Run(()=>Embedded.CanRetry(pid)) && Native.FindCodex()==current) {
+                if (child!=null) Detach();
+                launched=DateTime.UtcNow;launchId=pid;
+                return;
+            }
             MessageBox.Show(Localized("Codex 已在运行。请先完全退出，再打开 Codex (Prism)。当前窗口不会被关闭。",
                 "Codex is running. Quit it completely before opening Codex (Prism). Your current window will stay open."),"Codex (Prism)");
             return;
         }
-        var consent=Path.Combine(State,"embedded-consent-v1");
         if (!File.Exists(consent)) {
             if (MessageBox.Show(Localized("内嵌模式会在本次 Codex 运行期间打开本机调试端口。其他本机程序也可能通过它读取或控制窗口。仅在受信任的电脑上使用。继续并记住选择？",
                 "Embedded mode opens a local debugging port for the lifetime of Codex. Other local programs could read or control the window. Only use this on a trusted PC. Continue and remember this choice?"),
@@ -122,7 +130,7 @@ internal sealed partial class Prism {
         if (attaching) return;
         if (launch.WaitOne(0)) {
             attaching=true;
-            try {LaunchEmbedded();} finally {attaching=false;}
+            try {await LaunchEmbedded();} finally {attaching=false;}
         }
         if (embedded!=null) {
             if (Native.IsWindow(host) && embedded.Connected) {
@@ -157,7 +165,7 @@ internal sealed partial class Prism {
                     var renderer=embedded=new Embedded();
                     try {
                         string initial=File.Exists(Preferences) && new FileInfo(Preferences).Length<=4096 ? File.ReadAllText(Preferences) : "{}";
-                        await renderer.Connect(pid,launched,Root,initial);
+                        await renderer.Connect(pid,Root,initial);
                         if (renderer!=embedded) return;
                         ready=true;active=Native.GetForegroundWindow()==host;
                         watch.Interval=TimeSpan.FromMilliseconds(900);

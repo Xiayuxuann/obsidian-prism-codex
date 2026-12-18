@@ -160,10 +160,11 @@ function mountPrism(assets) {
       listen('resize',queue);listen('popstate',queue);
       window.navigation?.addEventListener('currententrychange',queue,{signal:signal.signal});
       mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','contenteditable']});
-      listen('focus',()=>dispatch({type:'active',value:true}));
-      listen('blur',()=>dispatch({type:'active',value:false}));
-      document.addEventListener('visibilitychange',()=>dispatch({type:'active',value:!document.hidden,hidden:document.hidden}),{signal:signal.signal});
-      dispatch({type:'active',value:!document.hidden,hidden:document.hidden});
+      const syncActivity=()=>dispatch({type:'active',value:!document.hidden && document.hasFocus(),hidden:document.hidden});
+      listen('focus',syncActivity);
+      listen('blur',syncActivity);
+      document.addEventListener('visibilitychange',syncActivity,{signal:signal.signal});
+      syncActivity();
       measure();
     }
     if (!msg.startsWith('zones:') && !msg.startsWith('error:') && msg!=='drag' && msg!=='release') post(msg);

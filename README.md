@@ -76,6 +76,8 @@ The stable installer may not include this experiment. To try it from this branch
 
 Fully quit Codex, then open **Codex (Prism)** from Start. Confirm the local debugging warning only on a trusted PC. **System → Maintenance** shows the active mode. The original shortcut is unchanged.
 
+If that launch falls back to the overlay, open **Codex (Prism)** again to retry without closing your window. This only works for an authorized window started with the embedded launch options.
+
 Embedded mode runs the UI in the Codex renderer, follows the composer using DOM layout events and applies the palette to the desktop window immediately. It skips the separate WebView2 renderer; actual memory savings depend on the workload. The first run imports available overlay preferences. Subsequent settings and local wallpaper storage are separate in each mode.
 
 **Trusted PCs only:** this optional launcher enables an ephemeral loopback debugging port for the lifetime of Codex. Other local software could read or control the window. Prism checks the Store process, port owner and main page, then uses an isolated scripting context. An unsuccessful connection falls back to the overlay. Quitting Prism alone does not close the port. Fully quit Codex and open the original shortcut to return to compatibility mode without debugging. Login startup never requests a debug port.
