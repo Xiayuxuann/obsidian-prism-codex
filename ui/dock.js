@@ -144,7 +144,7 @@ function commands(keys, list) {
     return row;
   },list.flat().filter(v=>typeof v==='string').join(' ')];
 }
-const prismVersion='0.1.6';
+const prismVersion='0.1.7';
 let releaseState={status:'idle'};
 function syncUpdateBadge() {
   const system=rail.querySelector('.rail-btn[data-icon=system]');

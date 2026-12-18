@@ -2,6 +2,8 @@
 
 **Modified distribution, 2026-12-15.** Obsidian Prism for Codex is an independent Windows community port maintained by Xiayuxuann. It is neither an official Obsidian Prism release nor an OpenAI product. No endorsement is implied.
 
+**2026-12-18, v0.1.7.** Xiayuxuann added adaptive input polling, earlier effect and wallpaper resource release, incremental composer readings, in-place theme changes, cancellable downloads, repair checks and rollback on startup failure. Changes are confined to the community port.
+
 **2026-12-18, v0.1.6.** Xiayuxuann added a compact maintenance row, a GitHub project link and an on-demand updater for stable Windows releases. The port verifies installer size, SHA-256 and file version before launching setup. Upstream files are unchanged.
 
 **2026-12-18, v0.1.5.** Xiayuxuann added a high-DPI ripple budget, sampled habitat lighting, idle surface release, filtered usage scans and desktop language verification in the Windows port. No changes to upstream files in this release.

@@ -78,7 +78,9 @@ Opening **System** compares the saved Codex preference with visible navigation o
 
 ### Performance
 
-Prism limits the pixel count of the ripple layer on high-DPI screens without rescaling text or companion sprites. When you leave a chat for another page, the scene pauses and releases its effect buffers after three seconds. Minimizing Codex for 45 seconds releases the WebView2 surface. Prism reconnects automatically when the window returns. A brief delay is normal on that first frame.
+Prism slows input polling when idle and requests a lower WebView2 memory target after 12 seconds without interaction. Window location events still take effect immediately. Text and companions stay at native resolution. Turning off the wallpaper releases its media resources without deleting the saved file.
+
+Leaving a chat for another page or minimizing Codex pauses the scene and schedules effect buffer release after three seconds. After 45 seconds minimized, Prism releases the WebView2 surface. It reconnects when the window returns. A brief delay is normal on that first frame.
 
 ### Install from source
 
@@ -101,6 +103,8 @@ From **v0.1.6**, open the Prism Dock and go to **System → Maintenance → Chec
 
 Checks are manual. Prism requests the latest stable release from GitHub and downloads the installer only after confirmation. It checks the size, GitHub-provided SHA-256 and embedded installer version before launch. This verifies integrity, not publisher identity. Windows may prompt because the installer is unsigned.
 
+In **v0.1.7**, a dot on **System** marks an available update after a check. Choose **Later** to dismiss it or cancel a download before installation starts. Setup keeps backups until it confirms startup and attempts to restore the previous files on failure. **Start Prism** in a matching installer also repairs missing or size-mismatched runtime files. If the main executable is missing, use **Install and start**.
+
 To update a source checkout instead:
 
 ```powershell
@@ -120,6 +124,6 @@ To remove Prism and its startup entry, run `npm run uninstall:plugin`. The insta
 
 ## License and credits
 
-Updated by Xiayuxuann on December 18, 2026 for v0.1.6. This community port adds on-demand installer updates and a compact GitHub shortcut to the Dock.
+Updated by Xiayuxuann on December 18, 2026 for v0.1.7. This community port improves idle resource use, theme switching, incremental usage reads and installer recovery.
 
 Copyright (C) 2026 RMvdesi and upstream contributors. Modified for Codex Desktop by Xiayuxuann on December 15, 2026. Distributed under [GPL-3.0-only](LICENSE). See [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md) and the [port record](PORT.md) for the upstream revision, source and attribution requirements.
