@@ -10,6 +10,10 @@
 
 Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quotas · Context and cache meter
 
+**[Download for Windows x64 (stable installer)](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)** · [SHA-256](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt)
+
+<sub>Unsigned community build · No Git or Node.js required · [Experimental launcher](#embedded-mode-experimental-v018)</sub>
+
 [Quick Start](#quick-start) · [Watch the film](assets/demo/prism-codex.mp4) · [Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [Issues](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](LICENSE)
 
 [![Winter outfits, drag and drop, typing snow, the composer meter and Home Studio](assets/demo/preview.webp)](assets/demo/prism-codex.mp4)
@@ -60,7 +64,7 @@ Codex supplies the pool names, time windows and reset times. Several models may 
 
 ## Quick Start
 
-Use the **Windows x64 Store build of Codex Desktop** with Microsoft Edge WebView2 Runtime. Prism installs under `~/.gemini/config/plugins/obsidian-prism` and leaves your Codex shortcut and installation files in place.
+Use the **Windows x64 [Store build of Codex Desktop](https://apps.microsoft.com/detail/9plm9xgg6vks)** and [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download). Prism installs under `~/.gemini/config/plugins/obsidian-prism`. You keep your original app, files and shortcut.
 
 ### Windows installer
 
@@ -72,9 +76,13 @@ For unattended installation, run `./obsidian-prism-codex-installer.exe --install
 
 ### Embedded mode (experimental, v0.1.8)
 
-The stable installer may not include this experiment. To try it from this branch, follow the source instructions below, using `git clone --branch feature/embedded-prism https://github.com/Xiayuxuann/obsidian-prism-codex.git` for the first command. After installing, run `./dist/obsidian-prism-codex-installer.exe --shortcut` or choose **Add Codex (Prism) to Start** in the v0.1.8 installer.
+The download above tracks **stable releases**, not preview builds. With the **v0.1.8 preview ZIP**, extract it, verify the checksum and run the installer inside. No compilation is required.
 
-Fully quit Codex, then open **Codex (Prism)** from Start. Confirm the local debugging warning only on a trusted PC. **System → Maintenance** shows the active mode. The original shortcut is unchanged.
+1. Setup checks Codex and WebView2 locally. If either is missing, copy its download link, open it in a browser, install the component and select **Check again**.
+2. Choose **Install and start**. On a fresh install, **Add Codex (Prism) to Start** is preselected. Clear it for compatibility mode only. Updating does not add a missing shortcut. You can add it later from setup.
+3. To use the embedded mode, fully quit Codex and open **Codex (Prism)** from Start. Only approve local debugging on a trusted PC. See **System → Maintenance** for the active mode. Installing alone never enables debugging.
+
+For a source build, use `git clone --branch feature/embedded-prism https://github.com/Xiayuxuann/obsidian-prism-codex.git` in the source instructions below. After installation, `./dist/obsidian-prism-codex-installer.exe --shortcut` adds the optional launcher.
 
 Setup uses the locally installed ChatGPT icon for this shortcut when available. It chooses a light or dark variant for the Windows Start menu at install time. Updates preserve custom shortcut icons.
 
@@ -112,6 +120,10 @@ npm run status
 The build downloads the pinned WebView2 SDK from NuGet and verifies its SHA-256. No `npm install` is needed for the plugin. Use `--no-startup` to disable sign-in startup. With neither flag, the installer preserves your existing choice.
 
 ### Update and uninstall
+
+**Uninstall without a terminal:** reopen the installer, select **Uninstall** and confirm. It removes Prism, its own shortcut and sign-in entry, keeping your preferences and wallpaper. Fully quit Codex, then open it from its original shortcut. In v0.1.8 you can still uninstall if a prerequisite or the main Prism executable is missing.
+
+If an update fails, choose **Retry** or, in v0.1.8, **Open releases** to visit the stable release page. Verify the checksum before running a manual download.
 
 From **v0.1.6**, open the Prism Dock and go to **System → Maintenance → Check for updates**. Select the new version number to read the release notes, then choose **Install update**. Only Prism restarts. Your Codex window, preferences, wallpaper and sign-in setting stay in place. The small star opens the project on GitHub.
 

@@ -77,10 +77,14 @@ internal sealed partial class Prism {
             updateBusy=false;
         }
     }
-    void OpenProject(bool notes) {
-        if (notes && available==null) return;
+    void OpenProject(string command) {
+        string url=PrismRelease.Project;
+        if (command=="update:notes") {
+            if (available==null) return;
+            url=available.Notes;
+        } else if (command=="update:releases") url+="/releases/latest";
         try {
-            using (Process.Start(new ProcessStartInfo(notes ? available.Notes : PrismRelease.Project) { UseShellExecute=true })) {}
+            using (Process.Start(new ProcessStartInfo(url) { UseShellExecute=true })) {}
         } catch (Exception) { Send(new {type="linkFailed"}); }
     }
     void FollowHost() {
@@ -176,7 +180,7 @@ internal sealed partial class Prism {
             ReportUpdate("cancelling",updatePercent);
             download.Cancel();
         }
-        else if (active && (msg=="github" || msg=="update:notes")) OpenProject(msg=="update:notes");
+        else if (active && (msg=="github" || msg=="update:notes" || msg=="update:releases")) OpenProject(msg);
         else if (msg == "stop") stop.Set();
         else if (msg.StartsWith("error:")) Status(msg.Substring(0,Math.Min(360,msg.Length)));
     }

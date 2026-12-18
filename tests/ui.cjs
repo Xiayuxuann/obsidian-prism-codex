@@ -364,9 +364,12 @@ async function checkUpdates(browser) {
   for (const status of ['invalid','network','limited','failed']) {
     await send(status);
     assert.ok(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth && main.scrollWidth<=main.clientWidth+1));
+    await button('Open releases').click();
+    assert.equal((await actions()).at(-1),'update:releases');
     await button('Retry').click();
   }
   await send('installing');
+  assert.equal(await button('Open releases').count(),0);
   assert.ok(await button('Installing').isDisabled());
   await send('restored');
   assert.match(await panel.innerText(),/previous version/i);

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
+using System.Windows.Forms;
 
 internal static class SetupTests {
     static void Check(bool value) { if (!value) throw new Exception("Incorrect setup transaction"); }
@@ -19,12 +20,78 @@ internal static class SetupTests {
             Marshal.FinalReleaseComObject(shell);
         }
     }
-    static void Main() {
+    static void Preflight() {
+        const string package="OpenAI.Codex_26.1212.5555.0_x64__2p2nqsd0c76g0";
+        Check(Setup.CodexPackage(package));
+        Check(!Setup.CodexPackage(package.Replace("x64","arm64")));
+        Check(!Setup.CodexPackage(package.Replace("Codex_","Codex_other_")));
+        Check(!Setup.CodexPackage(package+".backup"));
+        Check(!Setup.CodexPackage(package.Replace(".5555.",".wrong.")));
+        foreach (string value in new[]{null,"","0.0.0.0","broken"}) Check(!Setup.ValidRuntime(value));
+        Check(Setup.ValidRuntime("159.0.4402.70"));
+
+        string folder=Path.GetFullPath("mock-install"),link=Path.GetFullPath("existing.lnk");
+        var fresh=Setup.Inspect(folder,link,true,true);
+        Check(fresh.Ready && fresh.SuggestShortcut && !fresh.CanRemove && !fresh.Installed);
+        File.WriteAllText(link,"foreign");
+        Check(!Setup.Inspect(folder,link,true,true).SuggestShortcut);
+        File.Delete(link);
+        Directory.CreateDirectory(folder);
+        var program=Path.Combine(folder,"Prism.Windows.exe");
+        File.WriteAllText(program,"fixture");
+        Check(!Setup.Inspect(folder,link,true,true).CanRemove);
+        File.WriteAllText(Path.Combine(folder,".prism-codex-managed"),"Xiayuxuann/obsidian-prism-codex");
+        var upgrade=Setup.Inspect(folder,link,true,true);
+        Check(upgrade.Installed && upgrade.CanRemove && !upgrade.SuggestShortcut);
+        foreach (var state in new[]{Setup.Inspect(folder,link,false,true),Setup.Inspect(folder,link,true,false)})
+            Check(!state.Ready && state.CanRemove);
+        File.Delete(program);
+        File.WriteAllText(Path.Combine(folder,"WebView2Loader.dll"),"fixture");
+        var damaged=Setup.Inspect(folder,link,false,false);
+        Check(!damaged.Installed && damaged.CanRemove && !damaged.SuggestShortcut);
+        File.Delete(Path.Combine(folder,"WebView2Loader.dll"));
+        Check(!Setup.Inspect(folder,link,true,true).CanRemove);
+    }
+    static void InstallerControls() {
+        foreach (var state in new[]{new Setup.SetupState {Codex=true,WebView=true},
+            new Setup.SetupState {Codex=true,WebView=true,Installed=true,CanRemove=true,LocalVersion=new Version(0,1,7,0)},
+            new Setup.SetupState {Codex=true,WebView=true,Installed=true,CanRemove=true,LocalVersion=new Version(0,1,8,0)},
+            new Setup.SetupState {Codex=true,WebView=true,NameTaken=true},
+            new Setup.SetupState {Codex=false,WebView=true,CanRemove=true},
+            new Setup.SetupState {Codex=true,WebView=false}}) {
+            using (var form=Setup.CreateInstaller(state)) {
+                form.ShowInTaskbar=false;
+                form.Opacity=0;
+                form.Show();
+                foreach (int index in new[]{0,1}) {
+                    ((ComboBox)form.Controls["language"]).SelectedIndex=index;
+                    Check(form.Controls["install"].Enabled==state.Ready);
+                    Check(form.Controls["remove"].Visible==state.CanRemove);
+                    Check(form.Controls["recheck"].Visible!=state.Ready);
+                    Check(form.Controls["codex"].Enabled!=state.Codex);
+                    Check(form.Controls["webview"].Enabled!=state.WebView);
+                    Check(((CheckBox)form.Controls["create"]).Checked==state.SuggestShortcut);
+                    bool supported=state.LocalVersion!=null && state.LocalVersion>=new Version(0,1,8,0);
+                    Check(form.Controls["create"].Visible==(!supported && !state.NameTaken));
+                    Check(form.Controls["shortcut"].Visible==(supported && !state.NameTaken));
+                    string action=state.Installed ? (index==0?"更新 / 修复":"Update / repair") : (index==0?"安装并启动":"Install and start");
+                    Check(form.Controls["install"].Text==action);
+                    foreach (Control control in form.Controls) if (control.Visible) Check(form.ClientRectangle.Contains(control.Bounds));
+                }
+            }
+        }
+    }
+    [STAThread] static void Main() {
+        Application.EnableVisualStyles();
+        Preflight();
+        InstallerControls();
         string link=Path.GetFullPath("Codex (Prism).lnk"),app=Path.GetFullPath("Prism.Windows.exe");
         Setup.ShortcutAt(link,app,ShortcutAction.Refresh);
         Check(!File.Exists(link));
         Setup.ShortcutAt(link,app,ShortcutAction.Add);
         Check(File.Exists(link));
+        Check(Setup.ShortcutAt(link,app,ShortcutAction.Inspect));
+        Check(!Setup.ShortcutAt(link,app+".other",ShortcutAction.Inspect));
         Check(String.Equals(ShortcutIcon(link),app+",0",StringComparison.OrdinalIgnoreCase));
         ShortcutIcon(link,",0");
         Setup.ShortcutAt(link,app+".another",ShortcutAction.Refresh);
@@ -47,6 +114,7 @@ internal static class SetupTests {
         Setup.ShortcutAt(link,app,ShortcutAction.Refresh);
         Check(String.Equals(ShortcutIcon(link),custom,StringComparison.OrdinalIgnoreCase));
         Setup.ShortcutAt(link,app,ShortcutAction.Add);
+        Check(String.Equals(ShortcutIcon(link),custom,StringComparison.OrdinalIgnoreCase));
         Setup.ShortcutAt(link,app+".another",ShortcutAction.Remove);
         Check(File.Exists(link));
         bool refused=false;

@@ -208,7 +208,14 @@ function releaseControls() {
     }
     if (bridge) row.append(check);
     box.append(row);
-    if (messages[status]) box.append(note);
+    if (messages[status]) {
+      box.append(note);
+      if (bridge) {
+        const links=el('div','row-actions');
+        links.append(button(text('打开发布页','Open releases'),()=>send('update:releases'),'release-notes'));
+        box.append(links);
+      }
+    }
     if (status==='downloading') {
       row.append(button(text('取消下载','Cancel download'),e=>{
         e.currentTarget.disabled=true;

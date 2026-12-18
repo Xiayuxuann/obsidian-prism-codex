@@ -10,6 +10,10 @@
 
 右侧 Prism Dock · 像素伙伴 · 对话区涟漪 · 动态壁纸 · 模型配额 · 上下文与缓存胶囊
 
+**[下载 Windows x64 安装器（稳定版）](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)** · [SHA-256 校验值](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt)
+
+<sub>社区构建，暂未签名 · 无需 Git 或 Node.js · [实验性内嵌入口](#embedded-preview)</sub>
+
 [快速安装指南](#快速安装指南) · [观看演示](../assets/demo/prism-codex.mp4) · [版本下载](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [反馈问题](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](../LICENSE)
 
 [![冬日换装、桌宠拖放、打字落雪、输入框用量条与新聊天看板](../assets/demo/preview.webp)](../assets/demo/prism-codex.mp4)
@@ -60,7 +64,7 @@
 
 ## 快速安装指南
 
-适用于 **Windows x64 商店版 Codex Desktop**，需要 Microsoft Edge WebView2 Runtime。安装根目录为 `~/.gemini/config/plugins/obsidian-prism`。保留现有 Codex 快捷方式和安装文件。
+适用于 **Windows x64 [商店版 Codex Desktop](https://apps.microsoft.com/detail/9plm9xgg6vks)**，需要 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/#download)。安装根目录为 `~/.gemini/config/plugins/obsidian-prism`，保留原快捷方式和安装文件，无需再装一份 Codex。
 
 ### 方式一 · Windows 图形安装包
 
@@ -70,11 +74,17 @@
 
 在 PowerShell 中运行 `./obsidian-prism-codex-installer.exe --install --start` 可直接安装并启动。增加 `--startup` 可开启登录自启动。安装器会提前检查 WebView2，文件替换失败时回滚。
 
+<a id="embedded-preview"></a>
+
 ### 内嵌模式（实验性，v0.1.8）
 
-稳定版安装器可能还没有这个实验功能。要从本分支安装，请按下方「源码部署」操作，将第一条命令换成 `git clone --branch feature/embedded-prism https://github.com/Xiayuxuann/obsidian-prism-codex.git`。安装完成后运行 `./dist/obsidian-prism-codex-installer.exe --shortcut`，或点击 v0.1.8 安装器中的「在开始菜单添加 Codex (Prism) 内嵌入口」。
+上方下载链接指向**最新稳定版**，不包含未发布的预览功能。拿到 **v0.1.8 预览版 ZIP** 后，先解压、核对校验值，再双击包内安装器，无需编译。
 
-完全退出 Codex，再从开始菜单打开 **Codex (Prism)**。首次启动会提示本机调试权限，仅在可信电脑上确认。可在 **系统 → 维护** 查看当前模式。原有快捷方式保持不变。
+1. 安装器会在本机检测 Codex 和 WebView2。缺少组件时，点对应的「复制下载链接」，在浏览器中打开，安装完成后点「重新检测」。
+2. 点击「安装并启动」。首次安装默认勾选「在开始菜单添加 Codex (Prism)」，只用兼容模式可取消。更新不会自动补建快捷方式，需要时可重新打开安装器添加。
+3. 要用内嵌模式，请完全退出 Codex，再从开始菜单打开 **Codex (Prism)**。仅在可信电脑上确认本机调试权限。单独安装不会开启调试端口。可在 **系统 → 维护** 查看实际模式。
+
+从源码安装时，将下方「源码部署」的第一条命令换成 `git clone --branch feature/embedded-prism https://github.com/Xiayuxuann/obsidian-prism-codex.git`。安装后可运行 `./dist/obsidian-prism-codex-installer.exe --shortcut` 添加可选入口。
 
 安装器会优先使用本机应用自带的 ChatGPT 图标，按安装时 Windows 开始菜单的深浅主题选择对应版本。更新会保留自定义快捷方式图标。
 
@@ -112,6 +122,10 @@ npm run status
 首次构建从 NuGet 下载固定版本的 WebView2 SDK，并校验 SHA-256。安装插件无需运行 `npm install`。使用 `--no-startup` 可关闭登录自启动，省略参数会保留原有选择。
 
 ### 更新与卸载
+
+**图形卸载：** 重新打开安装器，点「卸载」并确认。安装器会移除 Prism、自启动项和本插件的快捷方式，保留偏好及壁纸。完全退出 Codex 后，从原快捷方式重新打开即可。v0.1.8 中，即使缺少运行环境或 Prism 主程序丢失，也能卸载。
+
+更新失败时可点「重试」，或在 v0.1.8 中点「打开发布页」，手动下载稳定版并核对校验值。
 
 从 **v0.1.6** 起，打开 Prism 控制坞，进入 **系统 → 维护 → 检查更新**。发现新版后，点击新版本号可查看发布说明，点击「下载并安装」即可升级。只重启 Prism，不关闭 Codex，原有偏好、壁纸和登录自启动设置都会保留。旁边的小星标可打开 GitHub 项目主页。
 
