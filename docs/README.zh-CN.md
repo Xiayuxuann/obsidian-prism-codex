@@ -69,8 +69,10 @@
 ### 方式一 · Windows 图形安装包
 
 1. 下载 [obsidian-prism-codex-installer.exe](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe) 和 [SHA256SUMS.txt](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt)。社区构建暂未签名，请用 `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256` 核对校验值。
-2. 双击安装器，右上角可切换中文或英文。按需勾选「登录 Windows 时启动 Prism」，点击「安装并启动」。已有旧版时点「更新 / 修复」。安装包内已包含 Prism，无需安装 Git 或 Node.js。
-3. 照常打开 Codex。安装器会检查 Prism 是否已连接，或正在等待 Codex。没有开启自启动时，下次登录 Windows 后可用安装器中的「启动 Prism」手动启动。升级保留原来的自启动选择、偏好和壁纸。
+2. 双击安装器，右上角可切换中文或英文。安装器会自动检测 Codex 和 WebView2。若缺少组件，复制对应下载链接，在浏览器中打开并安装，再点「重新检测」。
+3. 点击「安装并启动」，已有旧版时点「更新 / 修复」。照常打开 Codex 即使用兼容模式。想用实验性内嵌模式，请看下方说明。
+
+「登录 Windows 时启动 Prism」可按需勾选。没有开启自启动时，下次登录 Windows 后可在安装器中点击「启动 Prism」。升级会保留自启动选择、偏好和壁纸。
 
 在 PowerShell 中运行 `./obsidian-prism-codex-installer.exe --install --start` 可直接安装并启动。增加 `--startup` 可开启登录自启动。安装器会提前检查 WebView2，文件替换失败时回滚。
 
@@ -78,13 +80,13 @@
 
 ### 内嵌模式（实验性，v0.1.8）
 
-上方下载链接指向**最新稳定版**，不包含未发布的预览功能。拿到 **v0.1.8 预览版 ZIP** 后，先解压、核对校验值，再双击包内安装器，无需编译。
+同一个 Windows 安装器包含两种模式。安装时不会再装一份 Codex，也不会开启调试端口。
 
-1. 安装器会在本机检测 Codex 和 WebView2。缺少组件时，点对应的「复制下载链接」，在浏览器中打开，安装完成后点「重新检测」。
-2. 点击「安装并启动」。首次安装默认勾选「在开始菜单添加 Codex (Prism)」，只用兼容模式可取消。更新不会自动补建快捷方式，需要时可重新打开安装器添加。
-3. 要用内嵌模式，请完全退出 Codex，再从开始菜单打开 **Codex (Prism)**。仅在可信电脑上确认本机调试权限。单独安装不会开启调试端口。可在 **系统 → 维护** 查看实际模式。
+1. 首次安装保留默认勾选的「在开始菜单添加 Codex (Prism)」。从旧版升级后若没有快捷方式，重新打开 v0.1.8 安装器，点击同名按钮即可添加，无需重装。
+2. 完全退出 Codex，再从开始菜单打开 **Codex (Prism)**。仅在可信电脑上确认本机调试权限。
+3. 点击右上角棱镜，在 **系统 → 维护** 查看实际运行模式。
 
-从源码安装时，将下方「源码部署」的第一条命令换成 `git clone --branch feature/embedded-prism https://github.com/Xiayuxuann/obsidian-prism-codex.git`。安装后可运行 `./dist/obsidian-prism-codex-installer.exe --shortcut` 添加可选入口。
+从源码安装后，可运行 `./dist/obsidian-prism-codex-installer.exe --shortcut` 添加可选入口。
 
 安装器会优先使用本机应用自带的 ChatGPT 图标，按安装时 Windows 开始菜单的深浅主题选择对应版本。更新会保留自定义快捷方式图标。
 
@@ -122,6 +124,8 @@ npm run status
 首次构建从 NuGet 下载固定版本的 WebView2 SDK，并校验 SHA-256。安装插件无需运行 `npm install`。使用 `--no-startup` 可关闭登录自启动，省略参数会保留原有选择。
 
 ### 更新与卸载
+
+**已经在用 v0.1.8 预览版？** 插件只提示版本号更高的更新。请手动运行一次 [v0.1.8 正式版安装器](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/download/v0.1.8/obsidian-prism-codex-installer.exe)，点击「更新 / 修复」。
 
 **图形卸载：** 重新打开安装器，点「卸载」并确认。安装器会移除 Prism、自启动项和本插件的快捷方式，保留偏好及壁纸。完全退出 Codex 后，从原快捷方式重新打开即可。v0.1.8 中，即使缺少运行环境或 Prism 主程序丢失，也能卸载。
 

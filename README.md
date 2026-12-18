@@ -69,20 +69,22 @@ Use the **Windows x64 [Store build of Codex Desktop](https://apps.microsoft.com/
 ### Windows installer
 
 1. Download [obsidian-prism-codex-installer.exe](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe) and [SHA256SUMS.txt](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt). The community build is unsigned. Compare the published checksum with `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256`.
-2. Double-click the installer and choose English or 简体中文 at the top right. Optionally select **Start Prism at sign-in**. Choose **Install and start** or **Update / repair**. The installer includes Prism and needs neither Git nor Node.js.
-3. Open Codex normally. The installer checks whether Prism connected or is waiting for Codex. If you skipped automatic startup, use **Start Prism** after signing in again. An update preserves your startup choice, preferences and wallpaper.
+2. Double-click the installer. Choose English or 简体中文. If Codex or WebView2 is missing, copy its download link into a browser, install the component and select **Check again**.
+3. Choose **Install and start**, or **Update / repair** if Prism is already installed. Open Codex as usual for compatibility mode. To use the experimental launcher instead, see below.
+
+**Start Prism at sign-in** is optional. Without it, use **Start Prism** in the installer after signing back in to Windows. Updates preserve your sign-in choice, preferences and wallpaper.
 
 For unattended installation, run `./obsidian-prism-codex-installer.exe --install --start` in PowerShell. Add `--startup` to enable sign-in startup. Setup checks WebView2 before replacing files and rolls back failed replacements.
 
 ### Embedded mode (experimental, v0.1.8)
 
-The download above tracks **stable releases**, not preview builds. With the **v0.1.8 preview ZIP**, extract it, verify the checksum and run the installer inside. No compilation is required.
+The Windows installer includes both modes. It does not install a second Codex or enable debugging during setup.
 
-1. Setup checks Codex and WebView2 locally. If either is missing, copy its download link, open it in a browser, install the component and select **Check again**.
-2. Choose **Install and start**. On a fresh install, **Add Codex (Prism) to Start** is preselected. Clear it for compatibility mode only. Updating does not add a missing shortcut. You can add it later from setup.
-3. To use the embedded mode, fully quit Codex and open **Codex (Prism)** from Start. Only approve local debugging on a trusted PC. See **System → Maintenance** for the active mode. Installing alone never enables debugging.
+1. Leave **Add Codex (Prism) to Start** selected on a fresh install. If you updated from an earlier version and the shortcut is missing, reopen the v0.1.8 installer and select that option. You don't need to reinstall.
+2. Fully quit Codex, then open **Codex (Prism)** from Start. Only approve local debugging on a trusted PC.
+3. Open the top-right prism and check **System → Maintenance** for the active mode.
 
-For a source build, use `git clone --branch feature/embedded-prism https://github.com/Xiayuxuann/obsidian-prism-codex.git` in the source instructions below. After installation, `./dist/obsidian-prism-codex-installer.exe --shortcut` adds the optional launcher.
+For a source build, run `./dist/obsidian-prism-codex-installer.exe --shortcut` after installation to add the optional launcher.
 
 Setup uses the locally installed ChatGPT icon for this shortcut when available. It chooses a light or dark variant for the Windows Start menu at install time. Updates preserve custom shortcut icons.
 
@@ -120,6 +122,8 @@ npm run status
 The build downloads the pinned WebView2 SDK from NuGet and verifies its SHA-256. No `npm install` is needed for the plugin. Use `--no-startup` to disable sign-in startup. With neither flag, the installer preserves your existing choice.
 
 ### Update and uninstall
+
+**Already on a v0.1.8 preview?** The updater only offers higher versions. Run the [stable installer](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/download/v0.1.8/obsidian-prism-codex-installer.exe) once and choose **Update / repair**.
 
 **Uninstall without a terminal:** reopen the installer, select **Uninstall** and confirm. It removes Prism, its own shortcut and sign-in entry, keeping your preferences and wallpaper. Fully quit Codex, then open it from its original shortcut. In v0.1.8 you can still uninstall if a prerequisite or the main Prism executable is missing.
 
