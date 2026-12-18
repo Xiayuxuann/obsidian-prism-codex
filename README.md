@@ -74,7 +74,11 @@ For unattended installation, run `./obsidian-prism-codex-installer.exe --install
 
 **System → Prism only** changes the Dock, dashboard and usage meter immediately. **System → Codex and Prism language** also selects the language in Codex General settings. Keep the window in the foreground while Prism checks the selected language and the visible settings labels. The installer language is independent.
 
-If the selection changes but Codex stays in English, finish your work, fully quit Codex and reopen it to check. We reproduced this on Windows build `26.1212.2500.0` with Simplified Chinese selected. Prism reports the mismatch. It leaves Codex application files untouched and never forces a restart.
+Opening **System** compares the saved Codex preference with visible navigation or settings labels. On Windows build `26.1212.5555.0` we saw `zh-CN` in the Codex configuration while the sidebar still said “New chat” and “Search”. Use **Check again** to verify the interface, or **Open Codex General** to review the setting. Prism cannot force the desktop app to load translations. It never patches Codex or restarts it.
+
+### Performance
+
+Prism limits the pixel count of the ripple layer on high-DPI screens without rescaling text or companion sprites. When you leave a chat for another page, the scene pauses and releases its effect buffers after three seconds. Minimizing Codex for 45 seconds releases the WebView2 surface. Prism reconnects automatically when the window returns. A brief delay is normal on that first frame.
 
 ### Install from source
 
@@ -108,6 +112,6 @@ To remove Prism and its startup entry, run `npm run uninstall:plugin`. The insta
 
 ## License and credits
 
-Updated by Xiayuxuann on December 17, 2026 for v0.1.4. This community port adds winter outfits for the full lineup, recovery from WPF render thread failure and a new winter walkthrough.
+Updated by Xiayuxuann on December 18, 2026 for v0.1.5. This community port reduces idle rendering and usage scan allocations, and checks the actual desktop language separately from the saved preference.
 
 Copyright (C) 2026 RMvdesi and upstream contributors. Modified for Codex Desktop by Xiayuxuann on December 15, 2026. Distributed under [GPL-3.0-only](LICENSE). See [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md) and the [port record](PORT.md) for the upstream revision, source and attribution requirements.

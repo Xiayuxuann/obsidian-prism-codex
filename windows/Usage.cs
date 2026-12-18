@@ -1,4 +1,4 @@
-// Local Codex usage counters modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Local Codex usage counters modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -16,6 +16,11 @@ internal sealed class Usage {
     readonly Dictionary<Guid,FileInfo> files = new Dictionary<Guid,FileInfo>();
     readonly Dictionary<Guid,Record> records = new Dictionary<Guid,Record>();
     readonly Dictionary<Guid,History> history = new Dictionary<Guid,History>();
+    // ReadStats serializes all reads on a Usage instance. Reuse its buffers between polls.
+    readonly byte[] buffer = new byte[65536];
+    byte[] partial;
+    static readonly byte[] tokenMarker=Encoding.ASCII.GetBytes("\"token_count\"");
+    static readonly byte[] modelMarker=Encoding.ASCII.GetBytes("\"turn_context\"");
     long indexSize = -1;
     DateTime indexStamp, scanned;
 
@@ -41,6 +46,7 @@ internal sealed class Usage {
         internal Dictionary<Tuple<string,string>,Counts> buckets=new Dictionary<Tuple<string,string>,Counts>();
     }
     internal class Record {
+        internal bool found;
         internal long size;
         internal DateTime stamp;
         public Counts last, total;
@@ -102,17 +108,31 @@ internal sealed class Usage {
         }
         scanned=DateTime.UtcNow.AddSeconds(60);
     }
-    // Read backwards in bounded blocks. Only event_msg/token_count is decoded or retained.
+    // Reject unrelated JSONL records without allocating strings for prompts or tool output.
+    static bool Contains(byte[] bytes,int start,int length,byte[] marker) {
+        int last=start+length-marker.Length;
+        while (start<=last) {
+            int at=Array.IndexOf(bytes,marker[0],start,last-start+1);
+            if (at<0) return false;
+            int i=1;
+            while (i<marker.Length && bytes[at+i]==marker[i]) i++;
+            if (i==marker.Length) return true;
+            start=at+1;
+        }
+        return false;
+    }
+    // Read backwards in bounded blocks. Only event_msg/token_count is retained.
     Record Read(Guid id) {
         FileInfo file;
         if (!files.TryGetValue(id,out file)) return null;
         file.Refresh();
         if (!file.Exists) return null;
         Record prior;
-        if (records.TryGetValue(id,out prior) && prior.size==file.Length && prior.stamp==file.LastWriteTimeUtc) return prior;
+        if (records.TryGetValue(id,out prior) && prior.size==file.Length && prior.stamp==file.LastWriteTimeUtc)
+            return prior.found ? prior : null;
         var next=new Record {size=file.Length,stamp=file.LastWriteTimeUtc};
         using (var stream=Open(file.FullName)) {
-            var buf=new byte[65536];
+            var buf=buffer;
             long end=stream.Length;
             for (int n=0; n<16 && end>0; n++) {
                 long start=Math.Max(0,end-buf.Length);
@@ -125,9 +145,8 @@ internal sealed class Usage {
                     int length=lineEnd-i-1;
                     lineEnd=i;
                     if (length<60 || length>16384) continue;
-                    var line=Encoding.UTF8.GetString(buf,i+1,length);
-                    if (!line.Contains("\"token_count\"")) continue;
-                    var item=Parse(line);
+                    if (!Contains(buf,i+1,length,tokenMarker)) continue;
+                    var item=Parse(Encoding.UTF8.GetString(buf,i+1,length));
                     if (!Object.Equals(Get(item,"type"),"event_msg")) continue;
                     var payload=Get(item,"payload") as Map;
                     if (!Object.Equals(Get(payload,"type"),"token_count")) continue;
@@ -136,6 +155,7 @@ internal sealed class Usage {
                     next.last=Tokens(Get(info,"last_token_usage") as Map);
                     next.total=Tokens(Get(info,"total_token_usage") as Map);
                     next.window=Number(info,"model_context_window");
+                    next.found=true;
                     records[id]=next;
                     return next;
                 }
@@ -144,6 +164,7 @@ internal sealed class Usage {
                 end=start+16384;
             }
         }
+        records[id]=next;
         return null;
     }
     internal Record Thread(string title) {
@@ -152,9 +173,9 @@ internal sealed class Usage {
         var matches=index.Where(kv=>String.Equals(kv.Value,title,StringComparison.Ordinal)).Take(2).ToArray();
         return matches.Length==1 ? Read(matches[0].Key) : null;
     }
-    void Collect(History log,string line) {
-        if (line.IndexOf("\"turn_context\"",StringComparison.Ordinal)<0 && line.IndexOf("\"token_count\"",StringComparison.Ordinal)<0) return;
-        var item=Parse(line);
+    void Collect(History log,byte[] bytes,int start,int length) {
+        if (!Contains(bytes,start,length,tokenMarker) && !Contains(bytes,start,length,modelMarker)) return;
+        var item=Parse(Encoding.UTF8.GetString(bytes,start,length));
         var payload=Get(item,"payload") as Map;
         if (Object.Equals(Get(item,"type"),"turn_context")) {
             var model=Get(payload,"model") as string;
@@ -177,7 +198,7 @@ internal sealed class Usage {
         if (!log.buckets.TryGetValue(key,out day)) log.buckets[key]=day=new Counts();
         day.Add(delta);
     }
-    History Scan(Guid id,FileInfo file,byte[] buffer,byte[] line) {
+    History Scan(Guid id,FileInfo file) {
         History log;
         var size=file.Length;
         if (!history.TryGetValue(id,out log) || log.created!=file.CreationTimeUtc || size<log.size ||
@@ -193,12 +214,15 @@ internal sealed class Usage {
                 for (int i=0;i<n;) {
                     int end=Array.IndexOf(buffer,(byte)10,i,n-i);
                     int part=(end<0 ? n:end)-i;
-                    if (length>=0 && part<=line.Length-length) {
-                        Buffer.BlockCopy(buffer,i,line,length,part);
+                    if (length==0 && end>=0) {
+                        Collect(log,buffer,i,part);
+                    } else if (length>=0 && part<=131072-length) {
+                        if (partial==null) partial=new byte[131072];
+                        Buffer.BlockCopy(buffer,i,partial,length,part);
                         length+=part;
                     } else length=-1;
                     if (end<0) break;
-                    if (length>0) Collect(log,Encoding.UTF8.GetString(line,0,length));
+                    if (length>0) Collect(log,partial,0,length);
                     i=end+1;
                     log.offset=stream.Position-n+i;
                     length=0;
@@ -213,14 +237,13 @@ internal sealed class Usage {
         Refresh();
         var totals=new Counts();
         var daily=new Dictionary<Tuple<string,string>,Counts>();
-        var buffer=new byte[65536]; var line=new byte[131072];
         foreach (var file in files.Values) file.Refresh();
         var recent=files.Where(p=>p.Value.Exists).OrderByDescending(p=>p.Value.LastWriteTimeUtc).Take(100).ToArray();
         foreach (var key in history.Keys.Except(recent.Select(p=>p.Key)).ToArray()) history.Remove(key);
         int count=0;
         foreach (var pair in recent) {
             History item;
-            try { item=Scan(pair.Key,pair.Value,buffer,line); }
+            try { item=Scan(pair.Key,pair.Value); }
             catch (IOException) {history.Remove(pair.Key);continue;} catch (UnauthorizedAccessException) {continue;}
             if (item.sum.total==0) continue;
             count++;
@@ -242,7 +265,7 @@ internal sealed partial class Prism {
     Usage local;
     string conversationTitle;
     int epoch;
-    bool readingStats, localEnabled;
+    bool readingStats, overviewEnabled, meterEnabled;
     DateTime nextStats;
     string previousStats;
     void ResetStats() {
@@ -251,7 +274,7 @@ internal sealed partial class Prism {
         previousStats=null;
     }
     async void ReadStats() {
-        if (readingStats || !localEnabled || thread.IsEmpty || !active || DateTime.UtcNow<nextStats) return;
+        if (readingStats || !(home ? overviewEnabled : meterEnabled) || thread.IsEmpty || !active || DateTime.UtcNow<nextStats) return;
         if (local==null) local=new Usage(Environment.GetEnvironmentVariable("CODEX_HOME") ??
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex"));
         int revision=epoch;
@@ -263,7 +286,7 @@ internal sealed partial class Prism {
             object stats=null;
             try { stats=await Task.Run(()=>overview ? source.Overview() : source.Thread(title)); }
             catch (Exception) { /* Missing or changing local files are not zero usage. */ }
-            if (revision!=epoch || !ready || !localEnabled) return;
+            if (revision!=epoch || !ready) return;
             nextStats=DateTime.UtcNow.AddMilliseconds(overview ? 30000 : 1600);
             var signature=json.Serialize(stats);
             if (signature==previousStats) return;

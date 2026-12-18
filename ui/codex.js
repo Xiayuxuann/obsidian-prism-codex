@@ -1,9 +1,10 @@
-// Codex settings adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Codex settings adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 let usage, pendingModel, lastRequest=0, vials=[], vialFrame, vialTime, pendingTheme=false;
 let themeTimer, writingTheme, queuedTheme, savedTheme=prefs.theme;
 const languages={'zh-CN':'简体中文',en:'English'};
 let languageResult, languageTimeout;
+let languageCheckedAt=0;
 let effortModule, effortSlider;
 function loadEffortSlider() {
   if (!effortModule) effortModule=new Promise((resolve,reject)=>{
@@ -171,10 +172,15 @@ function modelWidget() {
   }).catch(()=>{slider.hidden=true;});
   return form;
 }
+function checkLanguage(force=false) {
+  if (!bridge || languageResult?.status==='pending' || (!force && Date.now()-languageCheckedAt<5000)) return;
+  languageCheckedAt=Date.now();
+  send(force?'refreshLanguage':'checkLanguage');
+}
 function languageWidget() {
   const group=el('div','account-block');
   const row=el('div','row-actions');
-  const {status,language}=languageResult||{};
+  const {status,language,visible}=languageResult||{};
   for (const [id,label] of Object.entries(languages)) {
     const b=button(label,()=>{
       if (pendingTheme || languageResult?.status==='pending') return;
@@ -192,18 +198,28 @@ function languageWidget() {
   const messages={
     pending:text('正在检查 Codex 界面…','Checking the Codex interface…'),
     ok:text(`Codex 界面已显示${name}。`,`Codex is displaying ${name}.`),
-    selected:text(`Codex 已选${name}，界面仍未切换。可在工作结束后完全退出并重新打开 Codex 复查。`,`Codex selected ${name} but the interface has not switched. Quit and reopen Codex after your work to check again.`),
+    selected:text(`Codex 已选${name}，界面仍未切换${visible?'，当前显示 '+languages[visible]:''}。桌面端尚未应用翻译。`,`Codex selected ${name} but the interface has not switched${visible?'; still showing '+languages[visible]:''}.`),
+    saved:text(`Codex 已保存${name}，未能确认桌面显示语言。`,`Codex saved ${name}. Could not verify the desktop language.`),
+    visible:text(`Codex 当前显示 ${languages[visible]}。`,`Codex is displaying ${languages[visible]}.`),
+    unknown:text('未能识别桌面语言。','Could not detect the desktop language.'),
     error:text('未能确认 Codex 语言，请在 Codex 的常规设置中检查应用语言。','Could not verify Codex. Check App language in Codex General settings.')
   };
   if (status || !bridge) {
     const note=el('span','ctrl-desc',bridge?messages[status]:text('仅桌面版可用','Desktop only'));
     note.setAttribute('role','status');group.append(note);
   }
+  if (bridge && ['selected','saved','unknown','error'].includes(status)) {
+    const actions=el('div','row-actions');
+    actions.append(button(text('重新检查','Check again'),()=>checkLanguage(true)),
+      button(text('打开 Codex 常规设置','Open Codex General'),()=>{toggle(false);send('settings:general');}));
+    group.append(actions);
+  }
   return group;
 }
 function finishLanguage(language,status) {
   if (languageResult?.status!=='pending' || languageResult.language!==language) return;
   clearTimeout(languageTimeout);
+  languageCheckedAt=0;
   languageResult={language,status:['ok','selected'].includes(status)?status:'error'};
   if (open) renderDock();
 }
@@ -245,7 +261,14 @@ function syncAppearance() {
   send('syncAppearance:'+prefs.theme);
 }
 bridge?.addEventListener('message',({data})=>{
-  if (data.type==='usage') {
+  if (data.type==='languageState') {
+    if (languageResult?.status==='pending') return;
+    const language=languages[data.saved] ? data.saved:null;
+    const visible=languages[data.visible] ? data.visible:null;
+    const status=language ? (!visible?'saved':visible===language?'ok':'selected') : (visible?'visible':'unknown');
+    languageResult={language,visible,status};
+    if (open) main.querySelector('[data-pref=appLanguage]')?.replaceChildren(languageWidget());
+  } else if (data.type==='usage') {
     usage=data;
     drawStudio();
     if (open && (tab==='ai'||query)) renderBody();

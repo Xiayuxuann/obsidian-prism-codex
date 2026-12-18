@@ -1,4 +1,4 @@
-// Codex UI tests modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Codex UI tests modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
@@ -104,7 +104,10 @@ async function checkResize(browser) {
   await page.setViewportSize({width:1680,height:1080});
   await page.evaluate(()=>fromHost({...original,viewport:{w:1680,h:1080},thread:{x:300,y:72,w:1380,h:1008},
     box:{x:660,y:950,w:660,h:110},composer:{x:670,y:962,w:640,h:50},footer:{x:750,y:1020,w:420,h:26}}));
-  await page.waitForFunction(()=>document.getElementById('waves').width===1725 && app.dataset.agCsResizing!=='1',null,{timeout:2500});
+  await page.waitForFunction(()=>app.dataset.agCsResizing==='0' && pane.w===1380,null,{timeout:2500});
+  const buffer=await page.locator('#waves').evaluate(c=>[c.width,c.height]);
+  assert.ok(Math.abs(buffer[0]*buffer[1]-1500000)<2000);
+  assert.ok(Math.abs(buffer[0]/buffer[1]-1380/1008)<.003);
   assert.equal((await page.locator('#companions').boundingBox()).y,864);
   await page.evaluate(()=>fromHost({...original,revision:4,home:true,viewport:{w:1680,h:1080},thread:{x:300,y:72,w:1380,h:1008},
     composer:{x:670,y:558,w:640,h:36},box:{x:660,y:546,w:660,h:96},footer:null}));
@@ -112,6 +115,24 @@ async function checkResize(browser) {
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
   assert.equal((await page.locator('#companions').boundingBox()).y,360);
   assert.ok(await page.locator('#studio').isVisible());
+  await page.evaluate(()=>{
+    update('pause',false);
+    fromHost({type:'active',value:false,hidden:true});
+  });
+  assert.deepEqual(await page.evaluate(()=>[!!frame,stage.getLayoutSnapshot().perf.timerPaused]),[false,true]);
+  await page.evaluate(()=>{
+    fromHost({type:'active',value:true});
+    fromHost({type:'layout',revision:5,thread:null});
+  });
+  assert.deepEqual(await page.evaluate(()=>[!!frame,stage.getLayoutSnapshot().perf.timerPaused]),[false,true]);
+  await page.waitForFunction(()=>!field && !glow && $('waves').width===1 && $('horizon').height===1,null,{timeout:5000});
+  await page.evaluate(()=>fromHost(original));
+  await page.waitForFunction(()=>field && glow && $('waves').width===1300 && !stage.getLayoutSnapshot().perf.timerPaused);
+  await page.evaluate(()=>update('habitat','lamp'));
+  const lamp=page.locator('.ag-v2-habitat-prop[data-habitat-light]');
+  const phase=await lamp.evaluate(el=>getComputedStyle(el,'::before').opacity);
+  assert.equal(await lamp.evaluate(el=>getComputedStyle(el,'::before').animationPlayState),'paused');
+  await page.waitForFunction(old=>getComputedStyle(pets.querySelector('.ag-v2-habitat-prop'),'::before').opacity!==old,phase,{timeout:1600});
   assert.deepEqual(errors,[]);
   await page.close();
 }
@@ -280,6 +301,17 @@ async function checkHost(browser) {
   await page.evaluate(()=>fromHost({type:'saved',status:'ok'}));
   const system=page.locator('.rail-btn[data-icon=system]');
   await system.click();
+  assert.ok(await page.evaluate(()=>events.includes('checkLanguage')));
+  const both=page.locator('[data-pref=appLanguage]');
+  const report=visible=>page.evaluate(visible=>fromHost({type:'languageState',saved:'zh-CN',visible}),visible);
+  await report('en');
+  assert.match(await both.innerText(),/已选简体中文.*当前显示 English/);
+  await both.getByRole('button',{name:'重新检查'}).click();
+  assert.equal(await page.evaluate(()=>events.filter(m=>m==='refreshLanguage').length),1);
+  await report(null);
+  assert.match(await both.innerText(),/未能确认桌面显示语言/);
+  await report('zh-CN');
+  assert.match(await both.innerText(),/已显示简体中文/);
   assert.equal(await page.evaluate(()=>effortSlider),null);
   const local=page.locator('[data-pref=language] select');
   await local.selectOption('en');
@@ -289,7 +321,6 @@ async function checkHost(browser) {
   await icon.click();
   assert.equal(await studio.locator('.model-levels').innerText(),'Low · Medium · High · Extra high');
   await icon.click();
-  const both=page.locator('[data-pref=appLanguage]');
   const choose=name=>both.getByRole('button',{name}).click();
   const result=(language,status)=>page.evaluate(({language,status})=>fromHost({type:'settings',language,status}),{language,status});
   await choose('简体中文');
@@ -297,6 +328,7 @@ async function checkHost(browser) {
   assert.equal(await local.inputValue(),'zh-CN');
   assert.ok(await page.evaluate(()=>events.includes('language:zh-CN')));
   await result('en','ok');
+  await report('en');
   assert.ok(await both.locator('button').first().isDisabled());
   await result('zh-CN','selected');
   assert.match(await both.innerText(),/界面仍未切换/);
@@ -318,6 +350,15 @@ async function checkHost(browser) {
   await page.evaluate(()=>update('localStats',false));
   assert.ok(await page.evaluate(()=>events.includes('stats:off')));
   await page.evaluate(()=>update('localStats',true));
+  const lastStats=()=>page.evaluate(()=>events.findLast(m=>m.startsWith('stats:')));
+  await page.evaluate(()=>update('dashboard',false));
+  assert.equal(await lastStats(),'stats:thread');
+  await page.evaluate(()=>update('meter',false));
+  assert.equal(await lastStats(),'stats:off');
+  await page.evaluate(()=>update('dashboard',true));
+  assert.equal(await lastStats(),'stats:home');
+  await page.evaluate(()=>update('meter',true));
+  assert.equal(await lastStats(),'stats:on');
   for (const w of [530,296]) {
     await page.evaluate(w=>fromHost({type:'layout',revision:5,home:true,thread:{x:250,y:70,w,h:690},composer:{x:267,y:450,w:w-34,h:38}}),w);
     assert.ok(await studio.evaluate(s=>s.clientWidth>=s.scrollWidth && s.getBoundingClientRect().bottom<400));

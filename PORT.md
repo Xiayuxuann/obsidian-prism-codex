@@ -2,6 +2,8 @@
 
 **Modified distribution, 2026-12-15.** Obsidian Prism for Codex is an independent Windows community port maintained by Xiayuxuann. It is neither an official Obsidian Prism release nor an OpenAI product. No endorsement is implied.
 
+**2026-12-18, v0.1.5.** Xiayuxuann added a high-DPI ripple budget, sampled habitat lighting, idle surface release, filtered usage scans and desktop language verification in the Windows port. No changes to upstream files in this release.
+
 **2026-12-17, v0.1.4.** Xiayuxuann modified `upstream/dual-mascot-rig.js` and `upstream/src/runtime/mascot-winter-decor.js` to extend winter outfits beyond Clawd. New companion layers follow poses and the winter switch invalidates cached frames. The port also includes a bounded restart on WPF render thread failure, new tests and updated demonstration media.
 
 **2026-12-17, v0.1.3.** Xiayuxuann updated window resize handling. The renderer tracks chat edges and composer controls from the last measured insets during a gesture, then checks native control positions and redraws the effect buffers at the final size.

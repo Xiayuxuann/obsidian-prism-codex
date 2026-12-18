@@ -1,4 +1,4 @@
-// Codex surface adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Codex surface adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
@@ -12,6 +12,8 @@ internal sealed partial class Prism {
     bool shown, home, mouseDown;
     double scale;
     DateTime probe, moveUntil, resizeUntil, trackingUntil;
+    DateTime releaseAt, lowerMemoryAt;
+    bool lowMemory;
     int geometry, measuredGeometry;
     IntPtr locationHook;
     Native.LocationHandler onLocation;
@@ -48,7 +50,7 @@ internal sealed partial class Prism {
         if (msg == "ready") {
             ready = true;
             Status("Ready child=" + child.Handle + " parent=" + Native.GetParent(child.Handle));
-            Send(new { type = "active", value = active });
+            Send(new { type = "active", value = active, hidden=!shown });
             Bounds();
             Update();
             if (verify) VerifySurface();
@@ -57,15 +59,17 @@ internal sealed partial class Prism {
             if (rects != null && Array.TrueForAll(rects, b => b != null && b.Length == 4)) zones = rects;
         } else if (msg == "drag" || msg == "release") dragging = active && msg == "drag";
         else if (msg=="usage") { nextStats=DateTime.MinValue; ReadAccount(null); }
-        else if (msg=="stats:on" || msg=="stats:off") {
-            localEnabled=msg=="stats:on";
-            if (!localEnabled) local=null;
+        else if (msg=="stats:on" || msg=="stats:off" || msg=="stats:home" || msg=="stats:thread") {
+            overviewEnabled=msg=="stats:on" || msg=="stats:home";
+            meterEnabled=msg=="stats:on" || msg=="stats:thread";
+            if (!overviewEnabled && !meterEnabled) local=null;
             ResetStats(); Bounds();
         }
         else if (msg.StartsWith("model:") && msg.Length<512) ReadAccount(msg.Substring(6));
         else if (msg.StartsWith("settings:")) OpenSettings(msg.Substring(9),null);
         else if (msg.StartsWith("theme:")) SaveTheme(msg.Substring(6));
         else if (msg.StartsWith("syncAppearance:")) OpenSettings("appearance",msg.Substring(15));
+        else if (msg=="checkLanguage" || msg=="refreshLanguage") CheckLanguage(msg=="refreshLanguage");
         else if (msg=="language:zh-CN" || msg=="language:en") OpenSettings("general",null,msg.Substring(9));
         else if (msg == "stop") stop.Set();
         else if (msg.StartsWith("error:")) Status(msg.Substring(0,Math.Min(360,msg.Length)));
@@ -116,37 +120,53 @@ internal sealed partial class Prism {
         int style = Native.GetWindowLong(child.Handle, -20);
         Native.SetWindowLong(child.Handle, -20, enabled ? style & ~0x20 : style | 0x20);
     }
+    void SetMemoryTarget(bool low) {
+        if (lowMemory==low) return;
+        lowMemory=low;
+        try {
+            web.CoreWebView2.MemoryUsageTargetLevel=low ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+        } catch (NotImplementedException) { /* Older WebView2 runtime. */ }
+    }
     void Update() {
         if (child == null || child.IsDisposed || !Native.IsWindow(host)) { Detach(); return; }
         bool visible = Native.IsWindowVisible(host) && !Native.IsIconic(host);
         var front = Native.GetForegroundWindow();
         bool focused = visible && (front == host || front == child.Handle);
+        var now=DateTime.UtcNow;
         if (!applying && ((surfaceFocused && front != child.Handle) || (active && !focused))) Send(new {type="outside"});
         surfaceFocused = front == child.Handle;
-        if (shown != visible) {
+        bool visibilityChanged=shown!=visible;
+        if (visibilityChanged) {
             shown = visible;
+            releaseAt=now.AddSeconds(45);
+            web.Visibility=shown ? Visibility.Visible : Visibility.Hidden;
             Native.ShowWindow(child.Handle, shown ? 4 : 0);
         }
+        if (focused) SetMemoryTarget(false);
+        else if (!visible || (!active && now>=lowerMemoryAt)) SetMemoryTarget(true);
         if (focused != active) {
             active = focused;
             probe = DateTime.MinValue;
             if (active) registered = Native.RegisterHotKey(child.Handle, 1, 0x4005, 0x50);
             else {
+                lowerMemoryAt=now.AddSeconds(4);
                 if (registered) Native.UnregisterHotKey(child.Handle, 1);
                 registered = dragging = mouseDown = false;
                 HitTest(false);
             }
             frame.Interval = TimeSpan.FromMilliseconds(active ? 16 : 150);
-            Send(new {type="active", value=active});
+            Send(new {type="active", value=active, hidden=!visible});
+        } else if (visibilityChanged) Send(new {type="active", value=active, hidden=!visible});
+        if (!visible) {
+            if (!attaching && !applying && !accountBusy && now>=releaseAt) ReleaseHiddenView();
+            return;
         }
-        if (!visible) return;
         SyncPosition();
-        if (!ready) return;
-        var now=DateTime.UtcNow;
+        if (!ready || !active) return;
         if (now>=moveUntil && now>=resizeUntil && (composer.Changed || now >= probe)) {
             // UIA notifications bypass the slower fallback poll when the pane is at rest.
             var requestedGeometry=geometry;
-            probe = now.AddMilliseconds(now<trackingUntil ? 48 : !active ? 950 : thread.IsEmpty ? 330 : 220);
+            probe = now.AddMilliseconds(now<trackingUntil ? 48 : thread.IsEmpty ? 500 : 650);
             composer.Measure((input,pane,box,slot,isHome,label) => {
                 if (geometry!=requestedGeometry) { probe=DateTime.MinValue; return; }
                 if (measuredGeometry==geometry && editor == input && pane == thread && box == composerBox && footer==slot && home == isHome && conversationTitle==label) return;
@@ -158,7 +178,6 @@ internal sealed partial class Prism {
                 ReadStats();
             });
         }
-        if (!active) return;
         if (now<moveUntil || now<resizeUntil) return;
         ReadStats();
         if (composer.TakeTyping()) Send(new { type="typing" });
@@ -167,8 +186,13 @@ internal sealed partial class Prism {
         if (!Native.GetCursorPos(out p) || !Native.ScreenToClient(child.Handle, ref p)) { HitTest(false); return; }
         int px = (int)Math.Floor(p.X/scale), py = (int)Math.Floor(p.Y/scale);
         bool inside = p.X >= 0 && p.Y >= 0 && p.X < width && p.Y < height;
-        if (!dragging && !web.IsMouseCaptureWithin)
-            HitTest(inside && Array.Exists(zones, z => px >= z[0] && py >= z[1] && px < z[2] && py < z[3]));
+        if (!dragging && !web.IsMouseCaptureWithin) {
+            bool hit=false;
+            if (inside) foreach (var z in zones) {
+                if (px>=z[0] && py>=z[1] && px<z[2] && py<z[3]) { hit=true; break; }
+            }
+            HitTest(hit);
+        }
         // Only sample the left mouse button while the pointer is over foreground Codex.
         bool down=inside && Native.GetAsyncKeyState(1)<0;
         bool pressed=down && !mouseDown;
@@ -188,7 +212,8 @@ internal sealed partial class Prism {
         ready = registered = dragging = active = interactive = shown = surfaceFocused = home = mouseDown = false;
         editor = thread = composerBox = footer = Rect.Empty;
         trackingUntil=resizeUntil=moveUntil=probe=DateTime.MinValue;
-        local=null; localEnabled=false; conversationTitle=null;
+        lowMemory=false; lowerMemoryAt=DateTime.UtcNow.AddSeconds(4);
+        local=null; overviewEnabled=meterEnabled=false; conversationTitle=null;
         ResetStats();
         zones = new int[0][];
     }

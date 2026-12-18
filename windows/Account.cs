@@ -1,4 +1,4 @@
-// Codex model adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Codex model adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -15,6 +15,8 @@ internal sealed class Account {
     readonly Dictionary<string,string[]> supported = new Dictionary<string,string[]>();
     readonly List<object> models = new List<object>(), limits = new List<object>();
     string model, effort, plan, status = "unavailable";
+    public string Locale { get; private set; }
+    public DateTime ConfigReadAt { get; private set; }
     object lifetime, credits;
     object[] days;
     public Account(IntPtr window) {
@@ -68,6 +70,8 @@ internal sealed class Account {
             }
         } else if (id == 4) {
             var settings = Get(result,"config") as Map;
+            Locale=Text(Get(settings,"desktop") as Map,"localeOverride");
+            ConfigReadAt=DateTime.UtcNow;
             model = Text(settings,"model"); effort = Text(settings,"model_reasoning_effort");
         } else if (id == 6) {
             lifetime=Get(Get(result,"summary") as Map,"lifetimeTokens");
@@ -82,7 +86,7 @@ internal sealed class Account {
     void Request(Process process,int id,string method,object args) {
         process.StandardInput.WriteLine(json.Serialize(new {id,method,@params=args}));
     }
-    public string Run(string name = null,string level = null,object[] appearance = null) {
+    public string Run(string name = null,string level = null,object[] appearance = null,bool configOnly=false) {
         if (name != null && !Allows(name,level)) return "error";
         var start = new ProcessStartInfo(cli,"app-server --stdio") {
             UseShellExecute=false, CreateNoWindow=true, WorkingDirectory=Path.GetDirectoryName(cli),
@@ -93,7 +97,7 @@ internal sealed class Account {
             process.ErrorDataReceived += (s,e)=>{};
             process.BeginErrorReadLine();
             var remaining = new HashSet<int>();
-            var end = DateTime.UtcNow.AddSeconds(appearance==null ? 18:5);
+            var end = DateTime.UtcNow.AddSeconds(appearance==null && !configOnly ? 18:5);
             try {
                 Request(process,1,"initialize",new {clientInfo=new {name="obsidian_prism_codex",version=typeof(Account).Assembly.GetName().Version.ToString(3)}});
                 while (DateTime.UtcNow < end) {
@@ -104,7 +108,10 @@ internal sealed class Account {
                     var id = (int)message["id"];
                     if (id == 1 && Get(message,"result")!=null) {
                         process.StandardInput.WriteLine("{\"method\":\"initialized\"}");
-                        if (appearance!=null) {
+                        if (configOnly) {
+                            Request(process,4,"config/read",new {includeLayers=false});
+                            remaining.Add(4);
+                        } else if (appearance!=null) {
                             Request(process,5,"config/batchWrite",new {edits=appearance});
                             remaining.Add(5);
                         } else if (name!=null) {

@@ -1,4 +1,4 @@
-// Codex Studio adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Codex Studio adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const studio=$('studio'), meter=$('meter'), telemetry=$('telemetry');
 let stats, studioTab='overview', average=false, usageRange=182, statsEnabled, selectedDay;
@@ -15,11 +15,12 @@ function hitRate(item) {
 }
 const contextFill=()=>validCount(stats?.last?.total) && stats?.window>0 ? Math.min(1,stats.last.total/stats.window) : null;
 function configureStudio() {
-  const enabled=prefs.localStats && !prefs.hideAI && (prefs.dashboard || prefs.meter);
+  const enabled=prefs.localStats && !prefs.hideAI &&
+    (prefs.dashboard ? (prefs.meter?'on':'home') : (prefs.meter?'thread':false));
   if (statsEnabled!==enabled) {
     statsEnabled=enabled;
     stats=undefined;
-    send(enabled?'stats:on':'stats:off');
+    send('stats:'+(enabled||'off'));
   }
   refreshStudio();
 }

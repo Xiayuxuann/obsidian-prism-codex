@@ -1,4 +1,4 @@
-// Native Codex settings adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Native Codex settings adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -87,6 +87,46 @@ internal sealed partial class Prism {
         Thread.Sleep(170);
         return String.Equals(bg.Current.Value,colors[2],StringComparison.OrdinalIgnoreCase) &&
             String.Equals(fg.Current.Value,colors[3],StringComparison.OrdinalIgnoreCase) ? "ok" : "mode";
+    }
+    bool checkingLanguage;
+    DateTime languageChangedAt;
+    static string VisibleLanguage(AutomationElement root) {
+        // Check a pair of fixed controls, never the chat text, window title or user content.
+        var first=Find(root,ControlType.Button,"New chat","新聊天");
+        if (first!=null) {
+            bool chinese=first.Current.Name=="新聊天";
+            if (Find(root,ControlType.Button,chinese ? "搜索":"Search",chinese ? "插件":"Plugins")!=null)
+                return chinese ? "zh-CN":"en";
+        }
+        var search=Find(root,ControlType.Edit,"搜索设置","Search settings");
+        if (search==null) return null;
+        bool zh=search.Current.Name=="搜索设置";
+        return Find(root,ControlType.Button,zh ? "常规":"General")!=null ? (zh ? "zh-CN":"en") : null;
+    }
+    async void CheckLanguage(bool force) {
+        if (checkingLanguage || applying || !active) return;
+        var hwnd=host;
+        var view=web;
+        var changed=languageChangedAt;
+        var cached=account;
+        bool fresh=!force && cached!=null && cached.ConfigReadAt>changed && DateTime.UtcNow<cached.ConfigReadAt.AddSeconds(30);
+        checkingLanguage=true;
+        string saved=null, visible=null;
+        try {
+            await Task.Run(()=>{
+                if (!fresh) {
+                    cached=new Account(hwnd);
+                    cached.Run(configOnly:true);
+                }
+                if (cached.Locale=="zh-CN") saved="zh-CN";
+                else if (cached.Locale=="en" || cached.Locale=="en-US") saved="en";
+                visible=VisibleLanguage(AutomationElement.FromHandle(hwnd));
+            });
+        } catch (Exception) { /* Unknown is distinct from a confirmed mismatch. */ }
+        finally {
+            checkingLanguage=false;
+            if (view==web && !applying && changed==languageChangedAt) Send(new {type="languageState",saved,visible});
+        }
     }
     static AutomationElement LanguageButton(AutomationElement label) {
         // Other preferences have similar menus. Only use the button in the App language row.
@@ -192,6 +232,7 @@ internal sealed partial class Prism {
             }
         } catch (Exception) { status="error"; }
         finally {
+            if (language!=null) languageChangedAt=DateTime.UtcNow;
             applying=false;
             if (view==web) Send(new {type="settings",theme,language,status});
         }

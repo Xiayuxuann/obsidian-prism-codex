@@ -1,4 +1,4 @@
-/* Codex stage styles modified 2026-12-17 by Xiayuxuann. GPL-3.0-only. */
+/* Codex stage styles modified 2026-12-18 by Xiayuxuann. GPL-3.0-only. */
 html, body { margin:0; width:100%; height:100%; overflow:hidden; background:transparent; font:13px 'Segoe UI','Microsoft YaHei UI',sans-serif; user-select:none }
 body { pointer-events:none }
 #conversation { position:absolute; overflow:hidden; contain:paint; pointer-events:none }
@@ -21,6 +21,11 @@ body #prism { background:rgba(127,127,127,.012) }
 #dock[data-dock-open="0"] { display:none }
 .ag-cs-codex-backdrop { pointer-events:auto; z-index:11000!important }
 #companions { position:absolute; height:84px; z-index:22; pointer-events:none; user-select:none; overflow:visible; transform-origin:bottom left; --ag-e1:cubic-bezier(.22,1,.36,1) }
+/* Sample the original keyframes without compositing the entire window at monitor refresh rate. */
+#companions .ag-v2-habitat-prop[data-habitat-light]::before,
+#companions .ag-v2-habitat-prop[data-habitat-light]::after {
+  animation-play-state:paused!important; animation-delay:var(--prism-breath-phase,-1200ms)!important; will-change:auto!important
+}
 .ag-v2-mascot-actor { position:absolute; inset:auto auto 0 0; width:96px; height:84px; pointer-events:auto; cursor:grab; touch-action:none; transition:transform .22s var(--ag-e1); outline:0 }
 .ag-v2-mascot-actor::before { content:''; position:absolute; inset:18px 12px 0; background:rgba(127,127,127,.012) }
 .ag-v2-mini-crab-canvas { background:rgba(127,127,127,.012) }

@@ -1,4 +1,4 @@
-// Codex Windows installer modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Codex Windows installer modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Obsidian Prism for Codex Setup")]
 [assembly: AssemblyProduct("Prism for Codex - Community Port")]
-[assembly: AssemblyVersion("0.1.4.0")]
+[assembly: AssemblyVersion("0.1.5.0")]
 [assembly: AssemblyCopyright("2026 Xiayuxuann. Based on Obsidian Prism by RMvdesi and contributors. GPL-3.0-only.")]
 
 internal static class Setup {
@@ -199,6 +199,7 @@ internal static class Setup {
                 case "busy":status.Text=L("正在处理，请稍候…","Working, please wait…");break;
                 case "removed":status.Text=L("已卸载，个人偏好已保留。","Uninstalled. Your preferences were kept.");break;
                 case "attached":status.Text=L("Prism 已启动并连接到 Codex。","Prism is running and connected to Codex.");break;
+                case "sleeping":status.Text=L("Prism 已休眠，恢复 Codex 窗口后会自动连接。","Prism is asleep. It will reconnect when you restore Codex.");break;
                 case "waiting":status.Text=L("Prism 已启动，正在等待 Codex。请照常打开 Codex。","Prism is waiting for Codex. Open Codex as usual.");break;
                 case "failed":status.Text=L("未确认 Prism 已连接。请检查 Codex 和 WebView2 运行时，再尝试修复。","Connection unconfirmed. Check Codex and WebView2 Runtime, then try repair.");break;
                 default:
@@ -242,7 +243,7 @@ internal static class Setup {
         for (int i=0;i<40;i++) {
             Thread.Sleep(150);
             var current=RuntimeStatus();
-            if (current=="attached" || (current=="waiting" && i>=4)) return current;
+            if (current=="attached" || current=="sleeping" || (current=="waiting" && i>=4)) return current;
         }
         return "failed";
     }
@@ -255,6 +256,7 @@ internal static class Setup {
             var match=System.Text.RegularExpressions.Regex.Match(line,@" Ready child=(\d+) parent=(\d+)");
             if (match.Success && GetParent(new IntPtr(Int64.Parse(match.Groups[1].Value))).ToInt64()==Int64.Parse(match.Groups[2].Value)) return "attached";
             if (line.EndsWith(" Waiting for Codex")) return "waiting";
+            if (line.EndsWith(" Sleeping while Codex is hidden")) return "sleeping";
         } catch (IOException) { /* The runtime is updating its status. */ }
         return null;
     }

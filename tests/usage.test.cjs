@@ -1,4 +1,4 @@
-// Local Codex statistics tests modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Local Codex statistics tests modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 const {test}=require('node:test');
 const {execFileSync}=require('node:child_process');
 const {mkdirSync,writeFileSync,mkdtempSync,appendFileSync}=require('node:fs');
@@ -35,6 +35,18 @@ test('Windows usage reader rejects duplicate titles and ignores non-usage events
   assert.equal(run().thread,null);
   appendFileSync(index,JSON.stringify({id:id.slice(0,-1)+'6',thread_name:'Renamed'})+'\n');
   assert.equal(run().thread.total.total,3000000001);
+});
+test('usage markers crossing read buffers are parsed once, ignoring stale bytes and unrelated events',{skip:process.platform!=='win32'},()=>{
+  const {sandbox,out,log}=fixture();
+  const turn=JSON.stringify({type:'turn_context',payload:{model:'alpha'}})+'\n';
+  const row=JSON.stringify({type:'event_msg',timestamp:'2026-12-14T08:00:00Z',payload:{type:'token_count',info:{total_token_usage:{total_tokens:73}}}})+'\n';
+  const split=(text,needle)=>' '.repeat(65536-text.indexOf(needle)-4)+text;
+  const head=split(turn,'turn_context');
+  const padding=' '.repeat(65536-head.length%65536-1)+'\n';
+  writeFileSync(log,head+padding+split(row,'token_count')+JSON.stringify({type:'response_item',text:'token_count'})+'\n');
+  const result=JSON.parse(execFileSync(out,[sandbox],{encoding:'utf8'}));
+  assert.equal(result.overview.totals.total,73);
+  assert.equal(result.overview.days[0].model,'alpha');
 });
 test('local model history deduplicates, resumes incomplete lines and resets on truncation',{skip:process.platform!=='win32'},()=>{
   const {sandbox,out,log}=fixture();

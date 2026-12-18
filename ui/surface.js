@@ -1,4 +1,4 @@
-// Codex surface adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Codex surface adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const $ = id => document.getElementById(id);
 const bridge = window.chrome?.webview;
@@ -46,6 +46,7 @@ let active = !bridge, editor, thread, pane, stage, snowfall, dark, still, previo
 let composerBox, footer, revision, reserveWidth, fxSize='';
 let measured, widestBox=0, settleFrame, petX=0, petY=0;
 let timer, frame, lastPaint = 0, lastWave = 0, until = 0, field, waves, glow, pointer, resizeTimer, nearUntil=0;
+let releaseTimer, minimized=false;
 trigger.append(icon('prism'));
 const isZh = () => prefs.language === 'zh-CN';
 const text = (zh,en) => isZh() ? zh : en;
@@ -94,8 +95,13 @@ function locate(viewportResize=false) {
   const width = area && Math.min(area.w,innerWidth-area.x);
   const height = area && Math.min(area.h,innerHeight-area.y);
   if (!area || !(width>120 && height>80 && area.x>=0 && area.y>=0)) {
+    const leaving=!!pane;
     pane = pointer = null;
     conversation.hidden = true;
+    if (leaving) {
+      syncScene();
+      releaseTimer=setTimeout(()=>{if (!pane) releaseEffects();},3000);
+    }
     positionStudio();
     reportZones();
     return;
@@ -105,6 +111,10 @@ function locate(viewportResize=false) {
   pane = {x:area.x,y:area.y,w:width,h:height,home};
   conversation.dataset.home = home ? '1' : '0';
   conversation.hidden = false;
+  if (entering) {
+    clearTimeout(releaseTimer);
+    syncScene();
+  }
   Object.assign(conversation.style,{left:`${pane.x}px`,top:`${pane.y}px`,
     right:`${Math.max(0,innerWidth-pane.x-width)}px`,bottom:`${Math.max(0,innerHeight-pane.y-height)}px`});
   const valid = editor && editor.w > 100 && editor.y >= pane.y && editor.y < pane.y+height;
@@ -170,9 +180,14 @@ function reportZones() {
 }
 function watchCompanions() {
   clearTimeout(timer);
-  if (!bridge || !active || pets.hidden || !pane) return;
-  reportZones();
-  timer=setTimeout(watchCompanions,performance.now()<nearUntil ? 32:180);
+  if (minimized || (!active && prefs.pause) || pets.hidden || !pane) return;
+  const now=performance.now();
+  if (!still) {
+    const prop=pets.querySelector('.ag-v2-habitat-prop[data-habitat-light]');
+    prop?.style.setProperty('--prism-breath-phase',`-${Math.round(now)}ms`);
+  }
+  if (active) reportZones();
+  timer=setTimeout(watchCompanions,now<nearUntil ? 32:180);
 }
 // Keep the upstream snow scheduler local. Other modules may cache their own frame callbacks.
 function snowRoot() {
@@ -199,9 +214,12 @@ function refreshStage() {
 function syncVisibility(value) {
   active = value;
   if (active && pane) refreshStudio();
-  const asleep = !active && prefs.pause;
+  syncScene();
+}
+function syncScene() {
+  const asleep = !pane || minimized || (!active && prefs.pause);
   app.dataset.agCsWinBlur = asleep ? '1' : '0';
-  dock.dataset.paused=app.dataset.agCsWinBlur;
+  dock.dataset.paused=minimized || (!active && prefs.pause) ? '1':'0';
   stage?.notify('host-sleep', {sleep:asleep, on:asleep});
   snowfall?.syncState();
   const video = $('wall').querySelector('video');
@@ -210,17 +228,27 @@ function syncVisibility(value) {
     else video.play().catch(fail);
   }
   watchCompanions();
-  if (!asleep) animate(420);
+  if (asleep) {
+    cancelAnimationFrame(frame);
+    frame=null; until=0; pointer=null;
+  } else animate(420);
+}
+function releaseEffects() {
+  field?.dispose(true); glow?.dispose(true);
+  field=waves=glow=null;
+  fxSize='';
+  for (const canvas of [$('waves'),$('horizon')]) canvas.width=canvas.height=1;
 }
 function resizeFX(now) {
   if (!pane) return;
   const w = Math.max(Math.round(pane.w), 1), h = Math.max(Math.round(pane.h), 1);
-  const dpr = Math.min(devicePixelRatio, 1.5);
+  // Only downsample ambient glyphs. The Dock, text and companion sprites retain native DPI.
+  const dpr = Math.min(devicePixelRatio, 1.5, Math.sqrt(1500000/(w*h)));
   const size=`${w}:${h}:${dpr}:${prefs.glow}:${prefs.ripple}`;
   if (size===fxSize) { animate(300); return; }
   fxSize=size;
-  if (!prefs.glow && glow) { glow.dispose(true); glow=null; }
-  if (!prefs.ripple && field) { field.dispose(true); field=waves=null; }
+  if (!prefs.glow && glow) { glow.dispose(true); glow=null; $('horizon').width=$('horizon').height=1; }
+  if (!prefs.ripple && field) { field.dispose(true); field=waves=null; $('waves').width=$('waves').height=1; }
   if (prefs.glow) {
     glow ??= core.mountBrandHorizonGlow($('horizon'), {conv:true, dpr});
     glow.resize(w, h, dpr);
@@ -246,13 +274,13 @@ function resizeFX(now) {
   } else animate(300);
 }
 function animate(ms) {
-  if (!pane || (!active && prefs.pause) || (!prefs.glow && !prefs.ripple)) return;
+  if (!pane || minimized || (!active && prefs.pause) || (!prefs.glow && !prefs.ripple)) return;
   until = Math.max(until, performance.now()+ms);
   if (!frame) frame = requestAnimationFrame(paint);
 }
 function paint(now,force=false) {
   frame = null;
-  if (!pane || (!active && prefs.pause)) return;
+  if (!pane || minimized || (!active && prefs.pause)) return;
   if (force || now-lastPaint >= 1000/prefs.fps-1 || still) {
     const ambient = prefs.ambient/100;
     const spectrum = prefs.accent==='default' ? app.dataset.agCsAccent : prefs.accent;
@@ -361,7 +389,7 @@ function toggle(next = !open) {
   open = next;
   dock.dataset.dockOpen = next ? '1':'0';
   trigger.setAttribute('aria-expanded', String(next));
-  if (next) renderDock();
+  if (next) {renderDock(); if (tab==='system') checkLanguage();}
   else {releaseVials();releaseEffort();}
   locate();
   if (!next && pane && active && !prefs.hideAI && (home ? prefs.dashboard : prefs.meter)) readUsage();
@@ -370,7 +398,7 @@ trigger.onpointerdown = e => { if (e.button===0) trigger.setPointerCapture(e.poi
 trigger.onclick = () => toggle();
 bridge?.addEventListener('message', ({data}) => {
   switch(data.type) {
-    case 'active': syncVisibility(data.value); break;
+    case 'active': minimized=!!data.hidden; syncVisibility(data.value); break;
     case 'layout': {
       const changed=data.revision!==revision || home!==!!data.home || !!thread!==!!data.thread;
       revision=data.revision; home=!!data.home;
@@ -383,7 +411,6 @@ bridge?.addEventListener('message', ({data}) => {
       if (data.thread) fitViewport();
       else thread=editor=composerBox=footer=null;
       locate();
-      if (changed) watchCompanions();
       if (changed && pane) refreshStudio();
       break;
     }
@@ -402,4 +429,4 @@ for (const event of ['pointerup','pointercancel','lostpointercapture']) addEvent
 addEventListener('blur', () => send('release'));
 addEventListener('resize',viewportChanged);
 for (const media of [reduceMedia,darkMedia]) media.addEventListener('change', () => apply());
-addEventListener('pagehide', () => { if (layoutSave) store(); stage?.dispose(); snowfall?.destroy(); field?.dispose(); glow?.dispose(); clearTimeout(timer); clearTimeout(resizeTimer); cancelAnimationFrame(settleFrame); });
+addEventListener('pagehide', () => { if (layoutSave) store(); stage?.dispose(); snowfall?.destroy(); field?.dispose(); glow?.dispose(); clearTimeout(timer); clearTimeout(releaseTimer); clearTimeout(resizeTimer); cancelAnimationFrame(settleFrame); });
