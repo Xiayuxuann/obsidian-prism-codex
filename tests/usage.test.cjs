@@ -19,6 +19,17 @@ function fixture(){
   const log=join(folder,'rollout-2026-12-14T08-00-00-'+id+'.jsonl');
   return {sandbox,out,id,index,log};
 }
+test('the composer retains the last sample through large appends and resets on truncation',{skip:process.platform!=='win32'},()=>{
+  const {sandbox,out,log}=fixture();
+  const event={type:'event_msg',payload:{type:'token_count',info:{last_token_usage:{total_tokens:33}}}};
+  writeFileSync(log,JSON.stringify(event)+'\n');
+  const result=JSON.parse(execFileSync(out,[sandbox,log,'tail'],{encoding:'utf8'}));
+  assert.equal(result.first.last.total,33);
+  assert.deepEqual(result.longReply,result.first);
+  assert.deepEqual(result.partial,result.first);
+  assert.equal(result.complete.last.total,45);
+  assert.equal(result.empty,null);
+});
 test('Windows usage reader rejects duplicate titles and ignores non-usage events',{skip:process.platform!=='win32'},()=>{
   const {sandbox,out,id,index,log}=fixture();
   const usage={input_tokens:3000000000,cached_input_tokens:0,total_tokens:3000000001,output_tokens:1};

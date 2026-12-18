@@ -120,6 +120,9 @@ async function checkResize(browser) {
     fromHost({type:'active',value:false,hidden:true});
   });
   assert.deepEqual(await page.evaluate(()=>[!!frame,stage.getLayoutSnapshot().perf.timerPaused]),[false,true]);
+  await page.waitForFunction(()=>!field && !glow && $('waves').width===1,null,{timeout:4200});
+  await page.evaluate(()=>fromHost({type:'active',value:true}));
+  await page.waitForFunction(()=>field && glow && $('waves').width>1 && !stage.getLayoutSnapshot().perf.timerPaused);
   await page.evaluate(()=>{
     fromHost({type:'active',value:true});
     fromHost({type:'layout',revision:5,thread:null});
@@ -135,6 +138,28 @@ async function checkResize(browser) {
   await page.waitForFunction(old=>getComputedStyle(pets.querySelector('.ag-v2-habitat-prop'),'::before').opacity!==old,phase,{timeout:1600});
   assert.deepEqual(errors,[]);
   await page.close();
+}
+async function checkTheme(browser) {
+  const page=await browser.newPage({viewport:{width:1024,height:720},colorScheme:'dark'});
+  await page.addInitScript(()=>{
+    const bridge=window.chrome.webview=new EventTarget();
+    window.writes=[];
+    bridge.postMessage=m=>{if (m.startsWith('theme:')) writes.push(m);};
+  });
+  await page.goto(base);
+  await page.evaluate(()=>{toggle(true);window.paletteBefore=main.querySelector('.palette');});
+  const chosen=page.locator('.theme:nth-child(3)');
+  await chosen.click();
+  assert.ok(await page.evaluate(()=>paletteBefore===main.querySelector('.palette')),'reuse theme buttons');
+  assert.equal(await chosen.getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('.head-btn[data-icon=sun]').count(),1);
+  await page.evaluate(()=>{applyTheme('charcoal');applyTheme('alabaster');applyTheme('alabaster');});
+  await page.waitForTimeout(220);
+  assert.deepEqual(await page.evaluate(()=>writes),['theme:alabaster']);
+  await page.evaluate(()=>bridge.dispatchEvent(new MessageEvent('message',{data:{type:'themeSaved',theme:'alabaster',status:'error'}})));
+  assert.ok(await page.evaluate(()=>prefs.theme==='auto' && dark && paletteBefore===main.querySelector('.palette')));
+  await page.close();
+  console.log('PASS Theme: preserve Dock DOM, coalesce repeated choices and restore after failed save');
 }
 async function checkUpdates(browser) {
   const page=await browser.newPage({viewport:{width:980,height:720},colorScheme:'dark'});
@@ -504,6 +529,12 @@ async function check(browser,width) {
   await page.getByRole('button',{name:'选择图片或视频'}).click();
   await (await file).setFiles(`build/dock-${width}.png`);
   await lookup('#wall img').waitFor();
+  const wallpaper=page.getByRole('switch',{name:'显示本地壁纸'});
+  await wallpaper.click();
+  assert.equal(await lookup('#wall img').count(),0);
+  assert.equal(await page.evaluate(()=>!!mediaUrl),false);
+  await wallpaper.click();
+  await lookup('#wall img').waitFor();
   await page.reload();
   await lookup('#wall img').waitFor();
   assert.equal(await lookup('#dock').getAttribute('data-theme'),'light');
@@ -520,6 +551,6 @@ async function check(browser,width) {
 (async()=>{
   mkdirSync('build',{recursive:true});
   const browser=await chromium.launch({channel:'msedge',headless:true});
-  try {await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
+  try {await checkTheme(browser);await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
   finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

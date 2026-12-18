@@ -80,7 +80,7 @@ function scheduleResize() {
       resizeFX(now);
       reportZones();
     });
-  },48);
+  },24);
 }
 function viewportChanged() {
   fitViewport();
@@ -98,10 +98,7 @@ function locate(viewportResize=false) {
     const leaving=!!pane;
     pane = pointer = null;
     conversation.hidden = true;
-    if (leaving) {
-      syncScene();
-      releaseTimer=setTimeout(()=>{if (!pane) releaseEffects();},3000);
-    }
+    if (leaving) syncScene();
     positionStudio();
     reportZones();
     return;
@@ -111,10 +108,7 @@ function locate(viewportResize=false) {
   pane = {x:area.x,y:area.y,w:width,h:height,home};
   conversation.dataset.home = home ? '1' : '0';
   conversation.hidden = false;
-  if (entering) {
-    clearTimeout(releaseTimer);
-    syncScene();
-  }
+  if (entering) syncScene();
   Object.assign(conversation.style,{left:`${pane.x}px`,top:`${pane.y}px`,
     right:`${Math.max(0,innerWidth-pane.x-width)}px`,bottom:`${Math.max(0,innerHeight-pane.y-height)}px`});
   const valid = editor && editor.w > 100 && editor.y >= pane.y && editor.y < pane.y+height;
@@ -187,7 +181,7 @@ function watchCompanions() {
     prop?.style.setProperty('--prism-breath-phase',`-${Math.round(now)}ms`);
   }
   if (active) reportZones();
-  timer=setTimeout(watchCompanions,now<nearUntil ? 32:180);
+  timer=setTimeout(watchCompanions,now<nearUntil ? 32 : still ? 420 : 240);
 }
 // Keep the upstream snow scheduler local. Other modules may cache their own frame callbacks.
 function snowRoot() {
@@ -218,6 +212,16 @@ function syncVisibility(value) {
 }
 function syncScene() {
   const asleep = !pane || minimized || (!active && prefs.pause);
+  if (!pane || minimized) {
+    if (fxSize && !releaseTimer) releaseTimer=setTimeout(()=>{
+      releaseTimer=null;
+      if (!pane || minimized) releaseEffects();
+    },3000);
+  } else {
+    clearTimeout(releaseTimer);
+    releaseTimer=null;
+    if (!fxSize) resizeFX();
+  }
   app.dataset.agCsWinBlur = asleep ? '1' : '0';
   dock.dataset.paused=minimized || (!active && prefs.pause) ? '1':'0';
   stage?.notify('host-sleep', {sleep:asleep, on:asleep});
@@ -225,7 +229,7 @@ function syncScene() {
   const video = $('wall').querySelector('video');
   if (video) {
     if (asleep || still || !prefs.wallpaper || prefs.hideWallpaper) video.pause();
-    else video.play().catch(fail);
+    else video.play().catch(error=>{if (error.name!=='AbortError') fail(error);});
   }
   watchCompanions();
   if (asleep) {
@@ -240,7 +244,7 @@ function releaseEffects() {
   for (const canvas of [$('waves'),$('horizon')]) canvas.width=canvas.height=1;
 }
 function resizeFX(now) {
-  if (!pane) return;
+  if (!pane || minimized) return;
   const w = Math.max(Math.round(pane.w), 1), h = Math.max(Math.round(pane.h), 1);
   // Only downsample ambient glyphs. The Dock, text and companion sprites retain native DPI.
   const dpr = Math.min(devicePixelRatio, 1.5, Math.sqrt(1500000/(w*h)));
@@ -250,8 +254,10 @@ function resizeFX(now) {
   if (!prefs.glow && glow) { glow.dispose(true); glow=null; $('horizon').width=$('horizon').height=1; }
   if (!prefs.ripple && field) { field.dispose(true); field=waves=null; $('waves').width=$('waves').height=1; }
   if (prefs.glow) {
-    glow ??= core.mountBrandHorizonGlow($('horizon'), {conv:true, dpr});
-    glow.resize(w, h, dpr);
+    // Soft light needs less resolution than the glyphs, including on the CPU fallback.
+    const glowDpr=Math.min(dpr,Math.sqrt(460800/(w*h)));
+    glow ??= core.mountBrandHorizonGlow($('horizon'), {conv:true,dpr:glowDpr});
+    glow.resize(w, h, glowDpr);
   }
   if (prefs.ripple) {
     const cols = Math.ceil(w / core.RIPPLE.cellWidth), rows = Math.ceil(h / core.RIPPLE.cellHeight);
@@ -345,12 +351,14 @@ function apply(name) {
   light.style.background = tint + Math.round(prefs.tint*2.55).toString(16).padStart(2,'0');
   if (name==='theme' || name==='accent') {
     field?.invalidate(); glow?.invalidate();
-    drawStudio(); animate(280);
+    if (!open) drawStudio();
+    animate(280);
     return;
   }
   $('horizon').hidden = !prefs.glow;
   $('waves').hidden = !prefs.ripple;
   $('wall').hidden = !prefs.wallpaper || prefs.hideWallpaper;
+  if (!name || name==='wallpaper' || name==='hideWallpaper') syncWallpaper();
   $('wall').style.opacity = prefs.opacity/100;
   $('wall').style.filter = `blur(${prefs.blur}px)`;
   if ($('wall').firstChild) $('wall').firstChild.style.objectFit = prefs.fit;
@@ -428,5 +436,8 @@ addEventListener('pointerdown', () => send('drag'),true);
 for (const event of ['pointerup','pointercancel','lostpointercapture']) addEventListener(event, () => send('release'),true);
 addEventListener('blur', () => send('release'));
 addEventListener('resize',viewportChanged);
-for (const media of [reduceMedia,darkMedia]) media.addEventListener('change', () => apply());
+reduceMedia.addEventListener('change',()=>apply());
+darkMedia.addEventListener('change',()=>{
+  if (prefs.theme==='auto') { apply('theme'); syncThemeControls(); }
+});
 addEventListener('pagehide', () => { if (layoutSave) store(); stage?.dispose(); snowfall?.destroy(); field?.dispose(); glow?.dispose(); clearTimeout(timer); clearTimeout(releaseTimer); clearTimeout(resizeTimer); cancelAnimationFrame(settleFrame); });

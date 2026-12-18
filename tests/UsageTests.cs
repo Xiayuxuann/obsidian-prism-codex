@@ -1,4 +1,4 @@
-// Stand-in for the Windows host modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Stand-in for the Windows host modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Web.Script.Serialization;
 internal sealed partial class Prism {
@@ -10,6 +10,19 @@ internal sealed partial class Prism {
     void Send(object message) {}
     static void Main(string[] args) {
         var source=new Usage(args[0]);
+        if (args.Length==3 && args[2]=="tail") {
+            var first=source.Thread("Test");
+            System.IO.File.AppendAllText(args[1],new string('x',1200000)+"\n");
+            var longReply=source.Thread("Test");
+            string next="{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"total_tokens\":45}}}}\n";
+            System.IO.File.AppendAllText(args[1],next.Substring(0,47));
+            var partial=source.Thread("Test");
+            System.IO.File.AppendAllText(args[1],next.Substring(47));
+            var complete=source.Thread("Test");
+            System.IO.File.WriteAllText(args[1],"{}\n");
+            Console.WriteLine(json.Serialize(new {first,longReply,partial,complete,empty=source.Thread("Test")}));
+            return;
+        }
         if (args.Length>1) {
             var initial=source.Overview();
             var cached=source.Overview();

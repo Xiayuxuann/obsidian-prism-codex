@@ -1,4 +1,4 @@
-// Codex companion adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Codex companion adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 let selectingFile = false, currentMedia = '', mediaUrl, wallpaperAccent;
 // Match the dominant saturated hue to one of the vial's native color families.
@@ -76,18 +76,32 @@ function mediaStore(mode,file) {
     };
   });
 }
-async function loadWallpaper(file) {
-  if (file===undefined) file=await mediaStore('get');
+let mediaRevision=0;
+function releaseWallpaper() {
+  ++mediaRevision;
   wallpaperAccent=null;
-  currentMedia=file?.name || '';
+  const video=$('wall').querySelector('video');
+  if (video) { video.pause(); video.removeAttribute('src'); video.load(); }
   if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+  mediaUrl=null;
   $('wall').replaceChildren();
+}
+function syncWallpaper() {
+  if ($('wall').hidden) { releaseWallpaper();return; }
+  if (!mediaUrl) loadWallpaper().catch(fail);
+}
+async function loadWallpaper(file) {
+  releaseWallpaper();
+  const revision=mediaRevision;
+  if (file===undefined) file=await mediaStore('get');
+  if (revision!==mediaRevision) return;
+  currentMedia=file?.name || '';
   if (!file) return;
   const video=file.type.startsWith('video/');
   const node=el(video?'video':'img');
   if (video) {node.loop=true;node.muted=true;node.playsInline=true;}
   node.addEventListener(video?'loadeddata':'load',syncWallpaperTone,{once:true});
-  node.onerror=()=>toast(text('无法解码该媒体','Unable to decode this media'));
+  node.onerror=()=>{if (revision===mediaRevision) toast(text('无法解码该媒体','Unable to decode this media'));};
   node.src=mediaUrl=URL.createObjectURL(file);
   node.style.objectFit=prefs.fit;
   $('wall').append(node); syncVisibility(active);

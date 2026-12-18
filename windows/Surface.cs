@@ -17,6 +17,7 @@ internal sealed partial class Prism {
     double scale;
     DateTime probe, moveUntil, resizeUntil, trackingUntil;
     DateTime releaseAt, lowerMemoryAt;
+    readonly HostPace pace=new HostPace();
     bool lowMemory;
     int geometry, measuredGeometry;
     IntPtr locationHook;
@@ -87,7 +88,9 @@ internal sealed partial class Prism {
                 // Pure moves never need a WebView resize or an accessibility tree walk.
                 originX = position.X; originY = position.Y;
                 Native.SetWindowPos(child.Handle,IntPtr.Zero,originX,originY,0,0,0x15);
-                moveUntil=DateTime.UtcNow.AddMilliseconds(32);
+                var now=DateTime.UtcNow;
+                pace.Touch(now);
+                moveUntil=now.AddMilliseconds(20);
                 probe=moveUntil;
             }
         } finally { positioning = false; }
@@ -106,7 +109,10 @@ internal sealed partial class Prism {
         } else if (msg.StartsWith("zones:") && msg.Length < 2048) {
             var rects = json.Deserialize<int[][]>(msg.Substring(6));
             if (rects != null && Array.TrueForAll(rects, b => b != null && b.Length == 4)) zones = rects;
-        } else if (msg == "drag" || msg == "release") dragging = active && msg == "drag";
+        } else if (msg == "drag" || msg == "release") {
+            dragging = active && msg == "drag";
+            pace.Touch(DateTime.UtcNow);
+        }
         else if (msg=="usage") { nextStats=DateTime.MinValue; ReadAccount(null); }
         else if (msg=="stats:on" || msg=="stats:off" || msg=="stats:home" || msg=="stats:thread") {
             overviewEnabled=msg=="stats:on" || msg=="stats:home";
@@ -164,7 +170,8 @@ internal sealed partial class Prism {
             // The renderer follows its viewport during the drag. Query the controls once it settles.
             moveUntil=DateTime.MinValue;
             var now=DateTime.UtcNow;
-            resizeUntil=now.AddMilliseconds(36);
+            pace.Touch(now);
+            resizeUntil=now.AddMilliseconds(20);
             trackingUntil=now.AddMilliseconds(320);
         }
         probe = DateTime.MinValue;
@@ -197,21 +204,27 @@ internal sealed partial class Prism {
             web.Visibility=shown ? Visibility.Visible : Visibility.Hidden;
             Native.ShowWindow(child.Handle, shown ? 4 : 0);
         }
-        if (focused) SetMemoryTarget(false);
-        else if (!visible || (!active && now>=lowerMemoryAt)) SetMemoryTarget(true);
         if (focused != active) {
             active = focused;
             probe = DateTime.MinValue;
-            if (active) registered = Native.RegisterHotKey(child.Handle, 1, 0x4005, 0x50);
+            if (active) {
+                pace.Touch(now);
+                registered = Native.RegisterHotKey(child.Handle, 1, 0x4005, 0x50);
+            }
             else {
                 lowerMemoryAt=now.AddSeconds(4);
                 if (registered) Native.UnregisterHotKey(child.Handle, 1);
                 registered = dragging = mouseDown = false;
                 HitTest(false);
             }
-            frame.Interval = TimeSpan.FromMilliseconds(active ? 16 : 150);
             Send(new {type="active", value=active, hidden=!visible});
         } else if (visibilityChanged) Send(new {type="active", value=active, hidden=!visible});
+        bool typed=active && ready && composer.TakeTyping();
+        if (typed || dragging || mouseDown) pace.Touch(now);
+        var interval=pace.Tick(now,active);
+        if (frame.Interval.TotalMilliseconds!=interval) frame.Interval=TimeSpan.FromMilliseconds(interval);
+        if (ready && (active || !visible || now>=lowerMemoryAt)) SetMemoryTarget(!active || pace.LowMemory(now));
+        if (typed) Send(new {type="typing"});
         if (!visible) {
             if (!attaching && !applying && !accountBusy && now>=releaseAt) ReleaseHiddenView();
             return;
@@ -221,7 +234,7 @@ internal sealed partial class Prism {
         if (now>=moveUntil && now>=resizeUntil && (composer.Changed || now >= probe)) {
             // UIA notifications bypass the slower fallback poll when the pane is at rest.
             var requestedGeometry=geometry;
-            probe = now.AddMilliseconds(now<trackingUntil ? 48 : thread.IsEmpty ? 500 : 650);
+            probe = now.AddMilliseconds(now<trackingUntil ? 48 : thread.IsEmpty ? 500 : interval==32 ? 1200 : 650);
             composer.Measure((input,pane,box,slot,isHome,label) => {
                 if (geometry!=requestedGeometry) { probe=DateTime.MinValue; return; }
                 if (measuredGeometry==geometry && editor == input && pane == thread && box == composerBox && footer==slot && home == isHome && conversationTitle==label) return;
@@ -235,7 +248,6 @@ internal sealed partial class Prism {
         }
         if (now<moveUntil || now<resizeUntil) return;
         ReadStats();
-        if (composer.TakeTyping()) Send(new { type="typing" });
         // WPF mouse coordinates can stay stale while WS_EX_TRANSPARENT is set.
         Native.Point p;
         if (!Native.GetCursorPos(out p) || !Native.ScreenToClient(child.Handle, ref p)) { HitTest(false); return; }
@@ -256,8 +268,11 @@ internal sealed partial class Prism {
             trackingUntil=now.AddMilliseconds(420);
             if (pressed) probe=DateTime.MinValue;
         }
-        if (inside && (pressed || previousX!=px || previousY!=py))
+        if (inside && (pressed || previousX!=px || previousY!=py)) {
+            pace.Touch(now);
+            if (interval!=16) frame.Interval=TimeSpan.FromMilliseconds(16);
             Send(new { type="pointer", x=px, y=py, burst=pressed && !interactive });
+        }
         previousX = px; previousY = py;
     }
     void ResetInput() {

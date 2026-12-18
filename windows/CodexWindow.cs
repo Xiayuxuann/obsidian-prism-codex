@@ -1,4 +1,4 @@
-// Codex host adapter modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Codex host adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -51,6 +51,16 @@ internal static class Native {
         }
         return IntPtr.Zero;
     }
+}
+
+// Location events still move the window immediately, independently of the fallback timer.
+internal sealed class HostPace {
+    DateTime lastInput;
+    public void Touch(DateTime now) { lastInput=now; }
+    public int Tick(DateTime now,bool active) {
+        return !active ? 150 : (now-lastInput).TotalMilliseconds<1400 ? 16 : 32;
+    }
+    public bool LowMemory(DateTime now) { return (now-lastInput).TotalSeconds>=12; }
 }
 
 // Match the visible editor to its own transcript, never a sidebar or another pane.

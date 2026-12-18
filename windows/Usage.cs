@@ -46,9 +46,9 @@ internal sealed class Usage {
         internal Dictionary<Tuple<string,string>,Counts> buckets=new Dictionary<Tuple<string,string>,Counts>();
     }
     internal class Record {
-        internal bool found;
+        internal bool found, endsLine;
         internal long size;
-        internal DateTime stamp;
+        internal DateTime stamp, created;
         public Counts last, total;
         public long? window;
     }
@@ -107,6 +107,7 @@ internal sealed class Usage {
                 (file.Attributes&FileAttributes.ReparsePoint)==0) files[id]=file;
         }
         scanned=DateTime.UtcNow.AddSeconds(60);
+        foreach (var key in records.Keys.Except(files.Keys).ToArray()) records.Remove(key);
     }
     // Reject unrelated JSONL records without allocating strings for prompts or tool output.
     static bool Contains(byte[] bytes,int start,int length,byte[] marker) {
@@ -126,22 +127,29 @@ internal sealed class Usage {
         FileInfo file;
         if (!files.TryGetValue(id,out file)) return null;
         file.Refresh();
-        if (!file.Exists) return null;
+        if (!file.Exists || (file.Attributes&FileAttributes.ReparsePoint)!=0) { records.Remove(id); return null; }
         Record prior;
-        if (records.TryGetValue(id,out prior) && prior.size==file.Length && prior.stamp==file.LastWriteTimeUtc)
+        bool same=records.TryGetValue(id,out prior) && prior.created==file.CreationTimeUtc;
+        if (same && prior.size==file.Length && prior.stamp==file.LastWriteTimeUtc)
             return prior.found ? prior : null;
-        var next=new Record {size=file.Length,stamp=file.LastWriteTimeUtc};
+        bool append=same && prior.size<file.Length;
+        var next=new Record {size=file.Length,stamp=file.LastWriteTimeUtc,created=file.CreationTimeUtc};
+        // A writer may split an event across polls. Revisit only the unfinished tail.
+        long floor=append ? Math.Max(0,prior.size-(prior.endsLine ? 0 : 16384)) : 0;
         using (var stream=Open(file.FullName)) {
             var buf=buffer;
-            long end=stream.Length;
-            for (int n=0; n<16 && end>0; n++) {
-                long start=Math.Max(0,end-buf.Length);
+            long end=next.size;
+            if (stream.Length<end) return null;
+            for (int n=0; (append || n<16) && end>floor; n++) {
+                long start=Math.Max(floor,end-buf.Length);
                 stream.Position=start;
                 int count=stream.Read(buf,0,(int)(end-start));
+                if (count!=end-start) throw new EndOfStreamException();
+                if (n==0) next.endsLine=buf[count-1]==10;
                 int lineEnd=count;
                 for (int i=count-1; i>=-1; i--) {
                     if (i>=0 && buf[i]!=10) continue;
-                    if (i<0 && start>0) break;
+                    if (i<0 && start!=0 && (start!=floor || !prior.endsLine)) break;
                     int length=lineEnd-i-1;
                     lineEnd=i;
                     if (length<60 || length>16384) continue;
@@ -160,12 +168,16 @@ internal sealed class Usage {
                     return next;
                 }
                 // Overlap by one maximum record so a split line can be parsed in the next block.
-                if (start==0) break;
+                if (start==floor) break;
                 end=start+16384;
             }
         }
+        if (append && prior.found) {
+            next.found=true;
+            next.last=prior.last; next.total=prior.total; next.window=prior.window;
+        }
         records[id]=next;
-        return null;
+        return next.found ? next : null;
     }
     internal Record Thread(string title) {
         if (String.IsNullOrWhiteSpace(title)) return null;

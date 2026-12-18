@@ -213,6 +213,20 @@ bridge?.addEventListener('message',({data})=>{
     box.querySelector('.action').textContent=data.percent+'%';
   } else box.replaceWith(releaseControls());
 });
+function syncThemeControls() {
+  if (!open) return;
+  // Search/filter results and mounted quota canvases can change with the theme.
+  if (modified || query || tab==='ai') { renderDock(); return; }
+  const mode=head.querySelector('[data-icon=theme],[data-icon=sun]');
+  const next=dark?'theme':'sun';
+  if (mode && mode.dataset.icon!==next) {
+    mode.dataset.icon=next;
+    mode.replaceChildren(icon(next,16));
+  }
+  for (const item of main.querySelectorAll('.theme')) item.setAttribute('aria-pressed',String(item.dataset.value===prefs.theme));
+  main.querySelector('[data-pref=theme] [role=switch]')?.setAttribute('aria-checked',String(prefs.theme==='auto'));
+  updateCount();
+}
 function themePalette() {
   const palette=el('div','palette');palette.style.width='100%';
   for (const [value, zh, en, bg, side, fg] of [
@@ -221,6 +235,7 @@ function themePalette() {
     ['crystal','日光水晶','Daylight Crystal','#f4f7fb','#e8eef6','#202735'],
     ['alabaster','暖白瓷','Warm Alabaster','#f6f4ee','#ebe6dc','#302c26']]) {
     const item=button(text(zh,en),()=>applyTheme(value),'theme');
+    item.dataset.value=value;
     const sample=el('div','sample');sample.style.cssText=`--bg:${bg};--side:${side};--fg:${fg}`;
     sample.append(el('i')); item.prepend(sample);item.setAttribute('aria-pressed',String(value===prefs.theme));palette.append(item);
   }
@@ -329,5 +344,4 @@ function closeUnpinned() {
 }
 if (!bridge) window.addEventListener('blur',closeUnpinned);
 apply();
-loadWallpaper().catch(fail);
 send('ready');

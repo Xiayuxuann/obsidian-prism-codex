@@ -249,7 +249,11 @@ function flushTheme() {
 }
 function applyTheme(value) {
   if (pendingTheme || languageResult?.status==='pending') return;
-  change('theme',value);
+  if (prefs.theme===value && (writingTheme || queuedTheme)) return;
+  if (prefs.theme!==value) {
+    update('theme',value);
+    syncThemeControls();
+  }
   if (!bridge) return;
   queuedTheme=value;
   clearTimeout(themeTimer);
@@ -287,7 +291,7 @@ bridge?.addEventListener('message',({data})=>{
       toast(text('已保存。Codex 未刷新时可重启应用。','Saved. Reopen Codex if its colors are unchanged.'));
     } else {
       update('theme',savedTheme);
-      if (open) renderDock();
+      syncThemeControls();
       toast(text('未能保存 Codex 主题，已还原。','Unable to save Codex theme. Reverted.'));
     }
   } else if (data.type==='settings') {
