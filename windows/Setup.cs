@@ -17,6 +17,8 @@ using Microsoft.Win32;
 [assembly: AssemblyVersion("0.1.8.0")]
 [assembly: AssemblyCopyright("2026 Xiayuxuann. Based on Obsidian Prism by RMvdesi and contributors. GPL-3.0-only.")]
 
+internal enum ShortcutAction { Add, Refresh, Remove }
+
 internal static class Setup {
     const string Name = "Obsidian Prism for Codex";
     const string Instance = @"Local\ObsidianPrism.Codex";
@@ -25,9 +27,11 @@ internal static class Setup {
     static readonly string Program = Path.Combine(Folder, "Prism.Windows.exe");
     static readonly string Marker = Path.Combine(Folder, ".prism-codex-managed");
     static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Codex (Prism).lnk");
-    internal static void ShortcutAt(string path,string program,bool remove) {
+    [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+    static extern void SHChangeNotify(int change,uint flags,string path,IntPtr other);
+    internal static void ShortcutAt(string path,string program,ShortcutAction action) {
         bool exists=File.Exists(path);
-        if (!exists && remove) return;
+        if (!exists && action!=ShortcutAction.Add) return;
         if (exists && (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) throw new IOException("Unexpected link");
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic link=null;
@@ -35,13 +39,20 @@ internal static class Setup {
             link=shell.CreateShortcut(path);
             if (exists && (!String.Equals((string)link.TargetPath,program,StringComparison.OrdinalIgnoreCase) ||
                 link.Arguments!="--launch" || link.Description!=Signature)) {
-                if (remove) return;
+                if (action!=ShortcutAction.Add) return;
                 throw new IOException(L("同名快捷方式已存在。","Another shortcut already uses this name."));
             }
-            if (remove) {File.Delete(path);return;}
-            link.TargetPath=program;link.Arguments="--launch";link.Description=Signature;
-            link.WorkingDirectory=Path.GetDirectoryName(program);
+            if (action==ShortcutAction.Remove) {File.Delete(path);return;}
+            if (action==ShortcutAction.Refresh) {
+                string icon=link.IconLocation;
+                if (!String.IsNullOrEmpty(icon) && icon!=",0") return;
+            } else {
+                link.TargetPath=program;link.Arguments="--launch";link.Description=Signature;
+                link.WorkingDirectory=Path.GetDirectoryName(program);
+            }
+            link.IconLocation=program+",0";
             link.Save();
+            SHChangeNotify(0x2000,0x0005,path,IntPtr.Zero); // SHCNE_UPDATEITEM, SHCNF_PATHW
         } finally {
             if (link!=null) Marshal.FinalReleaseComObject(link);
             Marshal.FinalReleaseComObject(shell);
@@ -50,7 +61,7 @@ internal static class Setup {
     static void AddShortcut() {
         if (!File.Exists(Program) || !File.Exists(Marker) || File.ReadAllText(Marker)!=Signature ||
             new Version(FileVersionInfo.GetVersionInfo(Program).FileVersion)<new Version(0,1,8,0)) throw new IOException(L("请先安装或更新 Prism。","Install or update Prism first."));
-        ShortcutAt(Shortcut,Program,false);
+        ShortcutAt(Shortcut,Program,ShortcutAction.Add);
     }
     const string LoginKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static readonly string LoginCommand = "\"" + Program + "\"";
@@ -156,7 +167,7 @@ internal static class Setup {
     static string Deploy(bool remove, bool startup, bool launch) {
         Destination(Path.GetFileName(Marker));
         if (Directory.Exists(Folder) && (!File.Exists(Marker) || File.ReadAllText(Marker) != Signature)) throw new IOException("Unmanaged folder: " + Folder);
-        if (remove && !Directory.Exists(Folder)) { SetLogin(false);ShortcutAt(Shortcut,Program,true);return "removed"; }
+        if (remove && !Directory.Exists(Folder)) { SetLogin(false);ShortcutAt(Shortcut,Program,ShortcutAction.Remove);return "removed"; }
         string result=remove ? "removed" : null;
         using(var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("prism.zip"))
         using(var zip = new ZipArchive(stream, ZipArchiveMode.Read)) {
@@ -191,7 +202,7 @@ internal static class Setup {
                             result=StartupStatus();
                             if (result=="failed") throw new IOException(L("新版 Prism 未能启动。","The new Prism runtime did not start."));
                         }
-                        if (remove) ShortcutAt(Shortcut,Program,true);
+                        if (remove) ShortcutAt(Shortcut,Program,ShortcutAction.Remove);
                         SetLogin(!remove && startup);
                     },()=>{if (launched) Stop();},ref keepBackup);
                 } catch {
@@ -207,6 +218,11 @@ internal static class Setup {
                     if (!keepBackup) Directory.Delete(temp);
                 } catch (IOException) {} catch (UnauthorizedAccessException) {}
             }
+        }
+        // A locked or damaged optional shortcut must not undo a successful update.
+        if (!remove) {
+            try { ShortcutAt(Shortcut,Program,ShortcutAction.Refresh); }
+            catch (IOException) {} catch (UnauthorizedAccessException) {} catch (COMException) {}
         }
         return result;
     }
@@ -235,6 +251,7 @@ internal static class Setup {
         Application.EnableVisualStyles();
         var version=Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         var ui = new Form { Text=Name+"  v"+version, Font=new Font("Segoe UI",10), AutoScaleDimensions=new SizeF(96,96), AutoScaleMode=AutoScaleMode.Dpi, ClientSize=new Size(554,390), FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, StartPosition=FormStartPosition.CenterScreen };
+        ui.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         var title = new Label { Left=20,Top=16,Width=378,Height=36,Text=Name,Font=new Font("Segoe UI",16,FontStyle.Bold) };
         var language = new ComboBox { Left=404,Top=20,Width=126,DropDownStyle=ComboBoxStyle.DropDownList };
         language.Items.AddRange(new object[]{"简体中文","English"});

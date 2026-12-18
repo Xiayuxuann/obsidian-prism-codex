@@ -39,7 +39,7 @@ foreach ($name in $files) {
     [void](New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target))
     Copy-Item -LiteralPath $name -Destination $target -Force
 }
-$flags = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', '/win32manifest:windows/prism.manifest')
+$flags = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', '/win32manifest:windows/prism.manifest', '/win32icon:assets/logo.ico')
 $refs = 'WindowsBase','PresentationCore','PresentationFramework','UIAutomationClient','UIAutomationTypes' | ForEach-Object { "/r:$framework\WPF\$_.dll" }
 & $compiler @flags @refs /r:System.Xaml.dll /r:System.Web.Extensions.dll /r:System.Management.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.Wpf.dll" "/out:$out\Prism.Windows.exe" windows\CodexWindow.cs windows\Prism.cs windows\RenderRecovery.cs windows\Surface.cs windows\Settings.cs windows\Account.cs windows\Usage.cs windows\Updates.cs windows\Embedded.cs
 if ($LASTEXITCODE) { throw 'Prism build failed.' }

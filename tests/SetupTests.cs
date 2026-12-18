@@ -3,20 +3,45 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 
 internal static class SetupTests {
     static void Check(bool value) { if (!value) throw new Exception("Incorrect setup transaction"); }
+    static string ShortcutIcon(string path,string set=null) {
+        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        dynamic link=shell.CreateShortcut(path);
+        try {
+            Check((string)link.Arguments=="--launch");
+            if (set!=null) {link.IconLocation=set;link.Save();}
+            return (string)link.IconLocation;
+        } finally {
+            Marshal.FinalReleaseComObject(link);
+            Marshal.FinalReleaseComObject(shell);
+        }
+    }
     static void Main() {
         string link=Path.GetFullPath("Codex (Prism).lnk"),app=Path.GetFullPath("Prism.Windows.exe");
-        Setup.ShortcutAt(link,app,false);
+        Setup.ShortcutAt(link,app,ShortcutAction.Refresh);
+        Check(!File.Exists(link));
+        Setup.ShortcutAt(link,app,ShortcutAction.Add);
         Check(File.Exists(link));
-        Setup.ShortcutAt(link,app,false);
-        Setup.ShortcutAt(link,app+".another",true);
+        Check(String.Equals(ShortcutIcon(link),app+",0",StringComparison.OrdinalIgnoreCase));
+        ShortcutIcon(link,",0");
+        Setup.ShortcutAt(link,app+".another",ShortcutAction.Refresh);
+        Check(ShortcutIcon(link)==",0");
+        Setup.ShortcutAt(link,app,ShortcutAction.Refresh);
+        Check(String.Equals(ShortcutIcon(link),app+",0",StringComparison.OrdinalIgnoreCase));
+        string custom=Path.GetFullPath("custom.ico")+",0";
+        ShortcutIcon(link,custom);
+        Setup.ShortcutAt(link,app,ShortcutAction.Refresh);
+        Check(String.Equals(ShortcutIcon(link),custom,StringComparison.OrdinalIgnoreCase));
+        Setup.ShortcutAt(link,app,ShortcutAction.Add);
+        Setup.ShortcutAt(link,app+".another",ShortcutAction.Remove);
         Check(File.Exists(link));
         bool refused=false;
-        try { Setup.ShortcutAt(link,app+".another",false); } catch (IOException) {refused=true;}
+        try { Setup.ShortcutAt(link,app+".another",ShortcutAction.Add); } catch (IOException) {refused=true;}
         Check(refused);
-        Setup.ShortcutAt(link,app,true);
+        Setup.ShortcutAt(link,app,ShortcutAction.Remove);
         Check(!File.Exists(link));
         var files=new List<string> {Path.GetFullPath("old.dat"),Path.GetFullPath("new.dat")};
         string temp=Directory.CreateDirectory("staged").FullName;

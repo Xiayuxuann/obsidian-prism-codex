@@ -4,6 +4,7 @@ LICENSE -text
 NOTICE -text
 THIRD_PARTY_NOTICES.md -text
 assets/logo.svg -text
+*.ico binary
 *.png binary
 *.webp binary
 *.mp4 binary
