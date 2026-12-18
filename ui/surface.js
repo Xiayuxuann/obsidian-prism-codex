@@ -243,8 +243,9 @@ function syncVisibility(value) {
   syncScene();
 }
 function syncScene() {
-  const asleep = !pane || minimized || (!active && prefs.pause);
-  if (!pane || minimized) {
+  const hidden = !pane || minimized;
+  const asleep = hidden || (!active && prefs.pause);
+  if (hidden) {
     if (fxSize) pendingFX=true;
     if (fxSize && !releaseTimer) releaseTimer=setTimeout(()=>{
       releaseTimer=null;
@@ -258,7 +259,10 @@ function syncScene() {
   app.dataset.agCsWinBlur = asleep ? '1' : '0';
   embedded?.syncSleep(app.dataset.agCsWinBlur);
   dock.dataset.paused=minimized || (!active && prefs.pause) ? '1':'0';
-  stage?.notify('host-sleep', {sleep:asleep, on:asleep});
+  // Blur pauses the rig via data-ag-cs-win-blur. Host sleep also frees its sprite canvases.
+  stage?.notify('host-sleep', {sleep:hidden});
+  // Restore one frame if the window becomes visible before it regains focus.
+  if (stage && !hidden && pets.querySelector('.ag-v2-mascot-canvas[width="0"],.ag-v2-mini-crab-canvas[width="0"]')) stage.stepTick();
   snowfall?.syncState();
   const video = $('wall').querySelector('video');
   if (video) {

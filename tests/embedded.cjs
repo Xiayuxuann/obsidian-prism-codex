@@ -46,15 +46,26 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await evaluate('window.prismNext()'),'stats:on');
     assert.equal(JSON.parse((await evaluate('window.prismNext()')).slice(5)).revision,1);
     const scene=page.locator('.prism-body');
+    // The actor elements keep their CSS size even when the rig has released every bitmap.
+    const paintedPets=()=>page.locator('#companions .ag-v2-mascot-canvas').evaluateAll(nodes=>nodes.filter(c=>{
+      const {width,height}=c;
+      if (!width || !height || !c.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) return false;
+      const {data}=c.getContext('2d').getImageData(0,0,width,height);
+      for (let i=3;i<data.length;i+=4) if (data[i]>128) return true;
+      return false;
+    }).length);
+    assert.equal(await paintedPets(),4);
     await evaluate(`Object.defineProperty(document,'hidden',{value:true,configurable:true});
       document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'))`);
     assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'1','A focus event must not wake a hidden scene');
+    assert.equal(await paintedPets(),0,'Allow the rig to release hidden canvases');
     await page.waitForFunction(()=>document.querySelector('prism-ambient').shadowRoot.getElementById('waves').width===1,null,{timeout:5000});
     await evaluate(`Object.defineProperty(document,'hasFocus',{value:()=>false,configurable:true});
       delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))`);
     assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'1');
     assert.ok(await page.locator('#waves').evaluate(el=>el.width>1),'Restore a still frame before the window gets focus');
     assert.ok(await pixels()>200,'A restored buffer must contain a visible frame');
+    const restoredPets=await paintedPets();
     await evaluate(`delete document.hasFocus;window.dispatchEvent(new Event('focus'))`);
     assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'0');
     assert.ok(await page.locator('#waves').evaluate(el=>el.width>1));
@@ -83,6 +94,7 @@ const {execFileSync}=require('node:child_process');
     await page.waitForTimeout(220);
     assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'1');
     assert.ok(await pixels()>200,'A paused maximize must not erase the last painted frame');
+    assert.deepEqual([restoredPets,await paintedPets()],[4,4],'Keep all sprites painted after restore and maximize before focus returns');
     const pausedAspect=await page.locator('#waves').evaluate(c=>c.width/c.height);
     await evaluate('delete document.hasFocus');
     await page.setViewportSize({width:1820,height:1080});
@@ -93,6 +105,7 @@ const {execFileSync}=require('node:child_process');
     await page.setViewportSize({width:1350,height:910});
     await page.waitForTimeout(170);
     assert.ok(await pixels()>200,'Restore must repaint without pointer input');
+    assert.equal(await paintedPets(),4);
     // A responsive layout can collapse the editor before the next size is available.
     await page.locator('.box').evaluate(async box=>{
       const frames=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
