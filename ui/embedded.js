@@ -45,7 +45,7 @@ function mountPrism(assets) {
   const listen=(name,fn,opts={})=>window.addEventListener(name,fn,{
     ...(typeof opts==='boolean'?{capture:opts}:opts),signal:signal.signal
   });
-  let editor,area,body,header,home,previous,raf,caretFrame,serial=0,statsMode='off',layoutKey,pathname;
+  let editor,area,body,header,waiting,home,previous,raf,caretFrame,serial=0,statsMode='off',layoutKey,pathname;
   let lastActivity,resizeCheck;
   function syncActivity() {
     const hidden=document.hidden, value=!hidden && document.hasFocus();
@@ -114,7 +114,7 @@ function mountPrism(assets) {
     if (raf) return;
     if (pathname!==location.pathname || (editor && !editor.isConnected) || (area && !area.isConnected)) return queue();
     for (const r of records) {
-      if (r.target===area || r.target===editor || r.target.contains(area) ||
+      if (r.attributeName==='data-app-shell-active-page' || r.target===area || r.target===editor || r.target.contains(area) ||
           (body?.contains(r.target) && !editor.contains(r.target)) || r.target.closest?.('.text-conversation-title')) return queue();
       if (editor?.contains(r.target)) continue;
       if (r.type==='attributes' && r.target.matches(editorSelector)) return queue();
@@ -125,18 +125,27 @@ function mountPrism(assets) {
   function measure() {
     raf=0;
     pathname=location.pathname;
-    const available=el=>el.isConnected && el.closest(regionSelector) && el.getBoundingClientRect().width>100;
-    const candidate=editor?.matches(editorSelector) && available(editor) ? editor : [...document.querySelectorAll(editorSelector)].find(available);
+    const eligible=el=>el.closest(regionSelector) && !el.closest('[data-app-shell-active-page="false"]');
+    const wide=el=>el.getBoundingClientRect().width>100;
+    const current=editor?.isConnected && editor.matches(editorSelector) && eligible(editor);
+    let candidate=current && wide(editor) ? editor : undefined, pending;
+    if (!candidate) {
+      const editors=[...document.querySelectorAll(editorSelector)].filter(eligible);
+      candidate=editors.find(wide);
+      // The composer can collapse for a frame while the thread itself remains visible.
+      if (!candidate && current && area?.isConnected && wide(area)) candidate=editor;
+      if (!candidate) pending=editors[0];
+    }
     const region=candidate?.closest(regionSelector);
     home=!!region?.classList.contains('group/home-composer-layout');
     const pane=home ? region.closest('[class~="[container-name:home-main-content]"]')||region : region;
     const bar=document.querySelector('.shell-header-controls');
     const container=composerBox(candidate,region);
     seat(pane);
-    if (editor!==candidate || pane!==area || header!==bar || body!==container) {
-      editor=candidate;area=pane;header=bar;body=container;
+    if (editor!==candidate || pane!==area || header!==bar || body!==container || waiting!==pending) {
+      editor=candidate;area=pane;header=bar;body=container;waiting=pending;
       resize.disconnect();
-      for (const node of [area,editor,body,header]) if (node) resize.observe(node);
+      for (const node of [area,editor,body,header,waiting]) if (node) resize.observe(node);
     }
     const track=!home && editor && (statsMode==='on' || statsMode==='thread');
     const id=track ? pathname.match(/^\/(?:local|thread|conversation)\/([a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})\/?$/i)?.[1] : undefined;
@@ -149,7 +158,7 @@ function mountPrism(assets) {
       post('view:'+JSON.stringify({revision:++serial,home,visible:!!editor,title,id}));
     }
     const thread=rect(area),composer=rect(editor),box=rect(body);
-    const data={type:'layout',home,thread,composer,box,footer:slot(composer,box),running:!home && isRunning(body),revision:serial,viewport:{w:innerWidth,h:innerHeight}};
+    const data={type:'layout',home,thread,composer,box,footer:slot(composer,box),running:!home && isRunning(body),revision:serial,viewport:{w:innerWidth,h:innerHeight,dpr:devicePixelRatio}};
     const signature=JSON.stringify(data);
     if (signature!==previous) {previous=signature;dispatch(data);}
     syncActivity();
@@ -198,7 +207,10 @@ function mountPrism(assets) {
     assign('--color-token-list-hover-background --color-token-interactive-bg-secondary-hover --color-background-primary-ghost-hover --color-background-secondary-ghost-hover',wash(8));
     assign('--color-token-interactive-bg-secondary-selected --app-color-background-accent',`color-mix(in srgb,${accent} 13%,${bg})`);
     theme.textContent=`html:root,html:root body{${Object.entries(props).map(([k,v])=>`${k}:${v}!important;`).join('')}background-color:${bg}!important;color:${ink}!important;}
-      [data-prism-scene]{isolation:isolate}[data-prism-scene=relative]{position:relative}`;
+      [data-prism-scene]{isolation:isolate}[data-prism-scene=relative]{position:relative}
+      [data-prism-scene]:has(> prism-ambient[data-lit]) [data-app-action-timeline-scroll] > :has(> [data-thread-scroll-footer]) {
+        &::before, &::after {background:transparent!important}
+      }`;
   }
   const close=new EventTarget();
   function dispose() {
@@ -243,7 +255,7 @@ function mountPrism(assets) {
       listen('resize',viewportResize);listen('popstate',queue);
       window.visualViewport?.addEventListener('resize',viewportResize,{signal:signal.signal});
       window.navigation?.addEventListener('currententrychange',queue,{signal:signal.signal});
-      mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','contenteditable','aria-label','data-testid','hidden','aria-hidden','title']});
+      mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','contenteditable','aria-label','data-testid','data-app-shell-active-page','hidden','aria-hidden','title']});
       listen('focus',syncActivity);
       listen('blur',syncActivity);
       document.addEventListener('visibilitychange',()=>{syncActivity();if (!document.hidden) queue();},{signal:signal.signal});

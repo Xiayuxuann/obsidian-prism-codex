@@ -179,6 +179,19 @@ async function checkResize(browser) {
     return draws;
   });
   assert.ok(resumed>0,'Restoring a lost canvas must redraw even without a click');
+  const paused=await page.evaluate(async()=>{
+    fromHost({type:'active',value:false,hidden:false});
+    let draws=0;
+    const render=field.draw;
+    field.draw=(...args)=>{draws++;return render(...args);};
+    $('waves').dispatchEvent(new Event(field.mode==='webgl2'?'webglcontextrestored':'contextrestored'));
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    field.draw=render;
+    const result=[draws,!!frame,!!auraTimer];
+    fromHost({type:'active',value:true});
+    return result;
+  });
+  assert.deepEqual(paused,[1,false,false],'Recover one static frame without waking the background animation');
   await page.evaluate(()=>fromHost({...original,revision:4,home:true,viewport:{w:1680,h:1080},thread:{x:300,y:72,w:1380,h:1008},
     composer:{x:670,y:558,w:640,h:36},box:{x:660,y:546,w:660,h:96},footer:null}));
   await page.setViewportSize({width:1480,height:880});

@@ -86,17 +86,22 @@ function fitViewport() {
   const adapt=rect=>rect && {...rect,x:rect.x+dx,y:rect.y+dy,w:rect.w+(width-base.w)};
   composerBox=adapt(box); editor=adapt(composer); footer=adapt(measured.footer);
 }
-function scheduleResize() {
-  if (app.dataset.agCsResizing!=='1') app.dataset.agCsResizing='1';
+function scheduleResize(jump=false) {
+  const first=app.dataset.agCsResizing!=='1';
+  if (first) app.dataset.agCsResizing='1';
   clearTimeout(resizeTimer);
   cancelAnimationFrame(settleFrame);
+  // Embedded measurements already run inside an animation frame. Commit a maximize/restore now,
+  // but reuse that texture through a burst of small changes from a window-edge drag.
+  const immediate=embedded && (first || jump);
+  if (immediate) resizeFX(performance.now());
   resizeTimer=setTimeout(()=>{
     settleFrame=requestAnimationFrame(now=>{
       app.dataset.agCsResizing='0';
-      resizeFX(now);
+      if (!immediate) resizeFX(now);
       reportZones();
     });
-  },24);
+  },embedded ? 100 : 24);
 }
 function viewportChanged() {
   fitViewport();
@@ -120,8 +125,9 @@ function locate(viewportResize=false) {
     return;
   }
   const entering = !pane || home !== pane.home;
-  const resized = width !== pane?.w || height !== pane?.h || entering;
-  pane = {x:area.x,y:area.y,w:width,h:height,home};
+  const jump = !entering && (devicePixelRatio!==pane.dpr || Math.abs(width-pane.w)>pane.w*.2 || Math.abs(height-pane.h)>pane.h*.2);
+  const resized = width !== pane?.w || height !== pane?.h || entering || jump;
+  pane = {x:area.x,y:area.y,w:width,h:height,home,dpr:devicePixelRatio};
   conversation.dataset.home = home ? '1' : '0';
   light.dataset.home=conversation.dataset.home;
   conversation.hidden = false;
@@ -149,9 +155,8 @@ function locate(viewportResize=false) {
   }
   if (resized) {
     pointer = null;
-    // Stretch existing textures during the gesture and allocate once at the final resolution.
-    if (!fxSize || entering) resizeFX();
-    else if (!viewportResize) scheduleResize();
+    if (!fxSize || entering) resizeFX(performance.now());
+    else if (!viewportResize) scheduleResize(jump);
     if (home && entering && !still && (field || glow)) {
       tideAt=performance.now();
       field?.triggerTideSwell();
@@ -240,6 +245,7 @@ function syncVisibility(value) {
 function syncScene() {
   const asleep = !pane || minimized || (!active && prefs.pause);
   if (!pane || minimized) {
+    if (fxSize) pendingFX=true;
     if (fxSize && !releaseTimer) releaseTimer=setTimeout(()=>{
       releaseTimer=null;
       if (!pane || minimized) releaseEffects();
@@ -247,7 +253,7 @@ function syncScene() {
   } else {
     clearTimeout(releaseTimer);
     releaseTimer=null;
-    if (!fxSize || (!asleep && pendingFX)) resizeFX(performance.now());
+    if (!fxSize || pendingFX) resizeFX(performance.now());
   }
   app.dataset.agCsWinBlur = asleep ? '1' : '0';
   embedded?.syncSleep(app.dataset.agCsWinBlur);
@@ -276,10 +282,15 @@ function releaseEffects() {
   for (const canvas of [$('waves'),$('horizon')]) canvas.width=canvas.height=1;
 }
 function restoreFX() {
-  // The core rebuilds its graphics resources, but an idle scene has no frame pending.
-  field?.invalidate();glow?.invalidate();
-  if (canPaint()) animate(120);
-  else pendingFX=true;
+  if (!fxSize) return;
+  pendingFX=true;
+  if (!pane || minimized) return;
+  // Let both context-restored handlers finish rebuilding before drawing the new frame.
+  cancelAnimationFrame(frame);
+  frame=requestAnimationFrame(now=>{
+    frame=null;
+    resizeFX(now);
+  });
 }
 for (const canvas of [$('waves'),$('horizon')]) {
   for (const event of ['webglcontextrestored','contextrestored']) {
@@ -294,20 +305,24 @@ function resizeFX(now) {
   const wallpaper=hasWallpaper();
   const ripple=prefs.ripple && !wallpaper && (home || (!still && prefs.convRipple!=='off'));
   const horizon=prefs.glow && !(home && wallpaper);
+  embedded?.background.host.toggleAttribute('data-lit',wallpaper || prefs.tint>0 || (prefs.ambient>0 && (ripple || horizon)));
   $('waves').hidden=!ripple || !prefs.ambient;
   $('horizon').hidden=!horizon || !prefs.ambient;
   if (!prefs.ambient || (!ripple && !horizon)) {
     if (fxSize) releaseEffects();
     return;
   }
-  // A width/height write discards the last frame. Stretch it until a repaint is possible.
-  if (!pane || minimized || (!active && prefs.pause && fxSize)) {pendingFX=true;return;}
-  pendingFX=false;
+  // Hidden surfaces wait. A visible but unfocused window still needs one correctly sized frame.
+  if (!pane || minimized) {pendingFX=true;return;}
   const w = Math.max(Math.round(pane.w), 1), h = Math.max(Math.round(pane.h), 1);
   // Only downsample ambient glyphs. The Dock, text and companion sprites retain native DPI.
   const dpr = Math.min(devicePixelRatio, 1.5, Math.sqrt(1500000/(w*h)));
   const size=`${w}:${h}:${dpr}:${home}:${horizon}:${ripple}`;
-  if (size===fxSize) { restoreFX(); return; }
+  if (size===fxSize && !pendingFX) {
+    field?.invalidate();glow?.invalidate();animate(120);
+    return;
+  }
+  pendingFX=false;
   fxSize=size;
   if (!horizon && glow) { glow.dispose(true); glow=null; $('horizon').width=$('horizon').height=1; }
   if (!ripple && field) { field.dispose(true); field=waves=pointer=null; $('waves').width=$('waves').height=1; }
@@ -318,7 +333,10 @@ function resizeFX(now) {
     glow ??= core.mountBrandHorizonGlow($('horizon'), {conv:true,dpr:glowDpr});
     glow.resize(w, height, glowDpr);
   }
-  if (ripple) {
+  if (ripple && field?.isContextLost()) {
+    // A lost GL context cannot resize its glyph grid. Retry with the latest bounds on restore.
+    pendingFX=true;
+  } else if (ripple) {
     const cols = Math.ceil(w / core.RIPPLE.cellWidth), rows = Math.ceil(h / core.RIPPLE.cellHeight);
     const cv = $('waves');
     const pw=Math.round(w*dpr), ph=Math.round(h*dpr);

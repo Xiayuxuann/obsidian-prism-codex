@@ -16,13 +16,17 @@ const {execFileSync}=require('node:child_process');
         #side{background:var(--app-color-background-shell);color:var(--app-color-icon-primary);width:240px;height:100vh}
         main{position:fixed;inset:60px 0 0 240px;background:var(--color-background-panel)}
         .buttons{background:var(--color-background-composer-action-bar)}
-        .box{position:absolute;bottom:20px;left:10%;width:80%;height:100px}
+        .foot{position:absolute;inset:0;pointer-events:none}
+        .foot::before,.foot::after{content:'';position:absolute;inset:auto 0 0;height:16px;background:var(--color-background-panel)}
+        .foot::before{height:49px;bottom:16px;background:linear-gradient(transparent,var(--color-background-panel) calc(100% - 22px))}
+        .box{position:absolute;bottom:20px;left:10%;width:80%;height:100px;pointer-events:auto}
         .ProseMirror{height:60px}.buttons{display:flex;justify-content:space-between}.buttons button{height:26px;width:78px}
         .home .box{bottom:38%}</style>
       <button id="side" onclick="this.dataset.hit='yes'">Sidebar</button>
       <span class="text-conversation-title">Local fixture title</span>
-      <main class="group/thread-scroll-layout"><div class="box"><div><div contenteditable="true" class="ProseMirror"></div></div>
-      <div class="buttons"><button>Plus</button><button>Send</button></div></div></main>`}));
+      <main class="group/thread-scroll-layout"><div data-app-action-timeline-scroll><div class="foot"><div data-thread-scroll-footer>
+      <div class="box"><div><div contenteditable="true" class="ProseMirror"></div></div>
+      <div class="buttons"><button>Plus</button><button>Send</button></div></div></div></div></div></main>`}));
     await page.goto('https://prism.test/');
     const cdp=await page.context().newCDPSession(page);
     const {frameTree}=await cdp.send('Page.getFrameTree');
@@ -58,8 +62,8 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await page.locator('prism-ambient').evaluate(el=>getComputedStyle(el).zIndex),'-1');
     assert.equal(await page.locator('#horizon').evaluate(el=>Math.round(el.getBoundingClientRect().height)),272);
     // A title-bar maximize can blur the renderer, then restore focus without another focus event.
-    async function pixels() {
-      const png=await page.screenshot({clip:{x:270,y:138,width:230,height:220}});
+    async function pixels(clip={x:270,y:138,width:230,height:220}) {
+      const png=await page.screenshot({clip});
       return page.evaluate(async data=>{
         const img=await createImageBitmap(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/png'}));
         const ctx=new OffscreenCanvas(img.width,img.height).getContext('2d');
@@ -73,11 +77,13 @@ const {execFileSync}=require('node:child_process');
     }
     await page.waitForTimeout(150);
     assert.ok(await pixels()>200,'Expected glyphs before resizing');
+    const edge=await pixels({x:480,y:906,width:600,height:4});
     await evaluate(`Object.defineProperty(document,'hasFocus',{value:()=>false,configurable:true});window.dispatchEvent(new Event('blur'))`);
     await page.setViewportSize({width:1810,height:1080});
     await page.waitForTimeout(220);
     assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'1');
     assert.ok(await pixels()>200,'A paused maximize must not erase the last painted frame');
+    const pausedAspect=await page.locator('#waves').evaluate(c=>c.width/c.height);
     await evaluate('delete document.hasFocus');
     await page.setViewportSize({width:1820,height:1080});
     await page.waitForTimeout(200);
@@ -87,6 +93,23 @@ const {execFileSync}=require('node:child_process');
     await page.setViewportSize({width:1350,height:910});
     await page.waitForTimeout(170);
     assert.ok(await pixels()>200,'Restore must repaint without pointer input');
+    // A responsive layout can collapse the editor before the next size is available.
+    await page.locator('.box').evaluate(async box=>{
+      const frames=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      box.style.width='0px';
+      await frames();
+      box.style.removeProperty('width');
+      await frames();
+    });
+    const mounted=await page.locator('main > prism-ambient').count();
+    assert.ok(edge>600,'The native footer must not cover the last rows of glow');
+    assert.ok(Math.abs(pausedAspect-1570/1020)<.003,'A visible blurred window should have a correctly sized still frame');
+    assert.equal(mounted,1,'An editor that regains its width must not need a click to recover');
+    for (const dpr of [1.1,1]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width:1350,height:910,mobile:false,deviceScaleFactor:dpr});
+      await evaluate(`window.dispatchEvent(new Event('resize'))`);
+      await page.waitForFunction(w=>document.querySelector('prism-ambient').shadowRoot.getElementById('waves').width===w,Math.round(1110*dpr));
+    }
     await page.locator('.buttons button').last().evaluate(el=>el.setAttribute('aria-label','Stop generating'));
     await page.locator('#light[data-phase=start],#light[data-phase=running]').waitFor();
     await page.locator('.buttons button').last().evaluate(el=>el.setAttribute('aria-label','Send'));
@@ -129,9 +152,22 @@ const {execFileSync}=require('node:child_process');
     assert.ok(await page.locator('#telemetry').isHidden());
     await page.locator('#prism').click();
     await page.locator('.theme[data-value=obsidian]').click();
+    const footerPaint=()=>page.locator('.foot').evaluate(n=>[getComputedStyle(n,'::before').backgroundImage,getComputedStyle(n,'::after').backgroundColor]);
+    const transparent=['none','rgba(0, 0, 0, 0)'];
+    assert.deepEqual(await footerPaint(),transparent);
+    for (const key of ['glow','ripple']) await page.locator(`[data-pref=${key}] button`).click();
+    assert.match((await footerPaint())[0],/linear-gradient/);
+    assert.equal((await footerPaint())[1],'rgb(14, 14, 17)');
+    const tint=page.locator('[data-pref=tint] input');
+    await tint.fill('10');
+    assert.deepEqual(await footerPaint(),transparent);
+    await tint.fill('0');
+    assert.match((await footerPaint())[0],/linear-gradient/);
+    for (const key of ['glow','ripple']) await page.locator(`[data-pref=${key}] button`).click();
     const color=()=>page.evaluate(()=>getComputedStyle(document.body).backgroundColor);
     assert.equal(await color(),'rgb(14, 14, 17)');
     await page.locator('.theme[data-value=crystal]').click();
+    assert.deepEqual(await footerPaint(),transparent);
     assert.equal(await color(),'rgb(244, 247, 251)');
     const shell=()=>page.evaluate(()=>{
       const get=sel=>getComputedStyle(document.querySelector(sel));
@@ -216,6 +252,6 @@ const {execFileSync}=require('node:child_process');
     await page.locator('#prism').waitFor({state:'detached',timeout:14500});
     assert.equal(await color(),'rgb(170, 187, 204)');
     assert.deepEqual(errors,[]);
-    console.log('PASS isolated renderer: chat bounds, inline vial, theme, click-through, home, resize, typing, route changes, local opt-out and buffer cleanup');
+    console.log(`PASS isolated renderer: footer glow (${edge}/2400), paused resize (${pausedAspect.toFixed(3)}), DPI, editor recovery, inline vial, theme, home, typing, route changes and cleanup`);
   } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
