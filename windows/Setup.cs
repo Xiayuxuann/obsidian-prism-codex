@@ -83,10 +83,53 @@ internal static class Setup {
             FreeLibrary(lib);
         }
     }
-    static void Deploy(bool remove, bool startup) {
+    internal static bool MissingPayload(ZipArchive zip,Func<string,string> destination) {
+        foreach (var entry in zip.Entries) {
+            if (entry.Name.Length==0) continue;
+            var file=new FileInfo(destination(entry.FullName));
+            if (!file.Exists || file.Length!=entry.Length) return true;
+        }
+        return false;
+    }
+    static string StartOrRepair() {
+        // Never repair a newer installation from a stale installer.
+        if (FileVersionInfo.GetVersionInfo(Program).FileVersion==Assembly.GetExecutingAssembly().GetName().Version.ToString()) {
+            using (var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("prism.zip"))
+            using (var zip=new ZipArchive(stream,ZipArchiveMode.Read))
+                if (MissingPayload(zip,Destination)) return Deploy(false,StartsAtLogin(),true);
+        }
+        using (Process.Start(Program)) {}
+        return StartupStatus();
+    }
+    internal static void ApplyFiles(List<string> files,string temp,bool remove,Action activate,Action beforeRollback,ref bool keepBackup) {
+        int applied=0;
+        try {
+            for (int i=0;i<files.Count;i++) {
+                string file=files[i], backup=Path.Combine(temp,i+".old");
+                if (!remove) Directory.CreateDirectory(Path.GetDirectoryName(file));
+                if (File.Exists(file)) File.Move(file,backup);
+                applied=i+1;
+                if (!remove) File.Move(Path.Combine(temp,i+".new"),file);
+            }
+            // Startup is part of the transaction, not a separate post-install step.
+            activate();
+        } catch {
+            keepBackup=true;
+            beforeRollback();
+            for (int i=applied-1;i>=0;i--) {
+                var backup=Path.Combine(temp,i+".old");
+                if (!remove && !File.Exists(Path.Combine(temp,i+".new"))) File.Delete(files[i]);
+                if (File.Exists(backup)) File.Move(backup,files[i]);
+            }
+            keepBackup=false;
+            throw;
+        }
+    }
+    static string Deploy(bool remove, bool startup, bool launch) {
         Destination(Path.GetFileName(Marker));
         if (Directory.Exists(Folder) && (!File.Exists(Marker) || File.ReadAllText(Marker) != Signature)) throw new IOException("Unmanaged folder: " + Folder);
-        if (remove && !Directory.Exists(Folder)) { SetLogin(false); return; }
+        if (remove && !Directory.Exists(Folder)) { SetLogin(false); return "removed"; }
+        string result=remove ? "removed" : null;
         using(var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("prism.zip"))
         using(var zip = new ZipArchive(stream, ZipArchiveMode.Read)) {
             var files=new List<string>();
@@ -107,29 +150,23 @@ internal static class Setup {
                 }
                 var restart=RuntimeStatus()!="failed";
                 Stop();
-                int applied=0;
+                bool launched=false;
                 try {
                     if (!remove && !File.Exists(Marker)) {
                         Directory.CreateDirectory(Folder);
                         File.WriteAllText(Marker,Signature);
                     }
-                    for (int i=0;i<files.Count;i++) {
-                        string file=files[i], backup=Path.Combine(temp,i+".old");
-                        if (!remove) Directory.CreateDirectory(Path.GetDirectoryName(file));
-                        if (File.Exists(file)) File.Move(file,backup);
-                        applied=i+1;
-                        if (!remove) File.Move(Path.Combine(temp,i+".new"),file);
-                    }
-                    SetLogin(!remove && startup);
+                    ApplyFiles(files,temp,remove,()=>{
+                        if (launch && !remove) {
+                            using (Process.Start(Program)) {}
+                            launched=true;
+                            result=StartupStatus();
+                            if (result=="failed") throw new IOException(L("新版 Prism 未能启动。","The new Prism runtime did not start."));
+                        }
+                        SetLogin(!remove && startup);
+                    },()=>{if (launched) Stop();},ref keepBackup);
                 } catch {
-                    keepBackup=true;
-                    for (int i=applied-1;i>=0;i--) {
-                        var backup=Path.Combine(temp,i+".old");
-                        if (!remove && !File.Exists(Path.Combine(temp,i+".new"))) File.Delete(files[i]);
-                        if (File.Exists(backup)) File.Move(backup,files[i]);
-                    }
-                    keepBackup=false;
-                    if (restart && File.Exists(Program)) using (Process.Start(Program)) {}
+                    if (!keepBackup && restart && File.Exists(Program)) using (Process.Start(Program,"--restored")) {}
                     throw;
                 }
             } finally {
@@ -142,6 +179,7 @@ internal static class Setup {
                 } catch (IOException) {} catch (UnauthorizedAccessException) {}
             }
         }
+        return result;
     }
     [STAThread] static int Main(string[] args) {
         bool cli = args.Length > 0;
@@ -155,11 +193,7 @@ internal static class Setup {
                         if (args[0]!="--install" || (args[i]!="--startup" && args[i]!="--no-startup" && args[i]!="--start")) return 3;
                     if (Array.IndexOf(args,"--startup")>=0 && Array.IndexOf(args,"--no-startup")>=0) return 3;
                     var login = Array.IndexOf(args,"--startup")>=0 || (Array.IndexOf(args,"--no-startup")<0 && StartsAtLogin());
-                    Deploy(args[0]=="--uninstall", login);
-                    if (Array.IndexOf(args,"--start")>=0) {
-                        using (Process.Start(Program)) {}
-                        if (StartupStatus()=="failed") return 4;
-                    }
+                    Deploy(args[0]=="--uninstall",login,Array.IndexOf(args,"--start")>=0);
                     return 0;
                 }
                 ShowInstaller();
@@ -222,13 +256,9 @@ internal static class Setup {
             if (uninstall && MessageBox.Show(ui,L("卸载 Prism 并保留个人偏好？","Uninstall Prism and keep your preferences?"),Name,MessageBoxButtons.OKCancel)!=DialogResult.OK) return;
             refresh.Stop(); busy=true; result="busy"; render();
             try {
-                if (sender!=launch) await Task.Run(()=>Deploy(uninstall,startup));
-                if (uninstall) result="removed";
-                else {
-                    using (Process.Start(Program)) {}
-                    result=await Task.Run((Func<string>)StartupStatus);
-                    refresh.Start();
-                }
+                if (sender==launch) result=await Task.Run((Func<string>)StartOrRepair);
+                else result=await Task.Run(()=>Deploy(uninstall,startup,!uninstall));
+                if (!uninstall) refresh.Start();
                 login.Checked=StartsAtLogin();
             } catch(Exception ex) { result=null; MessageBox.Show(ui,ex.Message,Name); }
             finally { busy=false;render(); }
@@ -240,7 +270,7 @@ internal static class Setup {
         Application.Run(ui);
     }
     static string StartupStatus() {
-        for (int i=0;i<40;i++) {
+        for (int i=0;i<80;i++) {
             Thread.Sleep(150);
             var current=RuntimeStatus();
             if (current=="attached" || current=="sleeping" || (current=="waiting" && i>=4)) return current;

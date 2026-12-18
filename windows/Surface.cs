@@ -3,6 +3,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
@@ -27,6 +28,7 @@ internal sealed partial class Prism {
     string updateStatus="idle";
     int updatePercent;
     bool updateBusy;
+    CancellationTokenSource download;
     void ReportUpdate(string status,int percent=0) {
         updateStatus=status;
         updatePercent=percent;
@@ -35,31 +37,45 @@ internal sealed partial class Prism {
     async void RunUpdate(bool install) {
         if (updateBusy || (install && available==null)) return;
         updateBusy=true;
+        var release=available;
+        available=null;
         try {
             if (!install) {
-                available=null;
                 ReportUpdate("checking");
                 var version=typeof(Prism).Assembly.GetName().Version;
                 available=await Task.Run(()=>PrismRelease.Check(version));
                 ReportUpdate(available==null ? "current" : "available");
             } else {
-                var release=available;
-                available=null;
+                var operation=download=new CancellationTokenSource();
                 ReportUpdate("downloading");
                 IProgress<int> progress=new Progress<int>(p=>{
-                    if (updateStatus=="downloading") ReportUpdate(p==100 ? "installing" : "downloading",p);
+                    if (download==operation && updateStatus=="downloading") ReportUpdate("downloading",p);
                 });
-                await Task.Run(()=>release.Install(Downloads,progress.Report));
+                // Serialize the last cancellation check with the Dock command handler.
+                await Task.Run(()=>release.Install(Downloads,progress.Report,operation.Token,()=>{
+                    frame.Dispatcher.Invoke((Action)(()=>{
+                        operation.Token.ThrowIfCancellationRequested();
+                        ReportUpdate("installing",100);
+                    }));
+                }));
                 ReportUpdate("idle");
             }
-        } catch (WebException ex) {
-            using (var response=ex.Response as HttpWebResponse) {
+        } catch (Exception ex) {
+            var network=ex as WebException;
+            using (var response=network==null ? null : network.Response as HttpWebResponse) {
                 int code=response==null ? 0 : (int)response.StatusCode;
-                ReportUpdate(code==403 || code==429 ? "limited" : "network");
+                if (download!=null && download.IsCancellationRequested) {
+                    available=release;
+                    ReportUpdate("available");
+                } else if (ex is InvalidDataException) ReportUpdate("invalid");
+                else if (code==403 || code==429) ReportUpdate("limited");
+                else ReportUpdate(!install || network!=null || ex is OperationCanceledException ? "network" : "failed");
             }
-        } catch (InvalidDataException) { ReportUpdate("invalid"); }
-          catch (Exception) { ReportUpdate(install ? "failed" : "network"); }
-        finally { updateBusy=false; }
+        } finally {
+            if (download!=null) download.Dispose();
+            download=null;
+            updateBusy=false;
+        }
     }
     void OpenProject(bool notes) {
         if (notes && available==null) return;
@@ -131,6 +147,10 @@ internal sealed partial class Prism {
             else ReportUpdate(updateStatus,updatePercent);
         }
         else if (msg=="update:dismiss" && !updateBusy) { available=null; updateStatus="idle"; }
+        else if (msg=="update:cancel" && updateStatus=="downloading" && download!=null) {
+            ReportUpdate("cancelling",updatePercent);
+            download.Cancel();
+        }
         else if (active && (msg=="github" || msg=="update:notes")) OpenProject(msg=="update:notes");
         else if (msg == "stop") stop.Set();
         else if (msg.StartsWith("error:")) Status(msg.Substring(0,Math.Min(360,msg.Length)));

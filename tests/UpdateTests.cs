@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Web.Script.Serialization;
 
 internal static class UpdateTests {
@@ -38,6 +39,17 @@ internal static class UpdateTests {
         Reject(()=>release.Verify(new MemoryStream(Encoding.ASCII.GetBytes("abd"))));
         Reject(()=>release.Verify(new MemoryStream(new byte[2])));
         Reject(()=>PrismRelease.Copy(new MemoryStream(new byte[5]),Stream.Null,4,null));
+        using (var stop=new CancellationTokenSource())
+        using (var output=new MemoryStream()) {
+            try {
+                PrismRelease.Copy(new MemoryStream(new byte[100000]),output,100000,p=>stop.Cancel(),stop.Token);
+                throw new Exception("Cancelled download completed");
+            } catch (OperationCanceledException) { Check(output.Length>0 && output.Length<100000); }
+            try {
+                release.Install(Environment.CurrentDirectory,null,stop.Token,()=>{throw new Exception("Started after cancel");});
+                throw new Exception("Cancelled installer launched");
+            } catch (OperationCanceledException) { Check(Directory.GetFiles(".","Prism-*.exe").Length==0); }
+        }
         int last=0;
         Check(PrismRelease.Copy(new MemoryStream(new byte[200000]),Stream.Null,200000,p=>{
             Check(p>last && p<100);last=p;

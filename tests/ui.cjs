@@ -196,8 +196,11 @@ async function checkUpdates(browser) {
   assert.ok((await panel.boundingBox()).height<=28);
   await button('检查更新').click();
   await send('available');
+  const system=page.locator('.rail-btn[data-icon=system]');
+  assert.equal(await system.getAttribute('data-update'),'1');
   await button('版本说明').click();
   await button('稍后').click();
+  assert.equal(await system.getAttribute('data-update'),null);
   assert.deepEqual(await actions(),['github','update:check','update:check','update:notes','update:dismiss']);
   await button('检查更新').click();
   await send('available');
@@ -210,6 +213,13 @@ async function checkUpdates(browser) {
   await send('downloading',8);await send('downloading',77);
   assert.equal(await panel.locator('progress').evaluate(p=>p.value),77);
   assert.match(await panel.innerText(),/77%/);
+  await button('Cancel download').click();
+  assert.equal((await actions()).at(-1),'update:cancel');
+  await send('available');
+  await button('Install update').click();
+  await send('downloading',31);
+  await send('installing');
+  assert.equal(await panel.locator('.release-cancel').count(),0);
   for (const status of ['invalid','network','limited','failed']) {
     await send(status);
     assert.ok(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth && main.scrollWidth<=main.clientWidth+1));
@@ -217,6 +227,8 @@ async function checkUpdates(browser) {
   }
   await send('installing');
   assert.ok(await button('Installing').isDisabled());
+  await send('restored');
+  assert.match(await panel.innerText(),/previous version/i);
   assert.deepEqual(errors,[]);
   console.log('PASS Updates: manual check, Star, notes, defer, duplicate clicks, progress, retry and compact bilingual layout');
   await page.close();

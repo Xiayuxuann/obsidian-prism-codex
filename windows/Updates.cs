@@ -63,10 +63,13 @@ internal sealed class PrismRelease {
         return uri!=null && uri.IsAbsoluteUri && uri.Scheme==Uri.UriSchemeHttps && uri.IsDefaultPort &&
             uri.UserInfo.Length==0 && (uri.Host=="release-assets.githubusercontent.com" || uri.Host=="objects.githubusercontent.com");
     }
-    static void Fetch(string url, bool download, Action<Stream> receive) {
+    static void Fetch(string url, bool download, Action<Stream> receive, CancellationToken cancel) {
+        cancel.ThrowIfCancellationRequested();
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-        using (var limit=new CancellationTokenSource(download ? 60000 : 15000)) {
+        using (var limit=CancellationTokenSource.CreateLinkedTokenSource(cancel)) {
+            limit.CancelAfter(download ? 60000 : 15000);
             for (int hop=0;hop<=2;hop++) {
+                limit.Token.ThrowIfCancellationRequested();
                 var request=(HttpWebRequest)WebRequest.Create(url);
                 request.UserAgent="obsidian-prism-codex";
                 request.AllowAutoRedirect=false;
@@ -90,10 +93,13 @@ internal sealed class PrismRelease {
             throw new InvalidDataException("Too many redirects");
         }
     }
-    internal static int Copy(Stream input, Stream output, int maximum, Action<int> progress) {
+    internal static int Copy(Stream input, Stream output, int maximum, Action<int> progress, CancellationToken cancel=default(CancellationToken)) {
         var buffer=new byte[32768];
         int n, total=0, last=0;
-        while ((n=input.Read(buffer,0,buffer.Length))>0) {
+        while (true) {
+            cancel.ThrowIfCancellationRequested();
+            n=input.Read(buffer,0,buffer.Length);
+            if (n==0) break;
             total+=n;
             if (total>maximum) throw new InvalidDataException("Unexpected length");
             output.Write(buffer,0,n);
@@ -104,14 +110,14 @@ internal sealed class PrismRelease {
     }
     internal static PrismRelease Check(Version installed) {
         using (var body=new MemoryStream()) {
-            Fetch(Api+"latest",false,input=>Copy(input,body,512*1024,null));
+            Fetch(Api+"latest",false,input=>Copy(input,body,512*1024,null),CancellationToken.None);
             return Parse(Encoding.UTF8.GetString(body.GetBuffer(),0,(int)body.Length),installed);
         }
     }
-    internal void Download(Stream output, Action<int> progress) {
+    internal void Download(Stream output, Action<int> progress, CancellationToken cancel=default(CancellationToken)) {
         Fetch(Api+"assets/"+assetId,true,input=>{
-            if (Copy(input,output,size,progress)!=size) throw new InvalidDataException("Incomplete download");
-        });
+            if (Copy(input,output,size,progress,cancel)!=size) throw new InvalidDataException("Incomplete download");
+        },cancel);
     }
     internal void Verify(Stream file) {
         using (var sha=SHA256.Create()) {
@@ -147,19 +153,22 @@ internal sealed class PrismRelease {
         if (info.FileVersion!=Tag.Substring(1)+".0" || info.FileDescription!="Obsidian Prism for Codex Setup")
             throw new InvalidDataException("Wrong installer version");
     }
-    internal void Install(string folder, Action<int> progress) {
+    internal void Install(string folder, Action<int> progress, CancellationToken cancel, Action beginInstall) {
+        cancel.ThrowIfCancellationRequested();
         Directory.CreateDirectory(folder);
         if ((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0) throw new IOException("Unexpected link");
         string path=Path.Combine(folder,"Prism-"+Guid.NewGuid().ToString("N")+".exe");
         try {
-            using (var dest=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)) Download(dest,progress);
+            using (var dest=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)) Download(dest,progress,cancel);
+            cancel.ThrowIfCancellationRequested();
             MarkDownload(path);
             Process installer;
             // Deny writes and replacement from the final hash check through process creation.
             using (var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)) {
                 Verify(file);
                 VerifyInstaller(path);
-                progress(100);
+                cancel.ThrowIfCancellationRequested();
+                beginInstall();
                 installer=Process.Start(new ProcessStartInfo(path,"--install --start") { UseShellExecute=true, WorkingDirectory=folder });
             }
             // Setup normally stops this process. If it exits first, show a retry action.

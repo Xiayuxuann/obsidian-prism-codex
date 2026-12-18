@@ -29,6 +29,8 @@
 .dock-rail { overflow-y:auto; overflow-x:hidden; scrollbar-width:none }
 .dock-head-actions, .pair, .row-actions, .choices { display:flex; align-items:center; gap:6px }
 .rail-btn { flex:none }
+.rail-btn[data-update] { position:relative }
+.rail-btn[data-update]::after { content:''; position:absolute; width:5px; height:5px; border-radius:50%; top:5px; right:5px; background:#e55f61; pointer-events:none }
 .dock-main { overflow-y:auto; overscroll-behavior:contain }
 .row-actions { flex-wrap:wrap }
 .pair { width:100%; justify-content:space-between; flex-wrap:wrap }
@@ -42,7 +44,8 @@ option { background:var(--swiss-canvas); color:var(--ink-primary) }
 .release .action { padding:4px 8px; font-size:11.5px; min-height:26px }
 .release .action:disabled { opacity:.8 }
 .release-notes { color:var(--ag-prism-accent); text-decoration:underline; text-underline-offset:3px }
-.project-star { display:grid; place-items:center; width:26px; height:26px; color:var(--ink-muted); border-radius:6px; flex:none }
+.project-star, .release-cancel { display:grid; place-items:center; width:26px; height:26px; color:var(--ink-muted); border-radius:6px; flex:none }
+.release-cancel:is(:hover,:focus-visible) { color:var(--ink-primary); background:var(--swiss-qpill-hover) }
 .project-star svg { width:20px; height:20px }
 .project-star:is(:hover,:focus-visible) { background:var(--swiss-qpill-hover); color:var(--ink-primary) }
 .project-star:is(:hover,:focus-visible) svg { fill:#f6bd64; stroke:#b87918 }

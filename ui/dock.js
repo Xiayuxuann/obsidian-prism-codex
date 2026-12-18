@@ -71,6 +71,7 @@ function renderDock() {
     b.setAttribute('aria-pressed',String(id===tab)); group.append(b);
   }
   rail.append(group,button(text('管理模块','Manage modules'),()=>{go('system');main.querySelector('[data-modules]')?.scrollIntoView();},'rail-btn','plus'));
+  syncUpdateBadge();
   const top=el('div','dock-head-top');
   const actions=el('div','dock-head-actions');
   const tool=(key,zh,en,fn)=>button(text(zh,en),fn,'head-btn',key);
@@ -145,6 +146,15 @@ function commands(keys, list) {
 }
 const prismVersion='0.1.6';
 let releaseState={status:'idle'};
+function syncUpdateBadge() {
+  const system=rail.querySelector('.rail-btn[data-icon=system]');
+  if (!system) return;
+  const hasUpdate=releaseState.status==='available';
+  if (hasUpdate) system.dataset.update='1';
+  else delete system.dataset.update;
+  system.title=text(...tabs.system)+(hasUpdate ? text(' · 有新版本',' · Update available'):'');
+  system.setAttribute('aria-label',system.title);
+}
 function releaseControls() {
   const {status,tag,percent}=releaseState;
   const box=el('div','release');
@@ -158,6 +168,7 @@ function releaseControls() {
     network:text('无法连接 GitHub，请检查网络。','Could not reach GitHub. Check your connection.'),
     limited:text('GitHub 请求过多，请稍后重试。','GitHub rate limit reached. Try again later.'),
     invalid:text('版本或文件校验失败，已停止更新。','Release verification failed. Update stopped.'),
+    restored:text('新版未能启动，已恢复上一版本。','Startup failed. Restored the previous version.'),
     failed:text('安装未完成，请重试或手动更新。','Installation did not finish. Retry or update manually.')
   };
   const note=el('div','ctrl-desc',messages[status]);
@@ -175,11 +186,11 @@ function releaseControls() {
     const actions=el('div','row-actions');
     actions.append(install,button(text('稍后','Later'),()=>{
       send('update:dismiss');
-      releaseState={status:'idle'};box.replaceWith(releaseControls());
+      releaseState={status:'idle'};syncUpdateBadge();box.replaceWith(releaseControls());
     }));
     box.append(row,note,actions);
   } else {
-    const busy={checking:text('检查中…','Checking…'),downloading:percent+'%',installing:text('安装中…','Installing…')};
+    const busy={checking:text('检查中…','Checking…'),downloading:percent+'%',cancelling:text('取消中…','Cancelling…'),installing:text('安装中…','Installing…')};
     const label=messages[status] ? text('重试','Retry'):text('检查更新','Check for updates');
     const check=button(busy[status] || label,e=>{
       e.currentTarget.disabled=true;
@@ -194,6 +205,10 @@ function releaseControls() {
     box.append(row);
     if (messages[status]) box.append(note);
     if (status==='downloading') {
+      row.append(button(text('取消下载','Cancel download'),e=>{
+        e.currentTarget.disabled=true;
+        send('update:cancel');
+      },'release-cancel','close'));
       const bar=el('progress');bar.max=100;bar.value=percent;
       bar.setAttribute('aria-label',text('下载进度','Download progress'));box.append(bar);
     }
@@ -204,7 +219,9 @@ function releaseControls() {
 bridge?.addEventListener('message',({data})=>{
   if (data.type==='linkFailed') return toast(text('无法打开浏览器','Could not open the browser'));
   if (data.type!=='update') return;
+  const changed=releaseState.status!==data.status;
   releaseState=data;
+  if (changed) syncUpdateBadge();
   const box=open && main.querySelector('.release');
   if (!box) return;
   const bar=box.querySelector('progress');

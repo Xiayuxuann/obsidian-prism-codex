@@ -67,6 +67,7 @@ internal sealed partial class Prism {
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.DispatcherUnhandledException += (s,e) => recovery.OnError(e.Exception);
                 var prism = new Prism();
+                if (Array.IndexOf(args,"--restored")>=0) prism.updateStatus="restored";
                 app.Exit += (s,e) => { stop.Set(); prism.Detach(); };
                 prism.watch.Interval = TimeSpan.FromMilliseconds(900);
                 prism.watch.Tick += (s,e) => prism.CheckHost();

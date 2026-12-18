@@ -4,6 +4,16 @@ const {execFileSync}=require('node:child_process');
 const {mkdirSync,mkdtempSync}=require('node:fs');
 const {join,resolve}=require('node:path');
 
+test('installer retains backups through startup and rolls back only managed files',{skip:process.platform!=='win32'},()=>{
+  mkdirSync('build',{recursive:true});
+  const cwd=mkdtempSync(resolve('build/setup-'));
+  const exe=join(cwd,'SetupTests.exe');
+  const compiler=join(process.env.WINDIR,'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+  execFileSync(compiler,['/nologo','/codepage:65001','/main:SetupTests','/r:System.Windows.Forms.dll','/r:System.Drawing.dll',
+    '/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll','/out:'+exe,resolve('windows/Setup.cs'),resolve('tests/SetupTests.cs')],{stdio:'inherit'});
+  execFileSync(exe,[],{cwd,timeout:12000});
+});
+
 test('stable releases, asset bounds, allowed hosts, progress, SHA-256 and scoped cleanup',{skip:process.platform!=='win32'},()=>{
   mkdirSync('build',{recursive:true});
   const cwd=mkdtempSync(resolve('build/updates-'));
