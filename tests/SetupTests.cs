@@ -7,6 +7,17 @@ using System.IO.Compression;
 internal static class SetupTests {
     static void Check(bool value) { if (!value) throw new Exception("Incorrect setup transaction"); }
     static void Main() {
+        string link=Path.GetFullPath("Codex (Prism).lnk"),app=Path.GetFullPath("Prism.Windows.exe");
+        Setup.ShortcutAt(link,app,false);
+        Check(File.Exists(link));
+        Setup.ShortcutAt(link,app,false);
+        Setup.ShortcutAt(link,app+".another",true);
+        Check(File.Exists(link));
+        bool refused=false;
+        try { Setup.ShortcutAt(link,app+".another",false); } catch (IOException) {refused=true;}
+        Check(refused);
+        Setup.ShortcutAt(link,app,true);
+        Check(!File.Exists(link));
         var files=new List<string> {Path.GetFullPath("old.dat"),Path.GetFullPath("new.dat")};
         string temp=Directory.CreateDirectory("staged").FullName;
         File.WriteAllText(files[0],"previous");

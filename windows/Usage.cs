@@ -179,9 +179,12 @@ internal sealed class Usage {
         records[id]=next;
         return next.found ? next : null;
     }
-    internal Record Thread(string title) {
-        if (String.IsNullOrWhiteSpace(title)) return null;
+    internal Record Thread(string title,string routeId=null) {
+        Guid id;
+        bool routed=Guid.TryParseExact(routeId,"D",out id);
+        if (!routed && String.IsNullOrWhiteSpace(title)) return null;
         Refresh();
+        if (routed) return Read(id);
         var matches=index.Where(kv=>String.Equals(kv.Value,title,StringComparison.Ordinal)).Take(2).ToArray();
         return matches.Length==1 ? Read(matches[0].Key) : null;
     }
@@ -275,7 +278,9 @@ internal sealed class Usage {
 
 internal sealed partial class Prism {
     Usage local;
-    string conversationTitle;
+    string conversationTitle,conversationId;
+    int embeddedRevision;
+    bool embeddedVisible;
     int epoch;
     bool readingStats, overviewEnabled, meterEnabled;
     DateTime nextStats;
@@ -286,24 +291,24 @@ internal sealed partial class Prism {
         previousStats=null;
     }
     async void ReadStats() {
-        if (readingStats || !(home ? overviewEnabled : meterEnabled) || thread.IsEmpty || !active || DateTime.UtcNow<nextStats) return;
+        if (readingStats || !(home ? overviewEnabled : meterEnabled) || (embeddedRevision>0 ? !embeddedVisible : thread.IsEmpty) || !active || DateTime.UtcNow<nextStats) return;
         if (local==null) local=new Usage(Environment.GetEnvironmentVariable("CODEX_HOME") ??
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex"));
         int revision=epoch;
-        string title=conversationTitle;
+        string title=conversationTitle,id=conversationId;
         bool overview=home;
         var source=local;
         readingStats=true;
         try {
             object stats=null;
-            try { stats=await Task.Run(()=>overview ? source.Overview() : source.Thread(title)); }
+            try { stats=await Task.Run(()=>overview ? source.Overview() : source.Thread(title,id)); }
             catch (Exception) { /* Missing or changing local files are not zero usage. */ }
             if (revision!=epoch || !ready) return;
             nextStats=DateTime.UtcNow.AddMilliseconds(overview ? 30000 : 1600);
             var signature=json.Serialize(stats);
             if (signature==previousStats) return;
             previousStats=signature;
-            Send(new {type="stats",revision,stats});
+            Send(new {type="stats",revision=embeddedRevision>0?embeddedRevision:revision,stats});
         } finally { readingStats=false; }
     }
 }

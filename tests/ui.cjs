@@ -139,6 +139,61 @@ async function checkResize(browser) {
   assert.deepEqual(errors,[]);
   await page.close();
 }
+async function checkUsageRecovery(browser) {
+  const page=await browser.newPage({viewport:{width:1380,height:900},deviceScaleFactor:1.5});
+  page.setDefaultTimeout(4000);
+  await page.addInitScript(()=>{
+    localStorage.setItem('prism.codex.v1',JSON.stringify({hideAI:true,dashboard:true,meter:true,localStats:true,accent:'iris'}));
+    const webview=window.chrome.webview=new EventTarget();
+    window.events=[];
+    webview.postMessage=m=>events.push(m);
+    window.fromHost=data=>webview.dispatchEvent(new MessageEvent('message',{data}));
+  });
+  await page.goto(base);
+  await page.evaluate(()=>{
+    fromHost({type:'active',value:true});
+    window.homeLayout={type:'layout',home:true,thread:{x:280,y:60,w:1100,h:840},composer:{x:510,y:510,w:640,h:36}};
+    fromHost({...homeLayout,revision:1});
+  });
+  assert.deepEqual(await page.evaluate(()=>[studio.hidden,events.includes('stats:off'),events.includes('usage')]),[true,true,false]);
+  await page.locator('#prism').click();
+  const ai=page.locator('.rail-btn[data-icon=ai]');
+  assert.ok(await ai.isVisible(),'The AI tab must remain reachable when usage is disabled');
+  await ai.click();
+  const enable=page.locator('[data-pref=hideAI] [role=switch]');
+  assert.equal(await enable.getAttribute('aria-checked'),'false');
+  assert.match(await enable.getAttribute('aria-label'),/看板.*试管/);
+  assert.equal(await page.evaluate(()=>events.includes('usage')),false);
+  await enable.click();
+  assert.equal(await enable.getAttribute('aria-checked'),'true');
+  await page.locator('#prism').click();
+  assert.deepEqual(await page.evaluate(()=>[prefs.accent,events.includes('stats:on'),events.includes('usage')]),['iris',true,true]);
+  await page.evaluate(()=>{
+    fromHost({type:'usage',status:'signIn',limits:[]});
+    fromHost({...homeLayout,revision:2});
+    fromHost({type:'stats',revision:2,stats:{count:1,days:[{date:localDate(new Date()),model:'Test',input:200,cached:100,output:18,tokens:218}]}});
+  });
+  assert.equal(await page.locator('.daily-cell').count(),182);
+  assert.match(await page.locator('#studio').innerText(),/218[\s\S]*ChatGPT/);
+  await page.evaluate(()=>{
+    fromHost({...homeLayout,revision:3,home:false,composer:{x:510,y:806,w:640,h:32}});
+    fromHost({type:'stats',revision:3,stats:{last:{input:200,cached:100,total:218},window:1000}});
+  });
+  assert.equal(await page.locator('#studio .daily-cell').count(),0,'Release the home view when entering a conversation');
+  assert.equal(await page.evaluate(()=>{
+    lastRequest=Date.now()-130000;
+    readUsage();
+    return usage.status;
+  }),'signIn','Do not repeatedly start app-server for a signed-out account');
+  await page.locator('#meter').click();
+  assert.ok(await page.locator('#telemetry').isVisible());
+  assert.equal(await page.evaluate(()=>contextVial.engine.getDebugState().rendererMode),'2d');
+  assert.ok(await page.locator('.context-vial').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v)));
+  await page.evaluate(()=>readUsage(true));
+  assert.equal(await page.evaluate(()=>usage.status),'loading','Manual refresh must still work');
+  await page.close();
+  console.log('PASS Usage recovery: opt-in, heatmap without account quota and lightweight vial');
+}
 async function checkTheme(browser) {
   const page=await browser.newPage({viewport:{width:1024,height:720},colorScheme:'dark'});
   await page.addInitScript(()=>{
@@ -563,6 +618,6 @@ async function check(browser,width) {
 (async()=>{
   mkdirSync('build',{recursive:true});
   const browser=await chromium.launch({channel:'msedge',headless:true});
-  try {await checkTheme(browser);await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
+  try {await checkUsageRecovery(browser);await checkTheme(browser);await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
   finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -5,7 +5,7 @@ const tabs = {
   appearance:['外观','Appearance'], wallpaper:['壁纸','Wallpaper'], workspace:['工作区','Workspace'],
   mascot:['桌宠','Mascots'], ai:['AI','AI'], system:['系统','System']
 };
-const modules = {mascot:'hideMascot',wallpaper:'hideWallpaper',ai:'hideAI'};
+const modules = {mascot:'hideMascot',wallpaper:'hideWallpaper'};
 let tab = 'appearance', query = '', modified = false, toastTimeout;
 const el = (tag, cls, label) => {
   const node = document.createElement(tag);
@@ -13,7 +13,9 @@ const el = (tag, cls, label) => {
   if (label != null) node.textContent = label;
   return node;
 };
-for (const file of ['tokens','layout','components','swiss','custom']) {
+if (embedded) {
+  const css=el('style');css.textContent=embedded.assets.dock+'\n.prism-dock{-webkit-app-region:no-drag}';shadow.append(css);
+} else for (const file of ['tokens','layout','components','swiss','custom']) {
   const link = el('link'); link.rel = 'stylesheet';
   link.href = file === 'custom' ? 'dock.css' : `../upstream/vendor/prism-dock/dock-${file}.css`;
   link.onload = reportZones;
@@ -102,17 +104,17 @@ function section(name, title, controls) {
     const widget = create(row);
     if (label) row.append(el('span','ctrl-label',label));
     row.append(widget); group.append(row);
-    if (list.includes('hideAI')) group.dataset.modules='';
+    if (name==='system' && list.includes('hideAI')) group.dataset.modules='';
   }
   if (group.childElementCount>1) main.append(group);
 }
-function check(k,zh,en) {
+function check(k,zh,en,inverted=false) {
   const title=text(zh,en);
   return [k,title,()=>{
     const b=button(title,()=>{
       const previous=prefs[k]; change(k,!previous);
       if (k.startsWith('hide')) toast(text('模块已更新','Module updated'),()=>change(k,previous));
-    },'prism-switch'); b.textContent=''; b.setAttribute('role','switch'); b.setAttribute('aria-checked',String(prefs[k]));return b;
+    },'prism-switch'); b.textContent=''; b.setAttribute('role','switch'); b.setAttribute('aria-checked',String(inverted?!prefs[k]:prefs[k]));return b;
   }];
 }
 function range(k,zh,en,min,max,unit='',step=1) {
@@ -144,8 +146,9 @@ function commands(keys, list) {
     return row;
   },list.flat().filter(v=>typeof v==='string').join(' ')];
 }
-const prismVersion='0.1.7';
+const prismVersion='0.1.8';
 let releaseState={status:'idle'};
+let overlayFallback=false;
 function syncUpdateBadge() {
   const system=rail.querySelector('.rail-btn[data-icon=system]');
   if (!system) return;
@@ -217,6 +220,7 @@ function releaseControls() {
   return box;
 }
 bridge?.addEventListener('message',({data})=>{
+  if (data.type==='overlayFallback') {overlayFallback=true;return;}
   if (data.type==='linkFailed') return toast(text('无法打开浏览器','Could not open the browser'));
   if (data.type!=='update') return;
   const changed=releaseState.status!==data.status;
@@ -295,7 +299,7 @@ function renderBody() {
       const b=button(text('跟随系统','Follow system'),()=>applyTheme(prefs.theme==='auto'?(dark?'obsidian':'crystal'):'auto'),'prism-switch');
       b.textContent='';b.setAttribute('role','switch');b.setAttribute('aria-checked',String(prefs.theme==='auto'));return b;
     }],['accent',text('光效强调色','Effect accent'),swatches],
-    ...(bridge ? [commands('theme', [['打开外观设置并立即同步','Open Appearance and sync now',syncAppearance]])] : [])
+    ...(bridge && !embedded ? [commands('theme', [['打开外观设置并立即同步','Open Appearance and sync now',syncAppearance]])] : [])
   ]);
   section('appearance',text('光效与动效','Light & motion'),[
     ['motion glow ripple ambient fps enabled','',scenePresets,'预设 沉浸 专注 省电 preset ultra focus eco'],
@@ -310,11 +314,13 @@ function renderBody() {
     range('offset','桌宠垂直偏移','Vertical adjustment',-180,80,' px'),range('shift','桌宠水平偏移','Horizontal adjustment',-320,320,' px')
   ]);
   mascotSettings();
-  codexControls();
+  const usageToggle=check('hideAI','启用 AI 看板与试管','Enable AI dashboard and vial',true);
   section('ai',text('用量显示','Usage display'),[
-    check('dashboard','新聊天看板','New chat dashboard'),check('meter','上下文用量胶囊','Context capsule'),
-    check('localStats','读取本地会话统计','Read local session statistics')
+    usageToggle,
+    ...prefs.hideAI ? [] : [check('dashboard','新聊天看板','New chat dashboard'),check('meter','上下文试管','Context vial'),
+      check('localStats','读取本地会话统计','Read local session statistics')]
   ]);
+  codexControls();
   section('ai',text('Codex 互动','Codex interactions'),[
     check('typing','打字回应','Typing response'),check('reaction','指针回应','Pointer response'),
     commands('typing reaction', [['预览打字','Preview typing',()=>typing(true)],['预览完成','Preview completion',()=>stage?.notify('complete')]])
@@ -323,8 +329,9 @@ function renderBody() {
     pick('fps','光效帧率上限','Effect FPS limit',Object.fromEntries([15,30,60,120].map(n=>[n,n+text(' 帧/秒',' FPS')]))),
     check('pause','失焦时暂停','Pause on blur')
   ]);
-  section('system',text('模块管理','Modules'),[check('hideWallpaper','隐藏壁纸模块','Hide wallpaper'),check('hideMascot','隐藏桌宠模块','Hide mascots'),check('hideAI','隐藏 AI 模块','Hide AI')]);
+  section('system',text('模块管理','Modules'),[check('hideWallpaper','隐藏壁纸模块','Hide wallpaper'),check('hideMascot','隐藏桌宠模块','Hide mascots'),usageToggle]);
   section('system',text('维护','Maintenance'),[
+    ['mode','',()=>el('span','ctrl-desc',embedded ? text('内嵌模式','Embedded mode') : overlayFallback ? text('内嵌连接未成功，正在使用兼容模式','Embedded connection failed. Using compatibility mode.') : text('兼容模式 · WebView2','Compatibility mode · WebView2'))],
     ['release','',releaseControls,'检查更新 升级 版本 星标 update version github star'],
     commands('reset',[
       ['重置 Prism','Reset Prism',()=>{const previous={...prefs};restore({...defaults,theme:prefs.theme});toast(text('设置已重置','Restored defaults'),()=>restore(previous));}],
@@ -333,14 +340,14 @@ function renderBody() {
   ]);
   if (!main.childElementCount) main.append(el('div','empty',text('没有匹配的设置','No matching settings')));
   const credits=el('footer','credits');
-  const logo=el('img'); logo.src='../assets/logo.svg';logo.alt='';
+  const logo=el('img'); logo.src=embedded?.assets.logo || '../assets/logo.svg';logo.alt='';
   credits.append(logo,el('strong','','Obsidian Prism for Codex '+prismVersion),el('br'),text('独立社区移植版','Independent community port')+' · GPL-3.0-only',el('br'),
     text('原作 Obsidian Prism · RMvdesi 与上游贡献者','Based on Obsidian Prism by RMvdesi and contributors'),el('br'), 'https://github.com/RMvdesi/obsidian-prism');
   if (tab==='system') credits.append(el('br'),'https://github.com/Xiayuxuann/obsidian-prism-codex',el('br'),text('由 Xiayuxuann 移植 · 无官方背书','Port by Xiayuxuann · Unofficial'), ' · 2026-12-18');
   main.append(credits);
 }
 function restore(settings) {
-  Object.assign(prefs,settings);localStorage.setItem(key,JSON.stringify(prefs));apply();go('system');
+  Object.assign(prefs,settings);store();apply();go('system');
 }
 handle.onpointerdown=e=>{handle.setPointerCapture(e.pointerId);sheet.classList.add('is-resizing');};
 handle.onpointermove=e=>{if (handle.hasPointerCapture(e.pointerId)) change('width',Math.min(560,Math.max(380,Math.round(innerWidth-e.clientX))),false);};
@@ -349,6 +356,7 @@ handle.ondblclick=()=>change('width',420);
 addEventListener('keydown', e=>{
   if (e.defaultPrevented || document.querySelector('.ag-cs-codex-backdrop')) return;
   if (e.altKey && e.shiftKey && e.code==='KeyP') { e.preventDefault();toggle();return; }
+  if (embedded && e.key!=='Escape' && !e.composedPath().includes(embedded.host)) return;
   if (!open) return;
   if (e.key==='Escape') {toggle(false);return;}
   if (shadow.activeElement?.matches('input,select')) return;
@@ -360,5 +368,7 @@ function closeUnpinned() {
   if (open && !prefs.pinned && !selectingFile && !document.querySelector('.ag-cs-codex-backdrop')) toggle(false);
 }
 if (!bridge) window.addEventListener('blur',closeUnpinned);
+addEventListener('pagehide',()=>{clearTimeout(toastTimeout);window.__agPrismMascotCodexUi?.dispose(document);});
 apply();
+if (bridge && !embedded) send('prefs:'+JSON.stringify(prefs));
 send('ready');

@@ -116,7 +116,8 @@ internal sealed partial class Prism {
         var msg = e.TryGetWebMessageAsString();
         if (msg == "ready") {
             ready = true;
-            Status("Ready child=" + child.Handle + " parent=" + Native.GetParent(child.Handle));
+            Status("Ready child=" + child.Handle + " parent=" + Native.GetParent(child.Handle)+(fallback?" overlay fallback":""));
+            if (fallback) {Send(new {type="overlayFallback"});fallback=false;}
             Send(new { type = "active", value = active, hidden=!shown });
             if (updateStatus!="idle") ReportUpdate(updateStatus,updatePercent);
             Bounds();
@@ -129,12 +130,36 @@ internal sealed partial class Prism {
             dragging = active && msg == "drag";
             pace.Touch(DateTime.UtcNow);
         }
-        else if (msg=="usage") { nextStats=DateTime.MinValue; ReadAccount(null); }
+        else if (msg.StartsWith("prefs:") && msg.Length<=4096) {
+            try { File.WriteAllText(Preferences,msg.Substring(6)); } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        } else ReceiveCommand(msg);
+    }
+    sealed class EmbeddedView {
+        public int revision { get; set; }
+        public string id { get; set; }
+        public string title { get; set; }
+        public bool home { get; set; }
+        public bool visible { get; set; }
+    }
+    void EmbeddedMessage(string msg) {
+        active=Native.GetForegroundWindow()==host && !Native.IsIconic(host);
+        if (msg.StartsWith("view:")) {
+            var view=json.Deserialize<EmbeddedView>(msg.Substring(5));
+            if (view==null || view.revision<=embeddedRevision) return;
+            embeddedRevision=view.revision;embeddedVisible=view.visible;home=view.home;
+            conversationTitle=view.title;conversationId=view.id;
+            ResetStats();ReadStats();
+        } else if (msg=="ready") {
+            if (updateStatus!="idle") ReportUpdate(updateStatus,updatePercent);
+        } else ReceiveCommand(msg);
+    }
+    void ReceiveCommand(string msg) {
+        if (msg=="usage") { nextStats=DateTime.MinValue; ReadAccount(null); }
         else if (msg=="stats:on" || msg=="stats:off" || msg=="stats:home" || msg=="stats:thread") {
             overviewEnabled=msg=="stats:on" || msg=="stats:home";
             meterEnabled=msg=="stats:on" || msg=="stats:thread";
             if (!overviewEnabled && !meterEnabled) local=null;
-            ResetStats(); Bounds();
+            ResetStats(); if (embedded==null) Bounds();
         }
         else if (msg.StartsWith("model:") && msg.Length<512) ReadAccount(msg.Substring(6));
         else if (msg.StartsWith("settings:")) OpenSettings(msg.Substring(9),null);
@@ -163,6 +188,7 @@ internal sealed partial class Prism {
         return IntPtr.Zero;
     }
     void Send(object data) {
+        if (ready && embedded!=null) {embedded.Post(json.Serialize(data));return;}
         if (ready && web != null && web.CoreWebView2 != null) web.CoreWebView2.PostWebMessageAsJson(json.Serialize(data));
     }
     object Box(Rect rect) {
@@ -303,7 +329,7 @@ internal sealed partial class Prism {
         editor = thread = composerBox = footer = Rect.Empty;
         trackingUntil=resizeUntil=moveUntil=probe=DateTime.MinValue;
         lowMemory=false; lowerMemoryAt=DateTime.UtcNow.AddSeconds(4);
-        local=null; overviewEnabled=meterEnabled=false; conversationTitle=null;
+        local=null; overviewEnabled=meterEnabled=embeddedVisible=false; conversationTitle=conversationId=null;embeddedRevision=0;
         ResetStats();
         zones = new int[0][];
     }

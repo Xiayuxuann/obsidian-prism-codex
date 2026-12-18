@@ -27,6 +27,7 @@ function configureStudio() {
 function clearStudio() {
   stats=undefined;
   selectedDay=null;
+  studio.replaceChildren();
   closeTelemetry();
   studioTab='overview';
 }
@@ -50,6 +51,7 @@ function positionStudio() {
     anchor.x>=pane.x-inset && anchor.x+anchor.w<=pane.x+pane.w+inset &&
     anchor.y>=pane.y-inset && anchor.y+anchor.h<=pane.y+pane.h+inset && box.y>pane.y;
   studio.hidden=!(visible && home && prefs.dashboard && pane.w>=266 && box.y-pane.y>=144);
+  if (studio.hidden && (prefs.hideAI || !prefs.dashboard) && studio.childElementCount) studio.replaceChildren();
   meter.hidden=!(visible && !home && prefs.meter && pane.w>=220 && pane.h>=145);
   if (meter.hidden) closeTelemetry();
   if (!visible) return;
@@ -379,7 +381,7 @@ meter.onclick=()=>{
   refreshStudio();
 };
 addEventListener('keydown',e=>{if(e.key==='Escape') closeTelemetry();});
-addEventListener('pointerdown',e=>{if(!meter.contains(e.target) && !telemetry.contains(e.target)) closeTelemetry();},true);
+addEventListener('pointerdown',e=>{const path=e.composedPath();if(!path.includes(meter) && !path.includes(telemetry)) closeTelemetry();},true);
 bridge?.addEventListener('message',({data})=>{
   if (data.type!=='stats' || data.revision!==revision || !statsEnabled) return;
   stats=data.stats;

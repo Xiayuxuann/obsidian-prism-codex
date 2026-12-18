@@ -70,6 +70,18 @@ Use the **Windows x64 Store build of Codex Desktop** with Microsoft Edge WebView
 
 For unattended installation, run `./obsidian-prism-codex-installer.exe --install --start` in PowerShell. Add `--startup` to enable sign-in startup. Setup checks WebView2 before replacing files and rolls back failed replacements.
 
+### Embedded mode (experimental, v0.1.8)
+
+The stable installer may not include this experiment. To try it from this branch, follow the source instructions below, using `git clone --branch feature/embedded-prism https://github.com/Xiayuxuann/obsidian-prism-codex.git` for the first command. After installing, run `./dist/obsidian-prism-codex-installer.exe --shortcut` or choose **Add Codex (Prism) to Start** in the v0.1.8 installer.
+
+Fully quit Codex, then open **Codex (Prism)** from Start. Confirm the local debugging warning only on a trusted PC. **System → Maintenance** shows the active mode. The original shortcut is unchanged.
+
+Embedded mode runs the UI in the Codex renderer, follows the composer using DOM layout events and applies the palette to the desktop window immediately. It skips the separate WebView2 renderer; actual memory savings depend on the workload. The first run imports available overlay preferences. Subsequent settings and local wallpaper storage are separate in each mode.
+
+**Trusted PCs only:** this optional launcher enables an ephemeral loopback debugging port for the lifetime of Codex. Other local software could read or control the window. Prism checks the Store process, port owner and main page, then uses an isolated scripting context. An unsuccessful connection falls back to the overlay. Quitting Prism alone does not close the port. Fully quit Codex and open the original shortcut to return to compatibility mode without debugging. Login startup never requests a debug port.
+
+**Missing heatmap or vial?** In **AI → Usage display**, enable the dashboard and vial, then check the individual switches and local statistics. Local token counts do not require account quotas. If Codex requests ChatGPT sign-in, the quota panel explains why no percentage is available.
+
 ### Language
 
 **System → Prism only** changes the Dock, dashboard and usage meter immediately. **System → Codex and Prism language** also selects the language in Codex General settings. Keep the window in the foreground while Prism checks the selected language and the visible settings labels. The installer language is independent.
@@ -78,9 +90,9 @@ Opening **System** compares the saved Codex preference with visible navigation o
 
 ### Performance
 
-Prism slows input polling when idle and requests a lower WebView2 memory target after 12 seconds without interaction. Window location events still take effect immediately. Text and companions stay at native resolution. Turning off the wallpaper releases its media resources without deleting the saved file.
+Compatibility mode slows input polling when idle and requests a lower WebView2 memory target after 12 seconds without interaction. Embedded mode uses the existing renderer and a Windows helper. Compare the combined private working sets of Codex, Prism and Prism's WebView2 processes on the same chat with the same effects. The absence of a separate renderer alone does not quantify memory savings.
 
-Leaving a chat for another page or minimizing Codex pauses the scene and schedules effect buffer release after three seconds. After 45 seconds minimized, Prism releases the WebView2 surface. It reconnects when the window returns. A brief delay is normal on that first frame.
+Leaving a chat for another page or minimizing Codex pauses the scene and schedules effect buffer release after three seconds. In compatibility mode, Prism also releases the WebView2 surface after 45 seconds minimized and reconnects when the window returns. Turning off the wallpaper releases its media resources without deleting the saved file. If quotas require sign-in, automatic checks slow to once every ten minutes. Manual refresh remains available.
 
 ### Install from source
 
@@ -112,18 +124,18 @@ git pull --ff-only
 npm run install:plugin
 ```
 
-To remove Prism and its startup entry, run `npm run uninstall:plugin`. The installer retains preferences and local wallpaper data in `Prism.Data`. It leaves your Codex settings and other plugins untouched.
+To remove Prism, its startup entry and its own shortcut, run `npm run uninstall:plugin`. Compatibility mode keeps preferences and wallpaper data in `Prism.Data`. Embedded mode keeps its own copy in Codex's local browser storage. Neither is erased by uninstalling. Fully quit Codex to end an existing debugging session.
 
 ## Data and compatibility
 
-**Where does usage come from?** The installed Codex app-server supplies model options, defaults, account activity and quotas where available. The local heatmap covers the 100 most recently modified indexed session logs in `CODEX_HOME` or `~/.codex`. It groups changes in `token_count` by local date and `turn_context` model. Repeated totals are counted once. Only dates, model names and counters reach the view. Summaries stay in memory. The meter requires a unique conversation title. Disable local reading under **AI → Read local session statistics**. When local history is unavailable, the chart can use up to 30 days of labeled account activity, without model splits.
+**Where does usage come from?** The installed Codex app-server supplies model options, defaults, account activity and quotas where available. The local heatmap covers the 100 most recently modified indexed session logs in `CODEX_HOME` or `~/.codex`. It groups changes in `token_count` by local date and `turn_context` model. Repeated totals are counted once. Only dates, model names and counters reach the view. Summaries stay in memory. The embedded meter uses the local thread ID when available. Without an ID, both modes require a unique conversation title. Disable local reading under **AI → Read local session statistics**. When local history is unavailable, the chart can use up to 30 days of labeled account activity, without model splits.
 
-**How does the window follow Codex?** A Windows helper draws a transparent WebView2 surface over the existing window. Windows UI Automation measures the chat, composer and free space between buttons. The meter shrinks or moves beside the composer when that space is unavailable. Keep using the original shortcut. No alternate launcher, DOM changes or debugging port are needed. Fast resizing may still show a delay. Client updates can affect positioning and theme controls.
+**How does compatibility mode work?** A Windows helper draws a transparent WebView2 surface over the existing window. Windows UI Automation measures the chat, composer and free space between buttons. The meter shrinks or moves beside the composer when that space is unavailable. The original shortcut needs no DOM changes or debugging port. Fast resizing may still show a delay. Client updates can affect positioning and theme controls.
 
 **Where is the icon?** Open the installer and choose **Start Prism**. If it reports a connection, press **Alt+Shift+P** and adjust **Workspace → Icon right inset**. Source installs can also run `npm run status`. The sign-in option starts Prism when you sign in to Windows. If its WPF render thread fails (`0x88980406`), Prism tries to restart itself once. If the failure repeats within a minute, it stops. You can restart it manually without closing Codex.
 
 ## License and credits
 
-Updated by Xiayuxuann on December 18, 2026 for v0.1.7. This community port improves idle resource use, theme switching, incremental usage reads and installer recovery.
+Updated by Xiayuxuann on December 18, 2026 for v0.1.8. This community port adds an optional embedded launcher, discoverable usage controls and a lightweight vial renderer.
 
 Copyright (C) 2026 RMvdesi and upstream contributors. Modified for Codex Desktop by Xiayuxuann on December 15, 2026. Distributed under [GPL-3.0-only](LICENSE). See [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md) and the [port record](PORT.md) for the upstream revision, source and attribution requirements.

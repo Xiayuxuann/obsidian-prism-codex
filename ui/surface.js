@@ -1,11 +1,14 @@
 // Codex surface adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 'use strict';
-const $ = id => document.getElementById(id);
-const bridge = window.chrome?.webview;
+const embedded=typeof prismMode==='object' ? prismMode : null;
+const $ = id => (embedded?.root || document).getElementById(id);
+const bridge = embedded?.bridge || window.chrome?.webview;
 const send = message => bridge?.postMessage(message);
 const fail = error => send('error:' + String(error));
-window.addEventListener('error', event => fail(event.message + ' ' + event.lineno));
-window.addEventListener('unhandledrejection', event => fail(event.reason));
+if (!embedded) {
+  window.addEventListener('error', event => fail(event.message + ' ' + event.lineno));
+  window.addEventListener('unhandledrejection', event => fail(event.reason));
+}
 const rig = window.__agDualMascotRig;
 const core = window.__agCsRippleCore;
 const icon = (name, size = 18) => window.__agPrismDockHostTrigger.mkIcon(document, name, size);
@@ -20,13 +23,14 @@ const defaults = Object.freeze({
 const key = 'prism.codex.v1';
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(key)) || {}; } catch { localStorage.removeItem(key); }
+if (embedded && !Object.keys(saved).length) saved=embedded.assets.initial;
 const prefs = {...defaults};
 for (const name of Object.keys(defaults)) {
   if (typeof saved[name] === typeof defaults[name]) prefs[name] = saved[name];
 }
 prefs.roster = rig.normalizeMascotValue(prefs.roster, 'quad');
 if (!['zh-CN','en'].includes(prefs.language)) prefs.language=defaults.language;
-const app = document.documentElement;
+const app = embedded?.app || document.documentElement;
 const dock = $('dock');
 const trigger = $('prism');
 const pets = $('companions');
@@ -146,7 +150,7 @@ function locate(viewportResize=false) {
   reportZones();
 }
 function reportZones() {
-  if (!bridge) return;
+  if (!bridge || embedded) return;
   const zones = [];
   function rect(el, dx = 0, dy = dx) {
     const b = el?.getBoundingClientRect();
@@ -185,7 +189,9 @@ function watchCompanions() {
 }
 // Keep the upstream snow scheduler local. Other modules may cache their own frame callbacks.
 function snowRoot() {
-  return {document,performance,MutationObserver,ResizeObserver,
+  const snowDoc=embedded ? {querySelector:s=>embedded.root.querySelector(s),querySelectorAll:s=>embedded.root.querySelectorAll(s),
+    createElement:t=>document.createElement(t),documentElement:app,body:app} : document;
+  return {document:snowDoc,performance,MutationObserver,ResizeObserver,
     get devicePixelRatio(){return devicePixelRatio;},get innerHeight(){return innerHeight;},
     getComputedStyle:window.getComputedStyle.bind(window),
     requestAnimationFrame:window.requestAnimationFrame.bind(window),cancelAnimationFrame:window.cancelAnimationFrame.bind(window),
@@ -203,6 +209,9 @@ function refreshStage() {
   const state = {camp:'gpt', mascot:prefs.roster, winter:prefs.winter, reducedMotion:still};
   if (!stage) stage = rig.mountDualMascotStage(pets, state);
   else stage.setState(state);
+  if (embedded) for (const style of document.head.querySelectorAll('style[data-ag-owned]')) {
+    if (style.id && !$(style.id)) embedded.root.append(style.cloneNode(true));
+  }
   stage.setHabitatPreview(prefs.habitat);
 }
 function syncVisibility(value) {
@@ -310,7 +319,7 @@ function motion(x,y,burst = false) {
   if (localX < 0 || localY < 0 || localX >= pane.w || localY >= pane.h) return;
   const time = performance.now();
   const near=stage && Math.abs(localY-petY-42)<140;
-  if (near && bridge) {
+  if (near && bridge && !embedded) {
     const idle=nearUntil<=time;
     nearUntil=time+500;
     if (idle) watchCompanions();
@@ -331,6 +340,7 @@ function apply(name) {
   still = !prefs.motion || (prefs.reduced && reduceMedia.matches);
   const warm = ['charcoal','alabaster'].includes(prefs.theme);
   const {tone,ink}=themeInk(warm);
+  embedded?.palette(prefs.theme,ink);
   dock.dataset.theme = app.dataset.agCsTheme = dark ? 'dark' : 'light';
   dock.dataset.darkTone = warm ? 'warm' : 'default';
   dock.dataset.motion = app.dataset.agCsMotion = still ? 'off':'ultra';
@@ -385,7 +395,9 @@ let layoutSave;
 function store() {
   clearTimeout(layoutSave);
   layoutSave=null;
-  localStorage.setItem(key, JSON.stringify(prefs));
+  const value=JSON.stringify(prefs);
+  localStorage.setItem(key,value);
+  if (!embedded) send('prefs:'+value);
 }
 function typing(preview=false) {
   if (!pane || (!prefs.typing && !preview)) return;
@@ -432,12 +444,14 @@ if (!bridge) {
   addEventListener('pointermove', e => motion(e.clientX,e.clientY));
   addEventListener('pointerdown',e=>motion(e.clientX,e.clientY,true));
 }
-addEventListener('pointerdown', () => send('drag'),true);
-for (const event of ['pointerup','pointercancel','lostpointercapture']) addEventListener(event, () => send('release'),true);
-addEventListener('blur', () => send('release'));
-addEventListener('resize',viewportChanged);
-reduceMedia.addEventListener('change',()=>apply());
+if (!embedded) {
+  addEventListener('pointerdown', () => send('drag'),true);
+  for (const event of ['pointerup','pointercancel','lostpointercapture']) addEventListener(event, () => send('release'),true);
+  addEventListener('blur', () => send('release'));
+}
+if (!embedded) addEventListener('resize',viewportChanged);
+reduceMedia.addEventListener('change',()=>apply(),embedded ? {signal:embedded.signal}:undefined);
 darkMedia.addEventListener('change',()=>{
   if (prefs.theme==='auto') { apply('theme'); syncThemeControls(); }
-});
-addEventListener('pagehide', () => { if (layoutSave) store(); stage?.dispose(); snowfall?.destroy(); field?.dispose(); glow?.dispose(); clearTimeout(timer); clearTimeout(releaseTimer); clearTimeout(resizeTimer); cancelAnimationFrame(settleFrame); });
+},embedded ? {signal:embedded.signal}:undefined);
+addEventListener('pagehide', () => { if (layoutSave) store(); stage?.dispose(); snowfall?.destroy(); releaseWallpaper(); cancelAnimationFrame(frame);field?.dispose(); glow?.dispose(); clearTimeout(timer); clearTimeout(releaseTimer); clearTimeout(resizeTimer); cancelAnimationFrame(settleFrame); });

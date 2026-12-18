@@ -27,8 +27,9 @@ if (mode==='--status') {
   [pscustomobject]@{daemonAlive=[bool]$daemon;codexWindow=[long]$target.MainWindowHandle;startAtLogin=$startup} | ConvertTo-Json -Compress`;
   const state=JSON.parse(run('powershell.exe',['-NoProfile','-Command',cmd],{stdio:'pipe',env:{...process.env,PRISM_EXE:binary}}));
   const info=installed && state.daemonAlive && existsSync(status)?readFileSync(status,'utf8').trim():'';
-  const parent=Number(info.match(/Ready child=\d+ parent=(\d+)/)?.[1]);
-  console.log(JSON.stringify({installed,...state,attached:!!parent && parent===state.codexWindow,folder,info},null,2));
+  const parent=Number(info.match(/(?:Ready child=\d+|Embedded) parent=(\d+)/)?.[1]);
+  const mode=parent ? (info.includes('Embedded parent=')?'embedded':'overlay'):null;
+  console.log(JSON.stringify({installed,...state,attached:!!parent && parent===state.codexWindow,mode,folder,info},null,2));
 } else if (['--install','--uninstall','--build'].includes(mode)) {
   if(mode!=='--uninstall'||!existsSync(installer)) run('powershell.exe',['-NoProfile','-File',join(root,'build.ps1')]);
   const startup=process.argv.slice(3).filter(a=>['--startup','--no-startup'].includes(a));

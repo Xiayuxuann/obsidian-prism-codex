@@ -7,6 +7,7 @@ let languageResult, languageTimeout;
 let languageCheckedAt=0;
 let effortModule, effortSlider;
 function loadEffortSlider() {
+  if (embedded) return Promise.resolve(window.AntigravityCodexEffortSlider);
   if (!effortModule) effortModule=new Promise((resolve,reject)=>{
     // Mount only the control. The upstream menu observers target another host.
     window.__agCodexEffortSliderDisableAutoBoot=true;
@@ -45,6 +46,8 @@ function wakeVials() {
 }
 function fillVial(canvas, fill, maxTokens) {
   if (!canvas.isConnected || (!open && telemetry.hidden)) return;
+  // Choose the rig's Canvas2D path before mount so opening a small vial needs no GPU program.
+  canvas.getContext('2d');
   const vial=window.__agVialCore.mountPhysicalWaterVial(canvas,{
     isDark:dark,reduceMotion:still,fill,maxTokens,streaming:false,onWake:wakeVials
   });
@@ -100,7 +103,9 @@ function quotaGroup(limit,compact=false) {
   return row;
 }
 function readUsage(force=false) {
-  if (!bridge || pendingModel || usage?.status==='loading' || (!force && Date.now()-lastRequest<120000)) return;
+  // An automatic refresh launches a short-lived app-server, even when quotas require sign-in.
+  const cooldown=usage?.status==='signIn' ? 600000 : usage?.status==='busy' ? 5000 : 120000;
+  if (!bridge || pendingModel || usage?.status==='loading' || (!force && Date.now()-lastRequest<cooldown)) return;
   usage={...usage,status:'loading'};
   lastRequest=Date.now();
   send('usage');
@@ -167,7 +172,7 @@ function modelWidget() {
   loadEffortSlider().then(api=>{
     if (!open || !slider.isConnected) return;
     effortSlider=api.mountCodexEffortSlider({container:slider,seat});
-    const css=$('ag-codex-effort-slider-styles');
+    const css=document.getElementById('ag-codex-effort-slider-styles');
     if (css && !shadow.getElementById(css.id)) shadow.prepend(css.cloneNode(true));
   }).catch(()=>{slider.hidden=true;});
   return form;
@@ -225,7 +230,7 @@ function finishLanguage(language,status) {
 }
 function codexControls() {
   if (tab==='ai' && !modified && !prefs.hideAI) readUsage();
-  section('ai',text('模型与配额','Models & limits'),[
+  if (!prefs.hideAI) section('ai',text('模型与配额','Models & limits'),[
     ['quota','',()=>quotaWidget(),'用量 每周 小时 usage quota'],
     ...(usage?.models?.length ? [['model','',modelWidget,'模型 推理强度 reasoning effort']] : [])
   ]);
@@ -288,7 +293,7 @@ bridge?.addEventListener('message',({data})=>{
     if (data.status==='ok') savedTheme=data.theme;
     if (queuedTheme) {flushTheme();return;}
     if (data.status==='ok') {
-      toast(text('已保存。Codex 未刷新时可重启应用。','Saved. Reopen Codex if its colors are unchanged.'));
+      toast(embedded ? text('已同步 Codex 主题','Codex theme synced') : text('已保存。Codex 未刷新时可重启应用。','Saved. Reopen Codex if its colors are unchanged.'));
     } else {
       update('theme',savedTheme);
       syncThemeControls();
@@ -306,4 +311,4 @@ bridge?.addEventListener('message',({data})=>{
     }
   }
 });
-addEventListener('pagehide',()=>{releaseVials();releaseEffort();});
+addEventListener('pagehide',()=>{clearTimeout(themeTimer);clearTimeout(languageTimeout);releaseVials();releaseEffort();});

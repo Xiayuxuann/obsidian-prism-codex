@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Obsidian Prism for Codex Setup")]
 [assembly: AssemblyProduct("Prism for Codex - Community Port")]
-[assembly: AssemblyVersion("0.1.7.0")]
+[assembly: AssemblyVersion("0.1.8.0")]
 [assembly: AssemblyCopyright("2026 Xiayuxuann. Based on Obsidian Prism by RMvdesi and contributors. GPL-3.0-only.")]
 
 internal static class Setup {
@@ -24,6 +24,34 @@ internal static class Setup {
     static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".gemini", "config", "plugins", "obsidian-prism", "Prism.Windows");
     static readonly string Program = Path.Combine(Folder, "Prism.Windows.exe");
     static readonly string Marker = Path.Combine(Folder, ".prism-codex-managed");
+    static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Codex (Prism).lnk");
+    internal static void ShortcutAt(string path,string program,bool remove) {
+        bool exists=File.Exists(path);
+        if (!exists && remove) return;
+        if (exists && (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) throw new IOException("Unexpected link");
+        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        dynamic link=null;
+        try {
+            link=shell.CreateShortcut(path);
+            if (exists && (!String.Equals((string)link.TargetPath,program,StringComparison.OrdinalIgnoreCase) ||
+                link.Arguments!="--launch" || link.Description!=Signature)) {
+                if (remove) return;
+                throw new IOException(L("同名快捷方式已存在。","Another shortcut already uses this name."));
+            }
+            if (remove) {File.Delete(path);return;}
+            link.TargetPath=program;link.Arguments="--launch";link.Description=Signature;
+            link.WorkingDirectory=Path.GetDirectoryName(program);
+            link.Save();
+        } finally {
+            if (link!=null) Marshal.FinalReleaseComObject(link);
+            Marshal.FinalReleaseComObject(shell);
+        }
+    }
+    static void AddShortcut() {
+        if (!File.Exists(Program) || !File.Exists(Marker) || File.ReadAllText(Marker)!=Signature ||
+            new Version(FileVersionInfo.GetVersionInfo(Program).FileVersion)<new Version(0,1,8,0)) throw new IOException(L("请先安装或更新 Prism。","Install or update Prism first."));
+        ShortcutAt(Shortcut,Program,false);
+    }
     const string LoginKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static readonly string LoginCommand = "\"" + Program + "\"";
     [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr window);
@@ -128,7 +156,7 @@ internal static class Setup {
     static string Deploy(bool remove, bool startup, bool launch) {
         Destination(Path.GetFileName(Marker));
         if (Directory.Exists(Folder) && (!File.Exists(Marker) || File.ReadAllText(Marker) != Signature)) throw new IOException("Unmanaged folder: " + Folder);
-        if (remove && !Directory.Exists(Folder)) { SetLogin(false); return "removed"; }
+        if (remove && !Directory.Exists(Folder)) { SetLogin(false);ShortcutAt(Shortcut,Program,true);return "removed"; }
         string result=remove ? "removed" : null;
         using(var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("prism.zip"))
         using(var zip = new ZipArchive(stream, ZipArchiveMode.Read)) {
@@ -163,6 +191,7 @@ internal static class Setup {
                             result=StartupStatus();
                             if (result=="failed") throw new IOException(L("新版 Prism 未能启动。","The new Prism runtime did not start."));
                         }
+                        if (remove) ShortcutAt(Shortcut,Program,true);
                         SetLogin(!remove && startup);
                     },()=>{if (launched) Stop();},ref keepBackup);
                 } catch {
@@ -188,6 +217,7 @@ internal static class Setup {
             using(var mutex = new Mutex(true,Instance+".Setup",out first)) {
                 if (!first) return 2;
                 if (cli) {
+                    if (args.Length==1 && args[0]=="--shortcut") {AddShortcut();return 0;}
                     if (args[0] != "--install" && args[0] != "--uninstall") return 3;
                     for (int i=1;i<args.Length;i++)
                         if (args[0]!="--install" || (args[i]!="--startup" && args[i]!="--no-startup" && args[i]!="--start")) return 3;
@@ -204,7 +234,7 @@ internal static class Setup {
     static void ShowInstaller() {
         Application.EnableVisualStyles();
         var version=Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
-        var ui = new Form { Text=Name+"  v"+version, Font=new Font("Segoe UI",10), AutoScaleDimensions=new SizeF(96,96), AutoScaleMode=AutoScaleMode.Dpi, ClientSize=new Size(554,354), FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, StartPosition=FormStartPosition.CenterScreen };
+        var ui = new Form { Text=Name+"  v"+version, Font=new Font("Segoe UI",10), AutoScaleDimensions=new SizeF(96,96), AutoScaleMode=AutoScaleMode.Dpi, ClientSize=new Size(554,390), FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, StartPosition=FormStartPosition.CenterScreen };
         var title = new Label { Left=20,Top=16,Width=378,Height=36,Text=Name,Font=new Font("Segoe UI",16,FontStyle.Bold) };
         var language = new ComboBox { Left=404,Top=20,Width=126,DropDownStyle=ComboBoxStyle.DropDownList };
         language.Items.AddRange(new object[]{"简体中文","English"});
@@ -213,10 +243,11 @@ internal static class Setup {
         var source = new Label { Left=22,Top=122,Width=510,Height=23,Text="https://github.com/"+Signature };
         var path = new TextBox { Left=24,Top=152,Width=506,ReadOnly=true,Text=Path.GetDirectoryName(Folder) };
         var login = new CheckBox { Left=24,Top=186,Width=506,Height=28,Checked=StartsAtLogin() };
-        var status = new Label { Left=22,Top=227,Width=510,Height=56 };
-        var install = new Button { Left=348,Top=292,Width=182,Height=39 };
-        var remove = new Button { Left=24,Top=292,Width=125,Height=39 };
-        var launch = new Button { Left=161,Top=292,Width=175,Height=39 };
+        var shortcut = new Button { Left=24,Top=218,Width=506,Height=32 };
+        var status = new Label { Left=22,Top=262,Width=510,Height=60 };
+        var install = new Button { Left=348,Top=328,Width=182,Height=39 };
+        var remove = new Button { Left=24,Top=328,Width=125,Height=39 };
+        var launch = new Button { Left=161,Top=328,Width=175,Height=39 };
         bool busy=false;
         string result=null;
         Action render=()=>{
@@ -229,6 +260,8 @@ internal static class Setup {
             remove.Text=L("卸载","Uninstall"); launch.Text=L("启动 Prism","Start Prism");
             install.Enabled=login.Enabled=language.Enabled=!busy;
             remove.Enabled=launch.Enabled=!busy && installed;
+            shortcut.Enabled=!busy && installed;
+            shortcut.Text=L("在开始菜单添加 Codex (Prism) 内嵌入口 · 实验性","Add Codex (Prism) to Start · Experimental embedded mode");
             switch(result) {
                 case "busy":status.Text=L("正在处理，请稍候…","Working, please wait…");break;
                 case "removed":status.Text=L("已卸载，个人偏好已保留。","Uninstalled. Your preferences were kept.");break;
@@ -264,7 +297,13 @@ internal static class Setup {
             finally { busy=false;render(); }
         };
         install.Click+=action; remove.Click+=action; launch.Click+=action;
-        ui.Controls.AddRange(new Control[]{title,language,info,path,source,login,status,install,remove,launch});
+        shortcut.Click+=(s,e)=>{
+            try {
+                AddShortcut();
+                MessageBox.Show(ui,L("请完全退出 Codex，再从开始菜单打开 Codex (Prism)。首次使用将提示本机调试权限。","Quit Codex, then open Codex (Prism) from Start. The first launch asks about local debugging."),Name);
+            } catch (Exception ex) {MessageBox.Show(ui,ex.Message,Name);}
+        };
+        ui.Controls.AddRange(new Control[]{title,language,info,path,source,login,shortcut,status,install,remove,launch});
         ui.AcceptButton=install;
         render();
         Application.Run(ui);
@@ -283,6 +322,7 @@ internal static class Setup {
         handle.Dispose();
         try {
             string line=File.ReadAllText(Path.Combine(Path.GetDirectoryName(Folder),"Prism.Data","status.txt"));
+            if (System.Text.RegularExpressions.Regex.IsMatch(line,@" Embedded parent=\d+$")) return "attached";
             var match=System.Text.RegularExpressions.Regex.Match(line,@" Ready child=(\d+) parent=(\d+)");
             if (match.Success && GetParent(new IntPtr(Int64.Parse(match.Groups[1].Value))).ToInt64()==Int64.Parse(match.Groups[2].Value)) return "attached";
             if (line.EndsWith(" Waiting for Codex")) return "waiting";

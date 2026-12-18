@@ -10,6 +10,10 @@ internal sealed partial class Prism {
     void Send(object message) {}
     static void Main(string[] args) {
         var source=new Usage(args[0]);
+        if (args.Length==2) {
+            Console.WriteLine(json.Serialize(source.Thread("Test",args[1])));
+            return;
+        }
         if (args.Length==3 && args[2]=="tail") {
             var first=source.Thread("Test");
             System.IO.File.AppendAllText(args[1],new string('x',1200000)+"\n");

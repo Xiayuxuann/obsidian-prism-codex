@@ -44,6 +44,9 @@ test('Windows usage reader rejects duplicate titles and ignores non-usage events
   assert.equal(result.thread.window,4096);
   appendFileSync(index,JSON.stringify({id:id.slice(0,-1)+'6',thread_name:'Test'})+'\n');
   assert.equal(run().thread,null);
+  const routed=key=>JSON.parse(execFileSync(out,[sandbox,key],{encoding:'utf8'}));
+  assert.equal(routed(id).last.total,27);
+  assert.equal(routed(id.slice(0,-1)+'6'),null);
   appendFileSync(index,JSON.stringify({id:id.slice(0,-1)+'6',thread_name:'Renamed'})+'\n');
   assert.equal(run().thread.total.total,3000000001);
 });

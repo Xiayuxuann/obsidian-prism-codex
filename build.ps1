@@ -30,7 +30,7 @@ Copy-Item -LiteralPath "$lib\lib\net462\Microsoft.Web.WebView2.Core.dll", "$lib\
 Copy-Item -LiteralPath "$lib\LICENSE.txt" -Destination "$out\WebView2-LICENSE.txt"
 # Package only runtime files. The build tree may contain screenshots or other local artifacts.
 $files = @('LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','PORT.md','assets/logo.svg',
-    'ui/index.html','ui/surface.js','ui/surface.css','ui/codex.js','ui/modules.js','ui/dock.js','ui/dock.css','ui/studio.js','ui/studio.css',
+    'ui/index.html','ui/embedded.js','ui/surface.js','ui/surface.css','ui/codex.js','ui/modules.js','ui/dock.js','ui/dock.css','ui/studio.js','ui/studio.css',
     'upstream/dual-mascot-rig.js','upstream/ripple-core.js','upstream/vial-core.js','upstream/vendor/effort-slider/upstream-client.js')
 $files += 'holiday-snow-enhancer','mascot-bond-core','mascot-bond-i18n','mascot-codex-ui','mascot-hop-transition','mascot-winter-decor' | ForEach-Object { "upstream/src/runtime/$_.js" }
 $files += 'components.css','host-trigger.js','layout.css','swiss.css','tokens.css','ui-kit.js' | ForEach-Object { "upstream/vendor/prism-dock/dock-$_" }
@@ -41,7 +41,7 @@ foreach ($name in $files) {
 }
 $flags = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', '/win32manifest:windows/prism.manifest')
 $refs = 'WindowsBase','PresentationCore','PresentationFramework','UIAutomationClient','UIAutomationTypes' | ForEach-Object { "/r:$framework\WPF\$_.dll" }
-& $compiler @flags @refs /r:System.Xaml.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.Wpf.dll" "/out:$out\Prism.Windows.exe" windows\CodexWindow.cs windows\Prism.cs windows\RenderRecovery.cs windows\Surface.cs windows\Settings.cs windows\Account.cs windows\Usage.cs windows\Updates.cs
+& $compiler @flags @refs /r:System.Xaml.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.Wpf.dll" "/out:$out\Prism.Windows.exe" windows\CodexWindow.cs windows\Prism.cs windows\RenderRecovery.cs windows\Surface.cs windows\Settings.cs windows\Account.cs windows\Usage.cs windows\Updates.cs windows\Embedded.cs
 if ($LASTEXITCODE) { throw 'Prism build failed.' }
 if ($RuntimeOnly) { return }
 $payload = Join-Path $build 'payload.zip'

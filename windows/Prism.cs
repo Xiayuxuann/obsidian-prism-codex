@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 [assembly: AssemblyTitle("Obsidian Prism for Codex")]
 [assembly: AssemblyProduct("Prism for Codex - Community Port")]
-[assembly: AssemblyVersion("0.1.7.0")]
+[assembly: AssemblyVersion("0.1.8.0")]
 [assembly: AssemblyCopyright("2026 Xiayuxuann. Based on Obsidian Prism by RMvdesi and contributors. GPL-3.0-only.")]
 
 internal sealed partial class Prism {
@@ -24,6 +24,7 @@ internal sealed partial class Prism {
     static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
     static readonly string State = Path.Combine(Root, "..", "Prism.Data");
     static readonly string Downloads = Path.Combine(State, "Updates");
+    static readonly string Preferences = Path.Combine(State,"overlay-preferences.json");
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
     readonly DispatcherTimer watch = new DispatcherTimer();
     readonly DispatcherTimer frame = new DispatcherTimer(DispatcherPriority.Input);
@@ -34,6 +35,13 @@ internal sealed partial class Prism {
     bool attaching;
     static bool verify;
     static EventWaitHandle stop;
+    static EventWaitHandle launch;
+    Embedded embedded;
+    object Renderer { get { return (object)embedded ?? web; } }
+    uint launchId;
+    DateTime launched;
+    DateTime retryAfter;
+    bool fallback;
     static RenderRecovery recovery;
 
     static void Status(string text) {
@@ -50,7 +58,9 @@ internal sealed partial class Prism {
         }
         bool recovering = args.Length == 1 && args[0] == "--recover";
         using (var mutex = new Mutex(false, Instance))
+        using (launch = new EventWaitHandle(false, EventResetMode.AutoReset, Instance + ".Launch"))
         using (stop = new EventWaitHandle(false, EventResetMode.ManualReset, Instance + ".Stop")) {
+            if (args.Length==1 && args[0]=="--launch") launch.Set();
             if (!RenderRecovery.Enter(mutex, recovering)) return;
             try {
                 if (recovering && stop.WaitOne(500)) return;
@@ -82,8 +92,49 @@ internal sealed partial class Prism {
             } finally { mutex.ReleaseMutex(); }
         }
     }
+    static string Localized(string zh,string en) {
+        return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="zh" ? zh:en;
+    }
+    void LaunchEmbedded() {
+        if (launchId!=0 && (DateTime.UtcNow-launched).TotalSeconds<30) return;
+        if (Native.FindCodex()!=IntPtr.Zero) {
+            if (embedded!=null && embedded.Connected) { Native.SetForegroundWindow(host);return; }
+            MessageBox.Show(Localized("Codex 已在运行。请先完全退出，再打开 Codex (Prism)。当前窗口不会被关闭。",
+                "Codex is running. Quit it completely before opening Codex (Prism). Your current window will stay open."),"Codex (Prism)");
+            return;
+        }
+        var consent=Path.Combine(State,"embedded-consent-v1");
+        if (!File.Exists(consent)) {
+            if (MessageBox.Show(Localized("内嵌模式会在本次 Codex 运行期间打开本机调试端口。其他本机程序也可能通过它读取或控制窗口。仅在受信任的电脑上使用。继续并记住选择？",
+                "Embedded mode opens a local debugging port for the lifetime of Codex. Other local programs could read or control the window. Only use this on a trusted PC. Continue and remember this choice?"),
+                "Codex (Prism)",MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK) return;
+            try {File.WriteAllText(consent,"1");} catch (IOException) {} catch (UnauthorizedAccessException) {}
+        }
+        if (Native.FindCodex()!=IntPtr.Zero) return;
+        launched=DateTime.UtcNow;
+        try {launchId=Embedded.Launch();}
+        catch (Exception) {
+            launchId=0;
+            MessageBox.Show(Localized("无法启动内嵌模式，请用原快捷方式打开 Codex。","Embedded launch failed. Open Codex from its original shortcut."),"Codex (Prism)");
+        }
+    }
     async void CheckHost() {
         if (attaching) return;
+        if (launch.WaitOne(0)) {
+            attaching=true;
+            try {LaunchEmbedded();} finally {attaching=false;}
+        }
+        if (embedded!=null) {
+            if (Native.IsWindow(host) && embedded.Connected) {
+                active=Native.GetForegroundWindow()==host && !Native.IsIconic(host);
+                ReadStats();
+                return;
+            }
+            fallback=Native.IsWindow(host);
+            if (fallback) retryAfter=DateTime.UtcNow.AddMilliseconds(Embedded.LeaseMs);
+            Detach();
+        }
+        if (DateTime.UtcNow<retryAfter) return;
         if (child != null && !child.IsDisposed && Native.IsWindow(host)) return;
         if (child != null) Detach();
         if (host!=IntPtr.Zero && Native.IsWindow(host) && (!Native.IsWindowVisible(host) || Native.IsIconic(host))) return;
@@ -96,7 +147,37 @@ internal sealed partial class Prism {
         }
         if (!Native.IsWindowVisible(host) || Native.IsIconic(host)) { Status("Sleeping while Codex is hidden"); return; }
         attaching = true;
-        try { await Attach(); watch.Interval = TimeSpan.FromMilliseconds(900); }
+        try {
+            if (launchId!=0) {
+                uint pid;
+                Native.GetWindowThreadProcessId(host,out pid);
+                var target=launchId;
+                launchId=0;
+                if (pid==target && DateTime.UtcNow-launched<TimeSpan.FromMinutes(2)) {
+                    var renderer=embedded=new Embedded();
+                    try {
+                        string initial=File.Exists(Preferences) && new FileInfo(Preferences).Length<=4096 ? File.ReadAllText(Preferences) : "{}";
+                        await renderer.Connect(pid,launched,Root,initial);
+                        if (renderer!=embedded) return;
+                        ready=true;active=Native.GetForegroundWindow()==host;
+                        watch.Interval=TimeSpan.FromMilliseconds(900);
+                        Status("Embedded parent="+host);
+                        renderer.Listen(msg=>{if(embedded==renderer) EmbeddedMessage(msg);});
+                        return;
+                    } catch (Exception) {
+                        renderer.Dispose();embedded=null;
+                        if (renderer.MountStarted) {
+                            // Let an unacknowledged mount expire before drawing a second interface.
+                            fallback=true;retryAfter=DateTime.UtcNow.AddMilliseconds(Embedded.LeaseMs);
+                            Status("Waiting for renderer cleanup");
+                            return;
+                        }
+                    }
+                }
+                fallback=true;
+            }
+            await Attach(); watch.Interval = TimeSpan.FromMilliseconds(900);
+        }
         catch (Exception ex) { recovery.OnError(ex); Status(ex.ToString()); Detach(); watch.Interval = TimeSpan.FromSeconds(5); }
         finally { attaching = false; }
     }
@@ -165,6 +246,7 @@ internal sealed partial class Prism {
                     "footer,lightRect:light.getBoundingClientRect().toJSON(),petRect:pets.getBoundingClientRect().toJSON(),meterRect:meter.getBoundingClientRect().toJSON(),actors:[...pets.querySelectorAll('.ag-v2-mascot-actor')].map(a=>({...a.getBoundingClientRect().toJSON(),moving:a.dataset.dragging==='1'})),"+
                     "field:field?.mode,glow:glow?.mode,open,tab,quota:usage?.limits?.length,models:usage?.models?.length,account:usage?.status,"+
                     "language:app.lang,nativeLanguage:languageResult,studio:!studio.hidden,meter:!meter.hidden,readings:!!stats,context:contextFill()!=null,popup:!telemetry.hidden,revision,"+
+                    "heat:studio.hidden?0:studio.querySelectorAll('.daily-cell:not(:disabled)').length,vial:contextVial?.engine?.getDebugState()?.rendererMode,statsEnabled,theme:prefs.theme,"+
                     "wavePixels:$('waves').width*$('waves').height,asleep:app.dataset.agCsWinBlur,animating:!!frame,winter:prefs.winter,video:!!$('wall').querySelector('video')})");
             } catch (InvalidOperationException) { return; }
             if (!ready || web != surface) return;
@@ -173,6 +255,7 @@ internal sealed partial class Prism {
     }
     void Detach() {
         frame.Stop();
+        if (embedded!=null) {embedded.Dispose();embedded=null;}
         if (ready) Status("Waiting for Codex");
         ResetInput();
         if (composer != null) composer.Dispose();

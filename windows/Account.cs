@@ -150,13 +150,13 @@ internal sealed partial class Prism {
             Send(new { type=selection==null?"usage":"saved",status="busy" });
             return;
         }
-        var current = web;
+        var current = Renderer;
         accountBusy = true;
         try {
             if (selection == null) {
                 var next = new Account(host);
                 await Task.Run(()=>next.Run());
-                if (web!=current) return;
+                if (Renderer!=current) return;
                 account = next;
                 Send(next.Snapshot());
             } else {
@@ -164,10 +164,10 @@ internal sealed partial class Prism {
                 var config=account;
                 if (pair==null || pair.Length!=2 || config==null || !config.Allows(pair[0],pair[1])) throw new ArgumentException();
                 string result=await Task.Run(()=>config.Run(pair[0],pair[1]));
-                if (web==current) Send(new {type="saved",status=result});
+                if (Renderer==current) Send(new {type="saved",status=result});
             }
         } catch (Exception) {
-            if (web==current) Send(new {type=selection==null?"usage":"saved",status="error"});
+            if (Renderer==current) Send(new {type=selection==null?"usage":"saved",status="error"});
         } finally { accountBusy=false; }
     }
 }

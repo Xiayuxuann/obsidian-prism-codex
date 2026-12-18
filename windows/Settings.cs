@@ -57,7 +57,7 @@ internal sealed partial class Prism {
     }
     async void SaveTheme(string theme) {
         var edits=ThemeEdits(theme);
-        var view=web;
+        var view=Renderer;
         string status="error";
         if (edits!=null && active && !applying) {
             var hwnd=host;
@@ -65,7 +65,7 @@ internal sealed partial class Prism {
                 status=await Task.Run(()=>new Account(hwnd).Run(appearance:edits));
             } catch (Exception) { status="error"; }
         }
-        if (view==web) Send(new {type="themeSaved",theme,status});
+        if (view==Renderer) Send(new {type="themeSaved",theme,status});
     }
     static string ApplyPalette(IntPtr hwnd,AutomationElement root,string[] colors) {
         var radio=WaitFor(hwnd,root,ControlType.RadioButton,colors[0],colors[1]);
@@ -106,7 +106,7 @@ internal sealed partial class Prism {
     async void CheckLanguage(bool force) {
         if (checkingLanguage || applying || !active) return;
         var hwnd=host;
-        var view=web;
+        var view=Renderer;
         var changed=languageChangedAt;
         var cached=account;
         bool fresh=!force && cached!=null && cached.ConfigReadAt>changed && DateTime.UtcNow<cached.ConfigReadAt.AddSeconds(30);
@@ -125,7 +125,7 @@ internal sealed partial class Prism {
         } catch (Exception) { /* Unknown is distinct from a confirmed mismatch. */ }
         finally {
             checkingLanguage=false;
-            if (view==web && !applying && changed==languageChangedAt) Send(new {type="languageState",saved,visible});
+            if (view==Renderer && !applying && changed==languageChangedAt) Send(new {type="languageState",saved,visible});
         }
     }
     static AutomationElement LanguageButton(AutomationElement label) {
@@ -204,11 +204,11 @@ internal sealed partial class Prism {
             return;
         }
         var hwnd=host;
-        var view=web;
+        var view=Renderer;
         string status="error";
         applying=true;
         try {
-            if (Native.GetForegroundWindow()==child.Handle) Native.SetForegroundWindow(hwnd);
+            if (child!=null && Native.GetForegroundWindow()==child.Handle) Native.SetForegroundWindow(hwnd);
             await Task.Delay(100);
             if (Native.GetForegroundWindow()!=hwnd) return;
             var root=await Task.Run(()=>AutomationElement.FromHandle(hwnd));
@@ -234,7 +234,7 @@ internal sealed partial class Prism {
         finally {
             if (language!=null) languageChangedAt=DateTime.UtcNow;
             applying=false;
-            if (view==web) Send(new {type="settings",theme,language,status});
+            if (view==Renderer) Send(new {type="settings",theme,language,status});
         }
     }
 }
