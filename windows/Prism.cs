@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 [assembly: AssemblyTitle("Obsidian Prism for Codex")]
 [assembly: AssemblyProduct("Prism for Codex - Community Port")]
-[assembly: AssemblyVersion("0.1.5.0")]
+[assembly: AssemblyVersion("0.1.6.0")]
 [assembly: AssemblyCopyright("2026 Xiayuxuann. Based on Obsidian Prism by RMvdesi and contributors. GPL-3.0-only.")]
 
 internal sealed partial class Prism {
@@ -23,6 +23,7 @@ internal sealed partial class Prism {
     const string Instance = @"Local\ObsidianPrism.Codex";
     static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
     static readonly string State = Path.Combine(Root, "..", "Prism.Data");
+    static readonly string Downloads = Path.Combine(State, "Updates");
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
     readonly DispatcherTimer watch = new DispatcherTimer();
     readonly DispatcherTimer frame = new DispatcherTimer(DispatcherPriority.Input);
@@ -54,6 +55,10 @@ internal sealed partial class Prism {
             try {
                 if (recovering && stop.WaitOne(500)) return;
                 Directory.CreateDirectory(State);
+                if (Directory.Exists(Downloads)) {
+                    var started=DateTime.UtcNow;
+                    Task.Delay(12000).ContinueWith(t=>PrismRelease.Clean(Downloads,started));
+                }
                 recovery = new RenderRecovery(recovering, stop, Status);
                 AppDomain.CurrentDomain.UnhandledException += (s,e) => {
                     recovery.OnError(e.ExceptionObject as Exception);

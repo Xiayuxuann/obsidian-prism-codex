@@ -1,4 +1,4 @@
-// Codex port tests modified 2026-12-17 by Xiayuxuann. GPL-3.0-only.
+// Codex port tests modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {readFileSync,existsSync}=require('node:fs');
@@ -35,7 +35,7 @@ test('installer, runtime, manifest and Dock identify the same release',()=>{
     assert.ok(readFileSync(file,'utf8').includes(`AssemblyVersion("${version}.0")`),file);
   }
   assert.ok(readFileSync('windows/prism.manifest','utf8').includes(`version="${version}.0"`));
-  assert.ok(readFileSync('ui/dock.js','utf8').includes(`Obsidian Prism for Codex ${version}`));
+  assert.ok(readFileSync('ui/dock.js','utf8').includes(`const prismVersion='${version}'`));
 });
 
 test('GPL, credits, original mark and third-party notices are intact',()=>{

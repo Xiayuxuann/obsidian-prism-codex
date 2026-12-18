@@ -1,5 +1,9 @@
 // Codex surface adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
 using System;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
 
@@ -18,6 +22,50 @@ internal sealed partial class Prism {
     IntPtr locationHook;
     Native.LocationHandler onLocation;
     bool positioning;
+    PrismRelease available;
+    string updateStatus="idle";
+    int updatePercent;
+    bool updateBusy;
+    void ReportUpdate(string status,int percent=0) {
+        updateStatus=status;
+        updatePercent=percent;
+        Send(new { type="update", status, percent, tag=available==null ? null : available.Tag });
+    }
+    async void RunUpdate(bool install) {
+        if (updateBusy || (install && available==null)) return;
+        updateBusy=true;
+        try {
+            if (!install) {
+                available=null;
+                ReportUpdate("checking");
+                var version=typeof(Prism).Assembly.GetName().Version;
+                available=await Task.Run(()=>PrismRelease.Check(version));
+                ReportUpdate(available==null ? "current" : "available");
+            } else {
+                var release=available;
+                available=null;
+                ReportUpdate("downloading");
+                IProgress<int> progress=new Progress<int>(p=>{
+                    if (updateStatus=="downloading") ReportUpdate(p==100 ? "installing" : "downloading",p);
+                });
+                await Task.Run(()=>release.Install(Downloads,progress.Report));
+                ReportUpdate("idle");
+            }
+        } catch (WebException ex) {
+            using (var response=ex.Response as HttpWebResponse) {
+                int code=response==null ? 0 : (int)response.StatusCode;
+                ReportUpdate(code==403 || code==429 ? "limited" : "network");
+            }
+        } catch (InvalidDataException) { ReportUpdate("invalid"); }
+          catch (Exception) { ReportUpdate(install ? "failed" : "network"); }
+        finally { updateBusy=false; }
+    }
+    void OpenProject(bool notes) {
+        if (notes && available==null) return;
+        try {
+            using (Process.Start(new ProcessStartInfo(notes ? available.Notes : PrismRelease.Project) { UseShellExecute=true })) {}
+        } catch (Exception) { Send(new {type="linkFailed"}); }
+    }
     void FollowHost() {
         uint pid;
         uint uiThread = Native.GetWindowThreadProcessId(host, out pid);
@@ -51,6 +99,7 @@ internal sealed partial class Prism {
             ready = true;
             Status("Ready child=" + child.Handle + " parent=" + Native.GetParent(child.Handle));
             Send(new { type = "active", value = active, hidden=!shown });
+            if (updateStatus!="idle") ReportUpdate(updateStatus,updatePercent);
             Bounds();
             Update();
             if (verify) VerifySurface();
@@ -71,6 +120,12 @@ internal sealed partial class Prism {
         else if (msg.StartsWith("syncAppearance:")) OpenSettings("appearance",msg.Substring(15));
         else if (msg=="checkLanguage" || msg=="refreshLanguage") CheckLanguage(msg=="refreshLanguage");
         else if (msg=="language:zh-CN" || msg=="language:en") OpenSettings("general",null,msg.Substring(9));
+        else if (msg=="update:check" || msg=="update:install") {
+            if (active) RunUpdate(msg=="update:install");
+            else ReportUpdate(updateStatus,updatePercent);
+        }
+        else if (msg=="update:dismiss" && !updateBusy) { available=null; updateStatus="idle"; }
+        else if (active && (msg=="github" || msg=="update:notes")) OpenProject(msg=="update:notes");
         else if (msg == "stop") stop.Set();
         else if (msg.StartsWith("error:")) Status(msg.Substring(0,Math.Min(360,msg.Length)));
     }

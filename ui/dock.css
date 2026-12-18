@@ -1,4 +1,4 @@
-/* Codex Dock modified 2026-12-17 by Xiayuxuann. GPL-3.0-only. */
+/* Codex Dock modified 2026-12-18 by Xiayuxuann. GPL-3.0-only. */
 :host { --dock-titlebar-inset:32px; --radius-group:8px; --ag-prism-rim-gradient:linear-gradient(90deg,transparent,#579df3,#ae84cd,#f6bd64,#56c5af,transparent) }
 :host([data-theme=dark]) {
   color-scheme:dark;
@@ -37,6 +37,16 @@ select { max-width:60% }
 option { background:var(--swiss-canvas); color:var(--ink-primary) }
 .action:hover, .action[aria-pressed=true] { background:var(--swiss-qpill-hover); border-color:var(--ink-muted) }
 .action:disabled { opacity:.4; cursor:default }
+.release { display:grid; gap:6px; width:100%; min-width:0; font-size:12px; color:var(--ink-secondary); font-variant-numeric:tabular-nums }
+.release-version { margin-right:auto }
+.release .action { padding:4px 8px; font-size:11.5px; min-height:26px }
+.release .action:disabled { opacity:.8 }
+.release-notes { color:var(--ag-prism-accent); text-decoration:underline; text-underline-offset:3px }
+.project-star { display:grid; place-items:center; width:26px; height:26px; color:var(--ink-muted); border-radius:6px; flex:none }
+.project-star svg { width:20px; height:20px }
+.project-star:is(:hover,:focus-visible) { background:var(--swiss-qpill-hover); color:var(--ink-primary) }
+.project-star:is(:hover,:focus-visible) svg { fill:#f6bd64; stroke:#b87918 }
+.release progress { width:100%; min-width:0; height:4px; accent-color:var(--ag-prism-accent) }
 .dock-resize-handle { left:0; touch-action:none }
 input[type=range] { accent-color:var(--ink-primary); width:100%; margin:0; height:16px; cursor:ew-resize }
 output { font:11px var(--font-mono); color:var(--ink-secondary); font-variant-numeric:tabular-nums }

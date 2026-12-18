@@ -1,6 +1,6 @@
 {
   "name": "obsidian-prism-codex",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Independent Windows community port of Obsidian Prism for Codex Desktop",
   "private": true,
   "license": "GPL-3.0-only",

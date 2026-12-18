@@ -143,6 +143,76 @@ function commands(keys, list) {
     return row;
   },list.flat().filter(v=>typeof v==='string').join(' ')];
 }
+const prismVersion='0.1.6';
+let releaseState={status:'idle'};
+function releaseControls() {
+  const {status,tag,percent}=releaseState;
+  const box=el('div','release');
+  const row=el('div','row-actions');
+  const star=button(text('在 GitHub 上为项目点 Star','Star this project on GitHub'),()=>{
+    if (bridge) send('github');
+    else window.open('https://github.com/Xiayuxuann/obsidian-prism-codex','_blank','noopener,noreferrer');
+  },'project-star','ai'); // Reuse the Dock's five-point star glyph.
+  row.append(el('span','release-version','Prism v'+prismVersion));
+  const messages={
+    network:text('无法连接 GitHub，请检查网络。','Could not reach GitHub. Check your connection.'),
+    limited:text('GitHub 请求过多，请稍后重试。','GitHub rate limit reached. Try again later.'),
+    invalid:text('版本或文件校验失败，已停止更新。','Release verification failed. Update stopped.'),
+    failed:text('安装未完成，请重试或手动更新。','Installation did not finish. Retry or update manually.')
+  };
+  const note=el('div','ctrl-desc',messages[status]);
+  note.setAttribute('role','status');
+  if (status==='available') {
+    const notes=button(text('版本说明','Release notes'),()=>send('update:notes'),'release-notes');
+    notes.textContent=tag;
+    row.append(notes);
+    const install=button(text('下载并安装','Install update'),e=>{
+      if (e.detail>1) return;
+      e.currentTarget.disabled=true;
+      send('update:install');
+    });
+    note.append(text('安装包未签名。保留设置，仅重启 Prism。','Unsigned installer. Keeps settings and restarts only Prism.'));
+    const actions=el('div','row-actions');
+    actions.append(install,button(text('稍后','Later'),()=>{
+      send('update:dismiss');
+      releaseState={status:'idle'};box.replaceWith(releaseControls());
+    }));
+    box.append(row,note,actions);
+  } else {
+    const busy={checking:text('检查中…','Checking…'),downloading:percent+'%',installing:text('安装中…','Installing…')};
+    const label=messages[status] ? text('重试','Retry'):text('检查更新','Check for updates');
+    const check=button(busy[status] || label,e=>{
+      e.currentTarget.disabled=true;
+      send('update:check');
+    });
+    check.disabled=!!busy[status];
+    if (status==='current') {
+      check.textContent=text('已是最新版','Up to date');
+      check.setAttribute('aria-label',check.textContent+' · '+label);
+    }
+    if (bridge) row.append(check);
+    box.append(row);
+    if (messages[status]) box.append(note);
+    if (status==='downloading') {
+      const bar=el('progress');bar.max=100;bar.value=percent;
+      bar.setAttribute('aria-label',text('下载进度','Download progress'));box.append(bar);
+    }
+  }
+  row.append(star);
+  return box;
+}
+bridge?.addEventListener('message',({data})=>{
+  if (data.type==='linkFailed') return toast(text('无法打开浏览器','Could not open the browser'));
+  if (data.type!=='update') return;
+  releaseState=data;
+  const box=open && main.querySelector('.release');
+  if (!box) return;
+  const bar=box.querySelector('progress');
+  if (bar && data.status==='downloading') {
+    bar.value=data.percent;
+    box.querySelector('.action').textContent=data.percent+'%';
+  } else box.replaceWith(releaseControls());
+});
 function themePalette() {
   const palette=el('div','palette');palette.style.width='100%';
   for (const [value, zh, en, bg, side, fg] of [
@@ -222,14 +292,17 @@ function renderBody() {
     check('pause','失焦时暂停','Pause on blur')
   ]);
   section('system',text('模块管理','Modules'),[check('hideWallpaper','隐藏壁纸模块','Hide wallpaper'),check('hideMascot','隐藏桌宠模块','Hide mascots'),check('hideAI','隐藏 AI 模块','Hide AI')]);
-  section('system',text('维护','Maintenance'),[commands('reset',[
-    ['重置 Prism','Reset Prism',()=>{const previous={...prefs};restore({...defaults,theme:prefs.theme});toast(text('设置已重置','Restored defaults'),()=>restore(previous));}],
-    ['退出 Prism','Quit Prism',()=>send('stop')]
-  ])]);
+  section('system',text('维护','Maintenance'),[
+    ['release','',releaseControls,'检查更新 升级 版本 星标 update version github star'],
+    commands('reset',[
+      ['重置 Prism','Reset Prism',()=>{const previous={...prefs};restore({...defaults,theme:prefs.theme});toast(text('设置已重置','Restored defaults'),()=>restore(previous));}],
+      ['退出 Prism','Quit Prism',()=>send('stop')]
+    ])
+  ]);
   if (!main.childElementCount) main.append(el('div','empty',text('没有匹配的设置','No matching settings')));
   const credits=el('footer','credits');
   const logo=el('img'); logo.src='../assets/logo.svg';logo.alt='';
-  credits.append(logo,el('strong','', 'Obsidian Prism for Codex 0.1.5'),el('br'),text('独立社区移植版','Independent community port')+' · GPL-3.0-only',el('br'),
+  credits.append(logo,el('strong','','Obsidian Prism for Codex '+prismVersion),el('br'),text('独立社区移植版','Independent community port')+' · GPL-3.0-only',el('br'),
     text('原作 Obsidian Prism · RMvdesi 与上游贡献者','Based on Obsidian Prism by RMvdesi and contributors'),el('br'), 'https://github.com/RMvdesi/obsidian-prism');
   if (tab==='system') credits.append(el('br'),'https://github.com/Xiayuxuann/obsidian-prism-codex',el('br'),text('由 Xiayuxuann 移植 · 无官方背书','Port by Xiayuxuann · Unofficial'), ' · 2026-12-18');
   main.append(credits);

@@ -136,6 +136,66 @@ async function checkResize(browser) {
   assert.deepEqual(errors,[]);
   await page.close();
 }
+async function checkUpdates(browser) {
+  const page=await browser.newPage({viewport:{width:980,height:720},colorScheme:'dark'});
+  page.setDefaultTimeout(5000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{
+    window.events=[];
+    const webview=window.chrome.webview=new EventTarget();
+    webview.postMessage=m=>events.push(m);
+    window.fromHost=data=>webview.dispatchEvent(new MessageEvent('message',{data}));
+  });
+  await page.goto(base);
+  await page.evaluate(()=>fromHost({type:'active',value:true}));
+  await page.locator('#prism').click();
+  await page.locator('.rail-btn[data-icon=system]').click();
+  const panel=page.locator('.release');
+  const send=(status,percent=0)=>page.evaluate(({status,percent})=>fromHost({type:'update',tag:'v0.10.0',status,percent}),{status,percent});
+  const actions=()=>page.evaluate(()=>events.filter(m=>m==='github'||m.startsWith('update:')));
+  const button=name=>panel.getByRole('button',{name});
+  await panel.scrollIntoViewIfNeeded();
+  assert.deepEqual(await actions(),[]);
+  assert.ok((await panel.boundingBox()).height<=28);
+  assert.equal(await panel.locator('.project-star').textContent(),'');
+  assert.equal(await panel.locator('.project-star svg').count(),1);
+  await panel.locator('.project-star').click();
+  assert.deepEqual(await actions(),['github']);
+  await panel.locator('xpath=../..').screenshot({path:'build/maintenance.png'});
+  await button('检查更新').evaluate(b=>{b.click();b.click();});
+  await send('checking');
+  assert.ok(await button('检查中').isDisabled());
+  await send('current');
+  assert.match(await panel.innerText(),/已是最新版/);
+  assert.ok((await panel.boundingBox()).height<=28);
+  await button('检查更新').click();
+  await send('available');
+  await button('版本说明').click();
+  await button('稍后').click();
+  assert.deepEqual(await actions(),['github','update:check','update:check','update:notes','update:dismiss']);
+  await button('检查更新').click();
+  await send('available');
+  await page.locator('[data-pref=language] select').selectOption('en');
+  await page.setViewportSize({width:320,height:680});
+  assert.match(await panel.innerText(),/Unsigned installer/);
+  await panel.locator('xpath=../..').screenshot({path:'build/update-en.png'});
+  await button('Install update').evaluate(b=>{b.click();b.click();});
+  assert.equal((await actions()).filter(m=>m==='update:install').length,1);
+  await send('downloading',8);await send('downloading',77);
+  assert.equal(await panel.locator('progress').evaluate(p=>p.value),77);
+  assert.match(await panel.innerText(),/77%/);
+  for (const status of ['invalid','network','limited','failed']) {
+    await send(status);
+    assert.ok(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth && main.scrollWidth<=main.clientWidth+1));
+    await button('Retry').click();
+  }
+  await send('installing');
+  assert.ok(await button('Installing').isDisabled());
+  assert.deepEqual(errors,[]);
+  console.log('PASS Updates: manual check, Star, notes, defer, duplicate clicks, progress, retry and compact bilingual layout');
+  await page.close();
+}
 async function checkHost(browser) {
   const page=await browser.newPage({viewport:{width:1400,height:900},deviceScaleFactor:1.5});
   page.setDefaultTimeout(6000);
@@ -460,6 +520,6 @@ async function check(browser,width) {
 (async()=>{
   mkdirSync('build',{recursive:true});
   const browser=await chromium.launch({channel:'msedge',headless:true});
-  try {await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
+  try {await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
   finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

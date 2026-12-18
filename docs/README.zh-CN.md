@@ -95,6 +95,14 @@ npm run status
 
 ### 更新与卸载
 
+从 **v0.1.6** 起，打开 Prism 控制坞，进入 **系统 → 维护 → 检查更新**。发现新版后，点击新版本号可查看发布说明，点击「下载并安装」即可升级。只重启 Prism，不关闭 Codex，原有偏好、壁纸和登录自启动设置都会保留。旁边的小星标可打开 GitHub 项目主页。
+
+**还在用 v0.1.5 或更早版本？** 先运行一次[最新版安装器](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)，选择「更新 / 修复」，以后就能在控制坞内直接更新。
+
+Prism 只在手动检查时向 GitHub 查询最新正式版，确认安装后才下载安装包。启动前核对文件大小、GitHub 提供的 SHA-256 和安装器内的版本号。校验可确认文件完整性，不能替代发布者签名。安装包暂未签名，Windows 可能会提示确认。
+
+从源码更新也可以使用以下命令：
+
 ```powershell
 git pull --ff-only
 npm run install:plugin
@@ -112,6 +120,6 @@ npm run install:plugin
 
 ## 许可与致谢
 
-Xiayuxuann 于 2026 年 12 月 18 日更新了社区移植版 v0.1.5。这个版本减少了空闲绘制和用量扫描的内存分配，并分别核对 Codex 保存的语言与桌面实际显示的语言。
+Xiayuxuann 于 2026 年 12 月 18 日更新了社区移植版 v0.1.6，在控制坞中增加了手动更新功能和小型 GitHub 星标入口。
 
 Copyright (C) 2026 RMvdesi 与上游贡献者。Xiayuxuann 于 2026 年 12 月 15 日修改并移植到 Codex Desktop。项目按 [GPL-3.0-only](../LICENSE) 发布，详见 [作者声明](../NOTICE)、[第三方许可](../THIRD_PARTY_NOTICES.md) 和 [移植记录](../PORT.md)。

@@ -95,6 +95,14 @@ The build downloads the pinned WebView2 SDK from NuGet and verifies its SHA-256.
 
 ### Update and uninstall
 
+From **v0.1.6**, open the Prism Dock and go to **System → Maintenance → Check for updates**. Select the new version number to read the release notes, then choose **Install update**. Only Prism restarts. Your Codex window, preferences, wallpaper and sign-in setting stay in place. The small star opens the project on GitHub.
+
+**On v0.1.5 or earlier?** Run the [latest installer](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe) once and choose **Update / repair** to get the button.
+
+Checks are manual. Prism requests the latest stable release from GitHub and downloads the installer only after confirmation. It checks the size, GitHub-provided SHA-256 and embedded installer version before launch. This verifies integrity, not publisher identity. Windows may prompt because the installer is unsigned.
+
+To update a source checkout instead:
+
 ```powershell
 git pull --ff-only
 npm run install:plugin
@@ -112,6 +120,6 @@ To remove Prism and its startup entry, run `npm run uninstall:plugin`. The insta
 
 ## License and credits
 
-Updated by Xiayuxuann on December 18, 2026 for v0.1.5. This community port reduces idle rendering and usage scan allocations, and checks the actual desktop language separately from the saved preference.
+Updated by Xiayuxuann on December 18, 2026 for v0.1.6. This community port adds on-demand installer updates and a compact GitHub shortcut to the Dock.
 
 Copyright (C) 2026 RMvdesi and upstream contributors. Modified for Codex Desktop by Xiayuxuann on December 15, 2026. Distributed under [GPL-3.0-only](LICENSE). See [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md) and the [port record](PORT.md) for the upstream revision, source and attribution requirements.
