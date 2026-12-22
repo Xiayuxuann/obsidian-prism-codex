@@ -1,5 +1,7 @@
 # Port and attribution record
 
+**2026-12-22, incremental dashboard and idle rendering (unreleased).** Xiayuxuann updated the shared renderer, Windows and macOS usage readers and regression tests. Both readers reuse unchanged history snapshots. Home preserves daily cells, model shares and focused controls, and rolls the calendar over independently of the account refresh cooldown. The composer and its detail view update individual fields and resize the vial without waiting for another sample. Explicit Stop clicks suppress completion effects. Unlit habitats no longer need a sampling timer in embedded mode. Fully transparent video wallpapers pause. No upstream assets or license terms changed.
+
 **2026-12-22, v0.1.9 embedded input.** Xiayuxuann updated the shared renderer and tests to reuse scroll and typing recovery timers and dispatch a single pointer exit when leaving the conversation. No upstream files changed.
 
 **2026-12-22, v0.1.9 adaptive renderer.** Xiayuxuann updated the shared renderer, settings, meter, Windows usage reader, tests and guides. The port now paces effects around scroll and composition, skips redundant history searches, stops stale Home log reads and estimates output rate from existing counters. The previously adapted `upstream/dual-mascot-rig.js` now accepts per-kind winter selections and the adapter drives its existing work pose. No new upstream graphics or third-party code were added.

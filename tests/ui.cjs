@@ -285,6 +285,7 @@ async function checkResize(browser) {
 async function checkUsageRecovery(browser) {
   const page=await browser.newPage({viewport:{width:1380,height:900},deviceScaleFactor:1.5});
   page.setDefaultTimeout(4000);
+  await page.clock.install();
   await page.addInitScript(()=>{
     localStorage.setItem('prism.codex.v1',JSON.stringify({hideAI:true,dashboard:true,meter:true,localStats:true,accent:'iris'}));
     const webview=window.chrome.webview=new EventTarget();
@@ -333,6 +334,64 @@ async function checkUsageRecovery(browser) {
   assert.equal(await peak.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(239, 181, 101)');
   await page.evaluate(()=>update('theme','crystal'));
   assert.equal(await peak.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(150, 88, 23)');
+  const reuse=await page.evaluate(()=>{
+    const days=[...studio.querySelectorAll('.daily-cell')];
+    const today=days.at(-1),yesterday=days.at(-2);
+    const retained=()=>days.filter(cell=>cell.isConnected).length;
+    today.focus();today.click();
+    const clicked=retained();
+    fromHost({type:'active',value:false});fromHost({type:'active',value:true});
+    const focused=retained();
+    const obs=new MutationObserver(()=>{});
+    obs.observe(studio.querySelector('.daily'),{subtree:true,attributes:true});
+    fromHost({type:'stats',revision:2,stats:{count:2,days:[
+      {date:yesterday.dataset.day,model:'Small',tokens:100},
+      {date:today.dataset.day,model:'Large',tokens:400}
+    ]}});
+    const touched=new Set(obs.takeRecords().map(r=>r.target)).size;obs.disconnect();
+    const updated=retained();
+    const result={clicked,focused,updated,touched,focus:document.activeElement===today,
+      selected:today.getAttribute('aria-pressed'),total:studio.querySelector('.metric b').textContent,
+      level:yesterday.dataset.level,enabled:!yesterday.disabled,title:today.title.includes('Large')};
+    yesterday.click();
+    result.next=studio.querySelector('.metric b').textContent;
+    result.previous=today.getAttribute('aria-pressed');
+    studio.querySelector('.clear-day')?.click();
+    result.cleared=studio.querySelector('.metric b').textContent;
+    return result;
+  });
+  console.log('Heatmap reuse:',reuse);
+  assert.deepEqual(reuse,{clicked:182,focused:182,updated:182,touched:2,focus:true,selected:'true',
+    total:'400',level:'2',enabled:true,title:true,next:'100',previous:'false',cleared:'500'});
+  const summary=await page.evaluate(()=>{
+    const today=studio.querySelector('.daily-cell:last-child'), yesterday=today.previousElementSibling;
+    today.click();
+    const stable=[...studio.querySelectorAll('.metric b,.share-row progress,.clear-day')];
+    yesterday.click();
+    const share=studio.querySelector('.share-row');
+    const switched={retained:stable.filter(n=>n.isConnected).length,model:share.querySelector('span').textContent,
+      label:share.querySelector('progress').getAttribute('aria-label'),date:studio.querySelector('.clear-day').title,
+      title:studio.querySelector('.metric').title,rows:studio.querySelectorAll('.share-row').length};
+    fromHost({type:'usage',status:'ok',model:'New',plan:'Pro',limits:[{name:'New',primary:{used:30,minutes:300}}]});
+    switched.quota=studio.querySelector('.quota-window progress').value;
+    switched.selected=yesterday.getAttribute('aria-pressed');
+    switched.intro=studio.querySelector('.studio-intro strong').textContent;
+    fromHost({type:'usage',status:'signIn',limits:[]});
+    switched.unavailable=!studio.querySelector('.quota-group');
+    studio.querySelector('.clear-day').click();
+    switched.shares=[...studio.querySelectorAll('.share-row progress')].map(p=>p.value);
+    return switched;
+  });
+  assert.deepEqual(summary,{retained:6,model:'Small',label:'Small',date:(await page.locator('.daily-cell').nth(-2).getAttribute('data-day')).slice(5)+' ×',
+    title:'100',rows:1,quota:70,selected:'true',intro:'New',unavailable:true,shares:[.8,.2]});
+  const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
+  await page.clock.setFixedTime(tomorrow);
+  await page.evaluate(()=>{lastRequest=Date.now();});
+  await page.clock.fastForward(30000);
+  assert.equal(await page.evaluate(()=>usage.status),'signIn','Rolling over the calendar must respect account cooldown');
+  assert.equal(await page.locator('.daily-cell').last().getAttribute('data-day'),await page.evaluate(()=>localDate(new Date())));
+  assert.ok(await page.locator('.daily-cell').last().isDisabled(),'Start tomorrow with an empty cell');
+  await page.clock.setFixedTime(new Date());
   await page.evaluate(()=>{
     fromHost({...homeLayout,revision:3,home:false,composer:{x:510,y:806,w:640,h:32}});
     fromHost({type:'stats',revision:3,stats:{last:{input:200,cached:100,total:218},window:1000}});
@@ -347,8 +406,24 @@ async function checkUsageRecovery(browser) {
   assert.ok(await page.locator('#telemetry').isVisible());
   assert.equal(await page.evaluate(()=>contextVial.engine.getDebugState().rendererMode),'2d');
   assert.ok(await page.locator('.context-vial').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v)));
+  const resizeVial=await page.evaluate(()=>[280,900].map(w=>{
+    fromHost({type:'layout',revision:3,home:false,thread:{x:280,y:60,w,h:840},composer:{x:300,y:806,w:w-40,h:32}});
+    return [!telemetry.hidden,vials.length,!!telemetry.querySelector('.context-vial')];
+  }));
+  assert.deepEqual(resizeVial,[[true,0,false],[true,1,true]],'Adapt the open vial immediately, without waiting for another usage sample');
   await page.evaluate(()=>readUsage(true));
   assert.equal(await page.evaluate(()=>usage.status),'loading','Manual refresh must still work');
+  const playback=await page.evaluate(()=>{
+    const video=document.createElement('video');
+    $('wall').append(video);
+    prefs.wallpaper=true;
+    let paused=true;
+    Object.defineProperty(video,'paused',{get:()=>paused});
+    video.play=async()=>{paused=false;};video.pause=()=>{paused=true;};
+    const sample=opacity=>{update('opacity',opacity);return paused;};
+    return [sample(14),sample(0),sample(20)];
+  });
+  assert.deepEqual(playback,[false,true,false],'Do not play a fully transparent wallpaper');
   await page.close();
   console.log('PASS Usage recovery: opt-in, heatmap without account quota and lightweight vial');
 }
@@ -543,6 +618,21 @@ async function checkHost(browser) {
   await page.screenshot({path:'build/context-vial.png'});
   const popupBounds=await popup.boundingBox();
   assert.ok(popupBounds.y+popupBounds.height<764);
+  const liveReading=await popup.evaluate(root=>{
+    const sample=root.querySelector('.sample');
+    sample.focus();
+    const stable=[...root.querySelectorAll('.context-vial,.metric b,.cache-bar progress,.account-block,.close')];
+    const fields=[...meter.querySelectorAll('.meter-copy b,.meter-copy small,.meter-cache b')];
+    fromHost({type:'stats',stats:{...stats,last:{...stats.last,total:6500,cached:1000}}});
+    const result={focused:document.activeElement===sample,retained:stable.filter(n=>n.isConnected).length,
+      level:root.querySelector('.context-vial').title,hit:root.querySelector('.metric b').textContent,
+      fields:fields.filter(n=>n.isConnected).map(n=>n.textContent),
+      cached:root.querySelector('.cache-bar progress').value};
+    fromHost({type:'stats',stats:{...stats,last:{...stats.last,total:5000,cached:3000}}});
+    return result;
+  });
+  assert.deepEqual(liveReading,{focused:true,retained:9,level:'上下文用量 · 65%',hit:'25%',cached:1000,
+    fields:['25%','上下文 65%','缓存 25%']});
   await popup.locator('.sample').click();
   assert.match(await popup.innerText(),/50%/);
   assert.equal(await page.evaluate(()=>vials.length),1);
@@ -564,6 +654,7 @@ async function checkHost(browser) {
   }
   assert.match(await meter.innerText(),/5h 82%[\s\S]*7d 21%[\s\S]*50%/);
   await meter.screenshot({path:'build/inline-meter.png'});
+  const stable=await meter.evaluateHandle(el=>[...el.querySelectorAll('.meter-limits b,.meter-cache b,.meter-copy b,.meter-copy small')]);
   const rates=await page.evaluate(()=>{
     const layout=running=>fromHost({type:'layout',thread,composer:editor,box:composerBox,footer,running});
     const sample=(output,now)=>{
@@ -578,6 +669,8 @@ async function checkHost(browser) {
   });
   assert.doesNotMatch(rates[0],/TPS/);
   assert.match(rates[1],/42\.5 TPS/);
+  assert.equal(await stable.evaluate(nodes=>nodes.filter(n=>n.isConnected).length),5,'TPS changes must not rebuild limits, context or cache');
+  await stable.dispose();
   assert.doesNotMatch(rates[2]+rates[3],/TPS/,'No estimate across counter resets or long gaps');
   assert.match(await meter.innerText(),/42\.5 TPS/);
   assert.ok(await meter.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -623,7 +716,10 @@ async function checkHost(browser) {
     return Array.from(root.querySelectorAll('.daily-cell')).every(el=>getComputedStyle(el).backgroundColor===colors[el.dataset.level]);
   }),'Every day uses the same shade as its legend entry');
   await studio.screenshot({path:'build/home-heat.png'});
+  const accountNodes=await studio.evaluateHandle(root=>[root.querySelector('.studio-intro strong'),root.querySelector('.quota-group'),root.querySelector('.quota-more')]);
   await studio.locator('.daily-cell').last().click();
+  assert.ok(await accountNodes.evaluate(nodes=>nodes.every(node=>node?.isConnected)),'Selecting a date must preserve model and quota controls');
+  await accountNodes.dispose();
   assert.equal(await studio.locator('.metric b').first().innerText(),'3k');
   assert.equal(await studio.locator('.share-row').count(),2);
   assert.equal(await studio.locator('.share-row small').first().innerText(),'77%');
@@ -700,6 +796,13 @@ async function checkHost(browser) {
   assert.equal(await studio.locator('.studio-effort').innerText(),'推理 · 超高');
   await studio.locator('[data-view=quota]').click();
   assert.equal(await studio.locator('progress').count(),2);
+  assert.ok(await studio.evaluate(root=>{
+    const tab=root.querySelector('[data-view=quota]'),bar=root.querySelector('progress');
+    tab.focus();
+    fromHost({type:'stats',revision:5,stats:{...stats,count:12}});
+    fromHost({type:'active',value:false});fromHost({type:'active',value:true});
+    return document.activeElement===tab && bar.isConnected;
+  }),'Local history and refocus must not replace the active quota tab');
   await page.evaluate(()=>fromHost({type:'usage',status:'signIn',limits:[]}));
   assert.match(await studio.innerText(),/ChatGPT/);
   assert.equal(await studio.locator('progress').count(),0);

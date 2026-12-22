@@ -98,7 +98,6 @@ class Usage {
       log.offset=await lines(file,log.offset,info.size,['"token_count"','"turn_context"'],row=>collect(log,row),active);
       log.size=info.size;log.stamp=info.mtimeMs;
       this.logs.set(file,log);
-      if (this.logs.size>101) this.logs.delete(this.logs.keys().next().value);
     }
     return log;
   }
@@ -130,9 +129,18 @@ class Usage {
       const info=await fs.lstat(file).catch(()=>null);
       if (info?.isFile()) files.push({file,info});
     }
+    if (!active()) return null;
+    const recent=files.sort((a,b)=>b.info.mtimeMs-a.info.mtimeMs).slice(0,100);
+    if (this.overview && recent.length===this.logs.size && recent.every(({file,info})=>{
+      const log=this.logs.get(file);
+      return log && log.ino===info.ino && log.size===info.size && log.stamp===info.mtimeMs;
+    })) return this.overview;
+    this.overview=null;
+    const keep=new Set(recent.map(item=>item.file));
+    for (const file of this.logs.keys()) if (!keep.has(file)) this.logs.delete(file);
     const totals=zero(),daily=new Map();
     let count=0;
-    for (const {file,info} of files.sort((a,b)=>b.info.mtimeMs-a.info.mtimeMs).slice(0,100)) {
+    for (const {file,info} of recent) {
       if (!active()) return null;
       const log=await this.scan(file,info,active).catch(()=>null);
       if (!log?.sum.total) continue;
@@ -145,7 +153,9 @@ class Usage {
     const days=Array.from(daily,([key,{total,...detail}])=>{
       const [date,model]=JSON.parse(key);return {date,model,tokens:total,...detail};
     });
-    return count?{count,totals,days}:null;
+    if (!active() || !count) return null;
+    this.overview={count,totals,days};
+    return this.overview;
   }
 }
 module.exports={Usage};

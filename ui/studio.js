@@ -2,7 +2,7 @@
 'use strict';
 const studio=$('studio'), meter=$('meter'), telemetry=$('telemetry');
 let stats, studioTab='overview', average=false, usageRange=182, statsEnabled, selectedDay;
-let contextVial;
+let contextVial,overviewState,tabState,telemetryState;
 let outputSample,rateExpiry,outputRate='';
 function resetOutputRate() {
   clearTimeout(rateExpiry);
@@ -40,6 +40,7 @@ function hitRate(item) {
     `${Math.round(1000*item.cached/item.input)/10}%` : '--';
 }
 const contextFill=()=>validCount(stats?.last?.total) && stats?.window>0 ? Math.min(1,stats.last.total/stats.window) : null;
+const canShowVial=fill=>fill!=null && pane.w>=305;
 function configureStudio() {
   const enabled=prefs.localStats && !prefs.hideAI &&
     (prefs.dashboard ? (prefs.meter?'on':'home') : (prefs.meter?'thread':false));
@@ -54,6 +55,7 @@ function configureStudio() {
 function clearStudio() {
   stats=undefined;
   selectedDay=null;
+  overviewState=tabState=null;
   studio.replaceChildren();
   closeTelemetry();
   studioTab='overview';
@@ -64,6 +66,7 @@ function refreshStudio() {
 }
 function closeTelemetry() {
   if (contextVial) { releaseVials(); contextVial=null; }
+  telemetryState=null;
   if (telemetry.hidden) return;
   telemetry.hidden=true;
   telemetry.replaceChildren();
@@ -78,7 +81,10 @@ function positionStudio() {
     anchor.x>=pane.x-inset && anchor.x+anchor.w<=pane.x+pane.w+inset &&
     anchor.y>=pane.y-inset && anchor.y+anchor.h<=pane.y+pane.h+inset && box.y>pane.y;
   studio.hidden=!(visible && home && prefs.dashboard && pane.w>=266 && box.y-pane.y>=144);
-  if (studio.hidden && (prefs.hideAI || !prefs.dashboard) && studio.childElementCount) studio.replaceChildren();
+  if (studio.hidden && (prefs.hideAI || !prefs.dashboard || !prefs.localStats) && studio.childElementCount) {
+    overviewState=tabState=null;
+    studio.replaceChildren();
+  }
   meter.hidden=!(visible && !home && prefs.meter && pane.w>=220 && pane.h>=145);
   if (meter.hidden) closeTelemetry();
   if (!visible) return;
@@ -124,12 +130,29 @@ function studioNav() {
   bar.append(nav,refresh);
   return bar;
 }
-function metric(name,n) {
-  const tile=el('div','metric');
-  const value=typeof n==='string'?n:tokens(n);
-  tile.append(el('span','',name),el('b','',value));
-  if (validCount(n)) tile.title=n.toLocaleString(prefs.language);
-  return tile;
+function setReading(node,value) {
+  if (!node.firstChild) node.textContent=value;
+  else if (node.firstChild.data!==value) node.firstChild.data=value;
+}
+function setReadingButton(control,label) {
+  if (control.title===label) return;
+  setReading(control,label);
+  control.title=label;
+  control.setAttribute('aria-label',label);
+}
+function drawMetrics(grid,items) {
+  items.forEach(([name,n],i)=>{
+    let tile=grid.children[i];
+    if (!tile) {
+      tile=el('div','metric');
+      tile.append(el('span'),el('b'));
+      grid.append(tile);
+    }
+    setReading(tile.firstElementChild,name);
+    setReading(tile.lastElementChild,typeof n==='string'?n:tokens(n));
+    const title=validCount(n)?n.toLocaleString(prefs.language):'';
+    if (tile.title!==title) tile.title=title;
+  });
 }
 function modelName() {
   const selected=usage?.models?.find(m=>m.name===usage.model) || (!usage?.model && usage?.models?.find(m=>m.preferred));
@@ -138,24 +161,28 @@ function modelName() {
 function localDate(date) {
   return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 }
-function dailyUsage() {
-  const local=!!stats?.days?.length;
-  const source=local ? stats.days : usage?.days || [];
-  const today=new Date();
-  const count=local ? usageRange : Math.min(30,usageRange);
+function calendarDays(source,count,today) {
   const days=new Map();
   for (let i=count-1;i>=0;i--) {
     const date=localDate(new Date(today.getFullYear(),today.getMonth(),today.getDate()-i,12));
     days.set(date,{date,rows:[],tokens:0});
   }
-  for (const row of source) {
+  for (const row of source||[]) {
     const day=days.get(row.date?.slice(0,10));
     if (!day || !validCount(row.tokens)) continue;
     day.tokens+=row.tokens;
     day.rows.push(row);
   }
-  const list=Array.from(days.values());
-  const focus=days.get(selectedDay);
+  return Array.from(days.values());
+}
+function dailyUsage(previous) {
+  const local=!!stats?.days?.length;
+  const source=local ? stats.days : usage?.days;
+  const today=new Date();
+  const count=local ? usageRange : Math.min(30,usageRange);
+  const list=previous && previous.source===source && previous.count===count && previous.list.at(-1).date===localDate(today) ?
+    previous.list:calendarDays(source,count,today);
+  const focus=selectedDay && list.find(day=>day.date===selectedDay && day.rows.length);
   const rows=focus ? focus.rows : list.flatMap(day=>day.rows);
   const sum=key=>rows.length && rows.every(row=>validCount(row[key])) ? rows.reduce((n,row)=>n+row[key],0):null;
   const totals={total:sum('tokens'),input:sum('input'),cached:sum('cached'),output:sum('output')};
@@ -164,13 +191,13 @@ function dailyUsage() {
     const name=row.model || text('未知模型','Unknown model');
     models.set(name,(models.get(name)||0)+row.tokens);
   }
-  return {local,list,focus,totals,models:[...models].sort((a,b)=>b[1]-a[1]),count};
+  return {local,source,list,focus,totals,models:[...models].sort((a,b)=>b[1]-a[1]),count,populated:list.some(day=>day.rows.length)};
 }
-function activityChart(main,data) {
-  const {local,list,focus,count}=data;
+function activityChart(main,initial) {
+  const {local,count}=initial;
+  let list,focus;
   const head=el('div','daily-head');
-  const activeDays=list.filter(d=>d.tokens>0).length;
-  const caption=el('span','',local?text(`活跃 ${activeDays} 天`,`Active ${activeDays}d`):text('账号每日用量','Daily account usage'));
+  const caption=el('span','',local?text('活跃 0 天','Active 0d'):text('账号每日用量','Daily account usage'));
   const ranges=el('div','daily-ranges');
   ranges.setAttribute('role','group');ranges.setAttribute('aria-label',text('用量时间范围','Usage time range'));
   for (const range of local?[7,30,90,182]:[7,30]) {
@@ -180,12 +207,11 @@ function activityChart(main,data) {
   }
   head.append(caption,ranges);
   main.append(head);
-  if (!list.some(day=>day.rows.length)) {
+  if (!initial.populated) {
     main.append(el('div','daily-empty',!prefs.localStats?text('本地统计已关闭','Local statistics off'):text('这段时间暂无用量记录','No usage records for this period')));
     return;
   }
   const chart=el('div','daily');
-  const max=Math.max(1,...list.map(d=>d.tokens));
   const rows=count===7?1:count===30?3:7;
   chart.style.setProperty('--rows',rows);
   chart.dataset.days=count;
@@ -201,68 +227,149 @@ function activityChart(main,data) {
   function describe(day) {
     dates.textContent=day?`${day.date} · ${day.rows.length?tokens(day.tokens)+' Token':text('无记录','No record')}` : `${list[0].date} – ${list.at(-1).date}`;
   }
-  describe(focus);
-  for (const day of list) {
-    const summary=day.rows.slice().sort((a,b)=>b.tokens-a.tokens).map(r=>`${r.model||text('未知模型','Unknown model')} · ${tokens(r.tokens)}`);
-    const title=[day.date,day.rows.length?`${day.tokens.toLocaleString(prefs.language)} Token`:text('无记录','No record'),...(local?summary:[])].join('\n');
-    const cell=button(title,()=>{
-      selectedDay=focus===day ? null : day.date;
+  const cells=initial.list.map(({date},i)=>{
+    const cell=button('',()=>{
+      selectedDay=selectedDay===date ? null : date;
       drawStudio();
-      studio.querySelector(`[data-day="${day.date}"]`)?.focus({preventScroll:true});
     },'daily-cell');
-    cell.textContent=count===7 ? day.date.slice(5).replace('-','/') : '';
-    cell.dataset.day=day.date;
-    cell.dataset.level=day.tokens>0?Math.ceil(4*Math.sqrt(day.tokens/max)):0;
-    cell.setAttribute('aria-pressed',String(day===focus));
-    cell.disabled=!day.rows.length;
-    cell.onmouseenter=cell.onfocus=()=>describe(day);
+    cell.textContent=count===7 ? date.slice(5).replace('-','/') : '';
+    cell.dataset.day=date;
+    cell.setAttribute('aria-pressed','false');
+    cell.onmouseenter=cell.onfocus=()=>describe(list[i]);
     cell.onmouseleave=cell.onblur=()=>describe(focus);
     chart.append(cell);
-  }
+    return cell;
+  });
   main.append(chart,axis);
-}
-function modelBreakdown(data,limit=Infinity) {
-  const list=el('div','model-share');
-  const title=el('div','pair');
-  title.append(el('strong','',text('模型用量','By model')));
-  if (data.focus) title.append(button(data.focus.date.slice(5)+' ×',()=>{selectedDay=null;drawStudio();},'clear-day'));
-  else title.append(el('small','',text(`近 ${data.count} 天`,`${data.count} days`)));
-  list.append(title);
-  for (const [model,n] of data.models.slice(0,limit)) {
-    const row=el('div','share-row');
-    const part=data.totals.total ? n/data.totals.total:0;
-    const bar=el('progress');bar.max=1;bar.value=part;bar.setAttribute('aria-label',model);
-    row.append(el('span','',model),el('b','',tokens(n)),el('small','',Math.round(part*100)+'%'),bar);
-    row.title=`${model} · ${n.toLocaleString(prefs.language)} Token`;
-    list.append(row);
+  let selected;
+  function update(data) {
+    const changed=list!==data.list;
+    if (!changed && focus===data.focus) return;
+    list=data.list;
+    focus=data.focus;
+    const next=focus && cells[list.indexOf(focus)];
+    if (selected!==next) {
+      selected?.setAttribute('aria-pressed','false');
+      next?.setAttribute('aria-pressed','true');
+      selected=next;
+    }
+    describe(focus);
+    if (!changed) return;
+    const activeDays=list.filter(d=>d.tokens>0).length;
+    if (local) caption.textContent=text(`活跃 ${activeDays} 天`,`Active ${activeDays}d`);
+    // A new peak can change the shade of an otherwise unchanged day.
+    const max=Math.max(1,...list.map(d=>d.tokens));
+    list.forEach((day,i)=>{
+      const cell=cells[i];
+      const summary=local?day.rows.slice().sort((a,b)=>b.tokens-a.tokens).map(r=>`${r.model||text('未知模型','Unknown model')} · ${tokens(r.tokens)}`):[];
+      const title=[day.date,day.rows.length?`${day.tokens.toLocaleString(prefs.language)} Token`:text('无记录','No record'),...summary].join('\n');
+      const level=String(Math.ceil(4*Math.sqrt(day.tokens/max)));
+      if (cell.title!==title) {cell.title=title;cell.setAttribute('aria-label',title);}
+      if (cell.dataset.level!==level) cell.dataset.level=level;
+      const empty=!day.rows.length;
+      if (cell.disabled!==empty) cell.disabled=empty;
+    });
   }
-  return list;
+  update(initial);
+  return update;
 }
-function overview(view) {
-  const intro=el('div','studio-intro');
-  intro.append(el('strong','',modelName()));
-  if (usage?.plan) intro.append(el('span','studio-plan',usage.plan));
-  if (usage?.effort) intro.append(el('span','studio-effort',text('推理 · ','Reasoning · ')+effortLabel(usage.effort)));
-  const overview=el('div','studio-overview');
-  const main=el('div','studio-overview-main'), aside=el('aside','studio-overview-aside');
-  const grid=el('div','metrics');
-  const data=dailyUsage();
-  const totals=data.local?data.totals:stats?.totals;
-  if (totals) {
-    grid.append(metric(data.focus?text('当日 Token','Day tokens'):text('总计 Token','Total tokens'),totals.total),metric(text('输入','Input'),totals.input),
-      metric(text('输出','Output'),totals.output),metric(text('缓存命中','Cache hit'),hitRate(totals)));
+function modelBreakdown(parent,data,limit=Infinity) {
+  let list=parent.querySelector('.model-share');
+  if (!data.models.length) {list?.remove();return;}
+  if (!list) {
+    list=el('div','model-share');
+    const title=el('div','pair');
+    title.append(el('strong','',text('模型用量','By model')));
+    list.append(title);
+    parent.prepend(list);
+  }
+  const title=list.firstElementChild;
+  const clear=title.querySelector('.clear-day');
+  if (data.focus) {
+    const label=data.focus.date.slice(5)+' ×';
+    if (clear) setReadingButton(clear,label);
+    else {
+      title.querySelector('small')?.remove();
+      title.append(button(label,()=>{selectedDay=null;drawStudio();},'clear-day'));
+    }
   } else {
-    grid.append(metric(text('账号 Token','Account tokens'),usage?.lifetime),metric(text('模型','Models'),usage?.models?.length),
-      metric(text('配额池','Quota pools'),usage?.limits?.length||null),metric(data.focus?text('当日 Token','Day tokens'):text('区间 Token','Period tokens'),data.totals.total));
+    clear?.remove();
+    if (!title.querySelector('small')) title.append(el('small','',text(`近 ${data.count} 天`,`${data.count} days`)));
   }
-  main.append(grid);
-  if (totals) intro.append(el('span','scope',text(`本机 · ${stats.count} 个会话`,`Local · ${stats.count} chats`)));
-  activityChart(main,data);
-  const quotaHead=el('div','quota-preview-head');
-  quotaHead.append(el('span','',text('模型配额','Model quotas')));
-  quotaHead.append(button(text('查看全部','View all'),()=>{studioTab='quota';drawStudio();},'quota-more'));
-  if (data.models.length) aside.append(modelBreakdown(data,2));
-  aside.append(quotaHead);
+  const length=Math.min(data.models.length,limit);
+  while (list.childElementCount>length+1) list.lastElementChild.remove();
+  for (let i=0;i<length;i++) {
+    const [model,n]=data.models[i];
+    let row=list.children[i+1];
+    if (!row) {
+      row=el('div','share-row');
+      row.append(el('span'),el('b'),el('small'),el('progress'));
+      list.append(row);
+    }
+    const [name,value,percent,bar]=row.children;
+    const part=data.totals.total ? n/data.totals.total:0;
+    setReading(name,model);
+    setReading(value,tokens(n));
+    setReading(percent,Math.round(part*100)+'%');
+    if (bar.position!==part) bar.value=part;
+    if (bar.getAttribute('aria-label')!==model) bar.setAttribute('aria-label',model);
+    const hint=`${model} · ${n.toLocaleString(prefs.language)} Token`;
+    if (row.title!==hint) row.title=hint;
+  }
+}
+function overview() {
+  const key=[prefs.language,prefs.localStats,usageRange,localDate(new Date())].join(':');
+  const state=overviewState;
+  const sameAccount=state && state.usage===usage && state.model===usage?.model && state.effort===usage?.effort;
+  const sameHistory=state?.key===key && state.stats===stats && state.selectedDay===selectedDay;
+  if (sameHistory && sameAccount && state.pending===pendingModel) return;
+  const data=sameHistory && state.data.local ? state.data:dailyUsage(state?.data);
+  if (!data.focus) selectedDay=null;
+  const rebuild=state?.key!==key || state.data.local!==data.local || state.data.populated!==data.populated;
+  if (rebuild) {
+    const view=el('div','studio-view');view.setAttribute('role','tabpanel');
+    const intro=el('div','studio-intro'),overview=el('div','studio-overview');
+    const main=el('div','studio-overview-main'),aside=el('aside','studio-overview-aside');
+    const grid=el('div','metrics');
+    main.append(grid);
+    overviewState={key,intro,grid,aside,updateChart:activityChart(main,data)};
+    overview.append(main,aside);
+    view.append(intro,overview);
+    studio.replaceChildren(studioNav(),view);
+  } else {
+    state.updateChart?.(data);
+    if (!sameAccount || state.pending!==pendingModel) studio.querySelector('.refresh').disabled=usage?.status==='loading'||!bridge||!!pendingModel;
+  }
+  const refreshAccount=rebuild || !sameAccount;
+  const refreshIntro=refreshAccount || state.stats!==stats;
+  Object.assign(overviewState,{data,stats,usage,model:usage?.model,effort:usage?.effort,selectedDay,pending:pendingModel});
+  const {intro,grid,aside}=overviewState;
+  const totals=data.local?data.totals:stats?.totals;
+  if (refreshIntro) {
+    intro.replaceChildren(el('strong','',modelName()));
+    if (usage?.plan) intro.append(el('span','studio-plan',usage.plan));
+    if (usage?.effort) intro.append(el('span','studio-effort',text('推理 · ','Reasoning · ')+effortLabel(usage.effort)));
+    if (totals) intro.append(el('span','scope',text(`本机 · ${stats.count} 个会话`,`Local · ${stats.count} chats`)));
+  }
+  if (refreshAccount) drawQuotaPreview(aside);
+  if (sameHistory && data.local) return;
+  modelBreakdown(aside,data,2);
+  drawMetrics(grid,totals ? [
+    [data.focus?text('当日 Token','Day tokens'):text('总计 Token','Total tokens'),totals.total],
+    [text('输入','Input'),totals.input],[text('输出','Output'),totals.output],[text('缓存命中','Cache hit'),hitRate(totals)]
+  ]:[
+    [text('账号 Token','Account tokens'),usage?.lifetime],[text('模型','Models'),usage?.models?.length],
+    [text('配额池','Quota pools'),usage?.limits?.length||null],[data.focus?text('当日 Token','Day tokens'):text('区间 Token','Period tokens'),data.totals.total]
+  ]);
+}
+function drawQuotaPreview(aside) {
+  if (!aside.querySelector('.quota-preview-head')) {
+    const quotaHead=el('div','quota-preview-head');
+    quotaHead.append(el('span','',text('模型配额','Model quotas')));
+    quotaHead.append(button(text('查看全部','View all'),()=>{studioTab='quota';drawStudio();},'quota-more'));
+    aside.append(quotaHead);
+  }
+  aside.querySelector(':scope > .quota-group,:scope > .ctrl-desc')?.remove();
   const pool=primaryPool();
   const row=pool && quotaGroup(pool,true);
   if (row) {
@@ -272,12 +379,9 @@ function overview(view) {
     const note=quotaWidget(true).querySelector('.ctrl-desc');
     aside.append(el('span','ctrl-desc',note?.textContent||text('暂无可用配额','No quota data available')));
   }
-  overview.append(main,aside);
-  view.append(intro,overview);
 }
 function showModels(view) {
-  const data=dailyUsage();
-  if (data.models.length) view.append(modelBreakdown(data));
+  modelBreakdown(view,dailyUsage());
   if (!usage?.models?.length) {
     view.append(el('span','scope',usage?.status==='loading'?text('正在读取模型…','Reading models…'):text('无可用模型','No models available')));
     return;
@@ -299,15 +403,29 @@ function showModels(view) {
   const settings=button(text('管理默认模型','Manage model defaults'),()=>{tab='ai';query='';modified=false;toggle(true);main.querySelector('[data-pref=model]')?.scrollIntoView();},'model-settings');
   view.append(settings,list);
 }
+function drawDetailTab() {
+  const models=studioTab==='models';
+  const date=models?localDate(new Date()):null;
+  const history=models?stats?.days:null;
+  const day=models?selectedDay:null;
+  const state=tabState;
+  if (state?.tab===studioTab && state.language===prefs.language && state.usage===usage &&
+      state.pending===pendingModel && state.model===usage?.model && state.date===date &&
+      state.history===history && state.day===day) return;
+  overviewState=null;
+  tabState={tab:studioTab,language:prefs.language,usage,pending:pendingModel,model:usage?.model,date,history,day};
+  const view=el('div','studio-view');view.setAttribute('role','tabpanel');
+  if (models) showModels(view);
+  else view.append(quotaWidget(true));
+  studio.replaceChildren(studioNav(),view);
+}
 function drawStudio() {
   positionStudio();
   if (!studio.hidden) {
-    const view=el('div','studio-view');view.setAttribute('role','tabpanel');
-    if (studioTab==='quota') view.append(quotaWidget(true));
-    else if (studioTab==='models') showModels(view);
-    else overview(view);
-    studio.replaceChildren(studioNav(),view);
-    studio.setAttribute('aria-label',text('模型与配额','Models & quotas'));
+    if (studioTab==='overview') {tabState=null;overview();}
+    else drawDetailTab();
+    const label=text('模型与配额','Models & quotas');
+    if (studio.getAttribute('aria-label')!==label) studio.setAttribute('aria-label',label);
   }
   if (!meter.hidden) drawMeter();
   if (!telemetry.hidden) drawTelemetry();
@@ -316,6 +434,7 @@ function drawStudio() {
 function primaryPool() {
   return usage?.limits?.find(l=>l.name===usage.model) || usage?.limits?.find(l=>/^codex$/i.test(l.name)) || usage?.limits?.[0];
 }
+const meterState={};
 function drawMeter() {
   const fill=contextFill();
   const pct=fill==null?'--':Math.round(100*fill)+'%';
@@ -324,82 +443,123 @@ function drawMeter() {
   const hit=text('缓存 ','Cache ')+cache;
   const pool=primaryPool();
   const windows=[pool?.primary,pool?.secondary].filter(w=>validCount(w?.used));
-  const limits=meter.querySelector('.meter-limits');
-  limits.replaceChildren();
-  const remaining=[];
-  for (const [i,w] of windows.entries()) {
-    const amount=Math.max(0,100-w.used)+'%';
-    const period=w.minutes%1440===0 && w.minutes ? `${w.minutes/1440}d` : w.minutes%60===0 && w.minutes ? `${w.minutes/60}h` : w.minutes ? `${w.minutes}m` : text('余','Left');
-    const cell=el('span','',period+' ');
-    cell.append(el('b','',amount));limits.append(cell);
-    remaining.push(`${quotaDuration(w.minutes,i)} ${text('剩余','left')} ${amount}`);
+  const limitsKey=prefs.language+windows.map(w=>`${w.minutes}:${w.used}`).join('/');
+  let remaining=meterState.remaining;
+  if (limitsKey!==meterState.limitsKey) {
+    const limits=meter.querySelector('.meter-limits');
+    limits.replaceChildren();
+    remaining=[];
+    for (const [i,w] of windows.entries()) {
+      const amount=Math.max(0,100-w.used)+'%';
+      const period=w.minutes%1440===0 && w.minutes ? `${w.minutes/1440}d` : w.minutes%60===0 && w.minutes ? `${w.minutes/60}h` : w.minutes ? `${w.minutes}m` : text('余','Left');
+      const cell=el('span','',period+' ');
+      cell.append(el('b','',amount));limits.append(cell);
+      remaining.push(`${quotaDuration(w.minutes,i)} ${text('剩余','left')} ${amount}`);
+    }
+    if (!remaining.length) limits.append(el('span','',text('额度 --','Quota --')));
   }
-  if (!remaining.length) limits.append(el('span','',text('额度 --','Quota --')));
-  meter.querySelector('.meter-cache').replaceChildren(text('缓存 ','Cache '),el('b','',cache));
+  if (meterState.language!==prefs.language) {
+    meterState.language=prefs.language;
+    meterState.cached=el('b','',cache);
+    meterState.context=document.createTextNode(pct);
+    meterState.summary=el('small','',hit);
+    const context=el('b');
+    context.append(el('span','',text('上下文 ','Context ')),meterState.context);
+    meter.querySelector('.meter-cache').replaceChildren(text('缓存 ','Cache '),meterState.cached);
+    meter.querySelector('.meter-copy').replaceChildren(context,meterState.summary);
+  } else {
+    setReading(meterState.cached,cache);
+    setReading(meterState.summary,hit);
+    if (meterState.pct!==pct) meterState.context.data=pct;
+  }
   const size=fill==null ? '' : `${tokens(stats.last.total)} / ${tokens(stats.window)}`;
   const detail=meter.querySelector('.meter-size');
-  detail.textContent=outputRate || size;
+  if (detail.textContent!==(outputRate || size)) detail.textContent=outputRate || size;
   detail.classList.toggle('rate',!!outputRate);
-  meter.title=[label,size,hit,outputRate,...(remaining.length?[pool.name,...remaining]:[text('配额不可用','Quota unavailable')])].filter(Boolean).join(' · ');
-  meter.setAttribute('aria-label',meter.title);
-  meter.style.setProperty('--meter-fill',`${fill==null?0:Math.round(100*fill)}%`);
-  const context=el('b');context.append(el('span','',text('上下文 ','Context ')),pct);
-  meter.querySelector('.meter-copy').replaceChildren(context,el('small','',hit));
-  meter.dataset.known=String(fill!=null);
-  meter.dataset.pace=fill>=.9?'low':fill>=.75?'tight':'ok';
+  const title=[label,size,hit,outputRate,...(remaining.length?[pool.name,...remaining]:[text('配额不可用','Quota unavailable')])].filter(Boolean).join(' · ');
+  if (meter.title!==title) {meter.title=title;meter.setAttribute('aria-label',title);}
+  const pace=fill>=.9?'low':fill>=.75?'tight':'ok';
+  if (meterState.pace!==pace) meter.dataset.pace=pace;
+  if (meterState.pct!==pct) {
+    meter.style.setProperty('--meter-fill',fill==null?'0%':pct);
+    meter.dataset.known=String(fill!=null);
+  }
+  Object.assign(meterState,{limitsKey,remaining,pct,pace});
 }
-function drawTelemetry() {
+function buildTelemetry(key,title,available,signature) {
+  if (contextVial) {releaseVials();contextVial=null;}
   const head=el('div','pair');
-  const title=text('上下文用量','Context usage');
   telemetry.setAttribute('aria-label',title);
   head.append(el('strong','',title),button(text('关闭','Close'),closeTelemetry,'close','close'));
   const details=el('div','reading');
-  const fill=contextFill();
-  const showVial=fill!=null && stats.window>0 && pane.w>=305;
-  const signature=showVial ? [stats.window,dark,still,app.dataset.agCsAccent].join(':') : null;
-  if (contextVial && contextVial.signature!==signature) { releaseVials(); contextVial=null; }
-  if (stats?.last || stats?.total) {
+  telemetry.replaceChildren(head,details);
+  const state={key};
+  if (available) {
     const line=el('div','pair');
-    line.append(el('span','',`${tokens(stats.last?.total)} / ${tokens(stats.window)} Token`),
-      button(average?text('会话平均','Average'):text('最近一次','Latest'),()=>{average=!average;drawStudio();},'sample'));
-    const record=average?stats.total:stats.last;
-    const grid=el('div','metrics');
-    grid.append(metric(text('缓存命中','Cache hit'),hitRate(record)),metric(text('缓存读取','Cached input'),record?.cached),
-      metric(text('输入','Input'),record?.input),metric(text('输出','Output'),record?.output));
+    state.size=el('span');
+    state.sample=button('',()=>{average=!average;drawStudio();},'sample');
+    line.append(state.size,state.sample);
     const breakdown=el('div','breakdown');
-    if (showVial) {
-      const canvas=contextVial?.canvas || el('canvas','context-vial');
-      canvas.title=`${title} · ${Math.round(fill*100)}%`;
-      canvas.setAttribute('aria-label',canvas.title);
-      breakdown.append(canvas);
-      if (!contextVial) contextVial={canvas,signature};
+    if (signature) {
+      contextVial={canvas:el('canvas','context-vial')};
+      breakdown.append(contextVial.canvas);
     }
-    breakdown.append(grid);
-    details.append(line,breakdown);
-    if (outputRate) {
-      const speed=el('div','pair output-rate');
-      speed.append(el('span','',text('估算输出速度','Estimated output rate')),el('b','',outputRate));
-      details.append(speed);
+    state.grid=el('div','metrics');
+    breakdown.append(state.grid);
+    state.speed=el('div','pair output-rate');
+    state.speed.append(el('span','',text('估算输出速度','Estimated output rate')),el('b'));
+    state.compare=el('div','cache-compare');
+    for (const label of [text('最近一次','Latest'),text('会话平均','Session')]) {
+      const row=el('div','cache-bar');
+      const bar=el('progress');bar.setAttribute('aria-label',label);
+      row.append(el('span','',label),bar,el('b'));
+      state.compare.append(row);
     }
-    if (hitRate(stats.last)!=='--' && hitRate(stats.total)!=='--') {
-      const compare=el('div','cache-compare');
-      for (const [label,item] of [[text('最近一次','Latest'),stats.last],[text('会话平均','Session'),stats.total]]) {
-        const row=el('div','cache-bar');
-        const bar=el('progress');bar.max=item.input;bar.value=item.cached;
-        bar.setAttribute('aria-label',label);
-        row.title=`${item.cached.toLocaleString(prefs.language)} / ${item.input.toLocaleString(prefs.language)}`;
-        row.append(el('span','',label),bar,el('b','',hitRate(item)));
-        compare.append(row);
-      }
-      details.append(compare);
-    }
+    details.append(line,breakdown,state.speed,state.compare);
   } else details.append(el('span','scope',!prefs.localStats ? text('本地统计已关闭','Local statistics off') : text('暂无可核对的会话用量','No matching usage record')));
-  const quota=quotaWidget(true);
-  const refresh=button(text('刷新配额','Refresh usage'),()=>readUsage(true));
-  refresh.disabled=usage?.status==='loading' || !bridge || !!pendingModel;
-  quota.querySelector('.pair').append(refresh);
-  telemetry.replaceChildren(head,details,quota);
+  return state;
+}
+function drawTelemetry() {
+  const title=text('上下文用量','Context usage');
+  const fill=contextFill();
+  const available=!!(stats?.last || stats?.total);
+  const signature=canShowVial(fill) ? [stats.window,dark,still,app.dataset.agCsAccent].join(':') : null;
+  // Keep the focused controls and the mounted water simulation in place between samples.
+  const key=[prefs.language,prefs.localStats,available,signature].join(':');
+  if (telemetryState?.key!==key) telemetryState=buildTelemetry(key,title,available,signature);
+  const state=telemetryState;
+  if (!state.quota || state.usage!==usage) {
+    state.quota?.remove();
+    state.usage=usage;
+    state.quota=quotaWidget(true);
+    state.refresh=button(text('刷新配额','Refresh usage'),()=>readUsage(true));
+    state.quota.querySelector('.pair').append(state.refresh);
+    telemetry.append(state.quota);
+  }
+  const disabled=usage?.status==='loading' || !bridge || !!pendingModel;
+  if (state.refresh.disabled!==disabled) state.refresh.disabled=disabled;
+  if (!available) return;
+  setReading(state.size,`${tokens(stats.last?.total)} / ${tokens(stats.window)} Token`);
+  setReadingButton(state.sample,average?text('会话平均','Average'):text('最近一次','Latest'));
+  const record=average?stats.total:stats.last;
+  drawMetrics(state.grid,[[text('缓存命中','Cache hit'),hitRate(record)],[text('缓存读取','Cached input'),record?.cached],
+    [text('输入','Input'),record?.input],[text('输出','Output'),record?.output]]);
+  if (state.speed.hidden!==!outputRate) state.speed.hidden=!outputRate;
+  setReading(state.speed.lastElementChild,outputRate);
+  const items=[stats.last,stats.total];
+  const missing=items.some(item=>hitRate(item)==='--');
+  if (state.compare.hidden!==missing) state.compare.hidden=missing;
+  if (!missing) items.forEach((item,i)=>{
+    const row=state.compare.children[i],bar=row.querySelector('progress');
+    if (bar.max===item.input && bar.position!==-1 && bar.value===item.cached) return;
+    bar.max=item.input;bar.value=item.cached;
+    row.title=`${item.cached.toLocaleString(prefs.language)} / ${item.input.toLocaleString(prefs.language)}`;
+    setReading(row.lastElementChild,hitRate(item));
+  });
   if (contextVial) {
+    const canvas=contextVial.canvas;
+    const label=`${title} · ${Math.round(fill*100)}%`;
+    if (canvas.title!==label) {canvas.title=label;canvas.setAttribute('aria-label',label);}
     if (!contextVial.engine) contextVial.engine=fillVial(contextVial.canvas,fill,stats.window);
     else if (contextVial.fill!==fill) {
       contextVial.engine.setLevel(fill);
@@ -423,6 +583,10 @@ bridge?.addEventListener('message',({data})=>{
   drawStudio();
 });
 const studioRefresh=setInterval(()=>{
-  if (active && (!studio.hidden || !meter.hidden)) readUsage();
+  if (!active || (studio.hidden && meter.hidden)) return;
+  readUsage();
+  // Midnight can fall inside the account refresh cooldown, even with no log changes.
+  const date=overviewState?.data.list.at(-1).date || tabState?.date;
+  if (!studio.hidden && date && date!==localDate(new Date())) drawStudio();
 },30000);
 addEventListener('pagehide',()=>{clearInterval(studioRefresh);clearTimeout(rateExpiry);});

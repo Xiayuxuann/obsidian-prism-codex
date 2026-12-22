@@ -169,6 +169,7 @@ function locate(viewportResize=false) {
   const studioWasHidden=studio.hidden, meterWasHidden=meter.hidden;
   positionStudio();
   if (!entering && ((studioWasHidden && !studio.hidden) || (meterWasHidden && !meter.hidden))) drawStudio();
+  else if (resized && !telemetry.hidden && !!contextVial!==canShowVial(contextFill())) drawTelemetry();
   reportZones();
 }
 function reportZones() {
@@ -198,14 +199,16 @@ function reportZones() {
   const next = JSON.stringify(zones);
   if (next !== previousZones) { previousZones = next; send('zones:'+next); }
 }
+let habitatProp;
+const habitatLight=embedded && new MutationObserver(watchCompanions);
 function watchCompanions() {
   clearTimeout(timer);
   if (minimized || (!active && prefs.pause) || pets.hidden || !pane || (embedded && still)) return;
+  const lit=habitatProp?.hasAttribute('data-habitat-light');
+  // Only the standalone preview needs periodic hit-zone measurements.
+  if (embedded && !lit) return;
   const now=performance.now();
-  if (!still) {
-    const prop=pets.querySelector('.ag-v2-habitat-prop[data-habitat-light]');
-    prop?.style.setProperty('--prism-breath-phase',`-${Math.round(now)}ms`);
-  }
+  if (!still && lit) habitatProp.style.setProperty('--prism-breath-phase',`-${Math.round(now)}ms`);
   if (active) reportZones();
   timer=setTimeout(watchCompanions,now<nearUntil ? 32 : still ? 420 : 240);
 }
@@ -231,11 +234,17 @@ function refreshStage() {
     root:snowRoot(),
     measureSnowCoverage:()=>({globalLoad:.85,localLoad:.9})
   });
-  if (pets.hidden) { stage?.dispose(); stage = null; reserveWidth=undefined; return; }
+  if (pets.hidden) {
+    habitatLight?.disconnect();habitatProp=null;
+    stage?.dispose(); stage = null; reserveWidth=undefined; return;
+  }
   const state = {camp:'gpt', mascot:prefs.roster, winter:prefs.winter && new Set(prefs.outfits.split(' ')), reducedMotion:still,
     streaming:!!runAt && prefs.reaction && !still};
-  if (!stage) stage = rig.mountDualMascotStage(pets, state);
-  else stage.setState(state);
+  if (!stage) {
+    stage = rig.mountDualMascotStage(pets, state);
+    habitatProp=pets.querySelector('.ag-v2-habitat-prop');
+    if (habitatProp) habitatLight?.observe(habitatProp,{attributes:true,attributeFilter:['data-habitat-light']});
+  } else stage.setState(state);
   if (embedded) for (const style of document.head.querySelectorAll('style[data-ag-owned]')) {
     if (style.id && !$(style.id)) embedded.root.append(style.cloneNode(true));
   }
@@ -271,7 +280,7 @@ const held=()=>prefs.adaptive && (scrollCooldown.active || ime);
 function syncVideo() {
   const video=$('wall').querySelector('video');
   if (!video) return;
-  if (!pane || minimized || (!active && prefs.pause) || still || !prefs.wallpaper || prefs.hideWallpaper ||
+  if (!pane || minimized || (!active && prefs.pause) || still || !prefs.wallpaper || prefs.hideWallpaper || prefs.opacity<=0 ||
       held() || (prefs.adaptive && typingCooldown.active)) video.pause();
   else if (video.paused) video.play().catch(error=>{if (error.name!=='AbortError') fail(error);});
 }
@@ -422,7 +431,7 @@ const darkGain=()=>dark ? ({subtle:.72,vivid:1.24}[prefs.darkAura] || 1) : 1;
 function setPhase(value,now) {
   phase=value;phaseAt=now;light.dataset.phase=value;
 }
-function syncRun(running,changed) {
+function syncRun(running,changed,stopped=false) {
   const now=performance.now();
   if (changed || running!==!!runAt) {
     resetOutputRate();
@@ -432,8 +441,11 @@ function syncRun(running,changed) {
   if (running && !runAt) {
     pointer=null;runAt=now;setPhase('start',now);animate(1200);
   } else if (!running && runAt) {
-    setPhase(now-runAt>=aura.CONV_AURA_LONG_TASK_THRESHOLD_MS?'long-task-complete':'complete',now);
-    runAt=0;animate(1450);
+    const duration=now-runAt;
+    runAt=0;
+    if (stopped) {setPhase('idle',now);animate(220);return;}
+    setPhase(duration>=aura.CONV_AURA_LONG_TASK_THRESHOLD_MS?'long-task-complete':'complete',now);
+    animate(1450);
     if (active && !still && prefs.reaction) stage?.notify('aura-complete');
   }
 }
@@ -683,7 +695,7 @@ bridge?.addEventListener('message', ({data}) => {
       const changed=data.revision!==revision || home!==!!data.home || !!thread!==!!data.thread;
       revision=data.revision; home=!!data.home;
       if (changed) { clearInteraction();clearStudio();widestBox=0; }
-      syncRun(!!data.running,changed);
+      syncRun(!!data.running,changed,!!data.stopped);
       measured={...data,viewport:data.viewport || {w:innerWidth,h:innerHeight}};
       const box=data.box || data.composer;
       if (box && data.thread) {
@@ -714,6 +726,7 @@ if (!embedded) {
 }
 if (!embedded) addEventListener('resize',viewportChanged);
 addEventListener('pagehide',clearInteraction);
+addEventListener('pagehide',()=>habitatLight?.disconnect());
 reduceMedia.addEventListener('change',()=>apply(),embedded ? {signal:embedded.signal}:undefined);
 darkMedia.addEventListener('change',()=>{
   if (prefs.theme==='auto') { apply('theme'); syncThemeControls(); }

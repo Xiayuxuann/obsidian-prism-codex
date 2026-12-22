@@ -102,11 +102,15 @@ async function mountPrism(assets) {
     node.dataset.prismScene=getComputedStyle(node).position==='static'?'relative':'positioned';
     node.append(scene);
   }
+  let running=false,stopUntil=0;
+  function isStopButton(b) {
+    return (b.matches('[data-testid="stop-button"],[data-testid="input-cancel-button"]') ||
+      /^(?:stop|interrupt|停止|中断|终止)(?:\b|生成|响应|任务|本轮|输出|$)/i.test(b.ariaLabel||b.title||'')) &&
+      !b.closest('[hidden],[aria-hidden=true]') && b.checkVisibility({visibilityProperty:true});
+  }
   function isRunning(container) {
-    return !!container && [...container.querySelectorAll('button')].some(b=>
-      (b.matches('[data-testid="stop-button"],[data-testid="input-cancel-button"]') ||
-       /^(?:stop|interrupt|停止|中断|终止)(?:\b|生成|响应|任务|本轮|输出|$)/i.test(b.ariaLabel||b.title||'')) &&
-      !b.closest('[hidden],[aria-hidden=true]') && b.checkVisibility({visibilityProperty:true}));
+    if (container) for (const b of container.querySelectorAll('button')) if (isStopButton(b)) return true;
+    return false;
   }
   function composerBox(input,region) {
     // The rich text editor can be nested in a scroll wrapper, separate from its toolbar.
@@ -186,14 +190,20 @@ async function mountPrism(assets) {
     const key=JSON.stringify([!!editor,home,title,pathname,statsMode]);
     if (key!==layoutKey) {
       cancelInput();
+      stopUntil=0;
       layoutKey=key;
       syncNavigation();
       // Only a validated local rollout ID or its unique title is needed, never editor content.
       post('view:'+JSON.stringify({revision:++serial,home,visible:!!editor,title,id}));
     }
     const thread=rect(area),composer=rect(editor),box=rect(body);
-    const data={type:'layout',home,thread,composer,box,footer:slot(composer,box),running:!home && isRunning(body),revision:serial,viewport:{w:innerWidth,h:innerHeight,dpr:devicePixelRatio}};
+    running=!home && isRunning(body);
+    const data={type:'layout',home,thread,composer,box,footer:slot(composer,box),running,revision:serial,viewport:{w:innerWidth,h:innerHeight,dpr:devicePixelRatio}};
     const signature=JSON.stringify(data);
+    if (!running && stopUntil) {
+      data.stopped=performance.now()<stopUntil;
+      stopUntil=0;
+    }
     if (signature!==previous) {previous=signature;dispatch(data);}
     syncActivity();
   }
@@ -323,6 +333,12 @@ async function mountPrism(assets) {
         dispatch({type:'pointer',x:ev.clientX,y:ev.clientY,foreground:body?.contains(ev.target) || !!ev.target.closest?.(interactiveSelector)});
       },{passive:true});
       listen('pointerout',ev=>{if (!ev.relatedTarget) leave();});
+      // Capture activation before Codex swaps Stop for Send. Expire unconfirmed clicks.
+      listen('click',ev=>{
+        if (!running || !body?.contains(ev.target)) return;
+        const b=ev.target.closest?.('button');
+        if (b && !b.disabled && b.getAttribute('aria-disabled')!=='true' && isStopButton(b)) stopUntil=performance.now()+5000;
+      },true);
       listen('pointerdown',ev=>{
         if (ev.composedPath().includes(host)) return;
         dispatch({type:'outside'});

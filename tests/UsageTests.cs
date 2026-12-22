@@ -8,6 +8,24 @@ internal sealed partial class Prism {
     void Send(object message) {}
     static void Main(string[] args) {
         var source=new Usage(args[0]);
+        if (args.Length==3 && args[2]=="reuse") {
+            var first=source.Overview();
+            bool reused=Object.ReferenceEquals(first,source.Overview());
+            var thread=source.Thread("Test");
+            string row=System.IO.File.ReadAllText(args[1]);
+            var stamp=System.IO.File.GetLastWriteTimeUtc(args[1]);
+            System.IO.File.WriteAllText(args[1],row.Replace("123","456"));
+            System.IO.File.SetLastWriteTimeUtc(args[1],stamp.AddSeconds(2));
+            var changed=source.Overview();
+            var cached=Object.ReferenceEquals(changed,source.Overview());
+            System.IO.File.WriteAllText(args[1],"");
+            var truncated=source.Overview();
+            System.IO.File.WriteAllText(args[1],row);
+            var restored=source.Overview();
+            System.IO.File.Delete(args[1]);
+            Console.WriteLine(json.Serialize(new {first,reused,thread,changed,cached,truncated,restored,removed=source.Overview()}));
+            return;
+        }
         if (args.Length==3 && args[2]=="cancel") {
             var initial=source.Overview();
             var addition=json.Serialize(new {type="event_msg",timestamp="2026-12-14T08:01:00Z",

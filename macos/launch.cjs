@@ -69,10 +69,10 @@ async function serve(renderer,cli) {
     local??=new Usage(process.env.CODEX_HOME || join(homedir(),'.codex'));
     const result=await local.read(current,()=>allowed() && current===view && !stop.signal.aborted).catch(()=>null);
     reading=false;
-    if (current===view && allowed()) {
+    if (current===view && allowed() && result!==last?.result) {
       const key=JSON.stringify(result);
-      if (key!==last) send({type:'stats',revision:current.revision,stats:result});
-      last=key;
+      if (key!==last?.key) send({type:'stats',revision:current.revision,stats:result});
+      last={key,result};
     }
     refresh(current!==view?0:current.home?30000:1800);
   }

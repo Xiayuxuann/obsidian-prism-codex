@@ -16,6 +16,7 @@ internal sealed class Usage {
     readonly Dictionary<Guid,FileInfo> files = new Dictionary<Guid,FileInfo>();
     readonly Dictionary<Guid,Record> records = new Dictionary<Guid,Record>();
     readonly Dictionary<Guid,History> history = new Dictionary<Guid,History>();
+    object cachedOverview;
     // ReadStats serializes all reads on a Usage instance. Reuse its buffers between polls.
     readonly byte[] buffer = new byte[65536];
     byte[] partial;
@@ -76,7 +77,7 @@ internal sealed class Usage {
     }
     void Refresh() {
         var meta=new FileInfo(Path.Combine(root,"session_index.jsonl"));
-        if (!meta.Exists) { index.Clear(); files.Clear(); history.Clear(); records.Clear(); indexSize=-1; return; }
+        if (!meta.Exists) { index.Clear(); files.Clear(); history.Clear(); records.Clear(); cachedOverview=null; indexSize=-1; return; }
         bool changed=meta.Length!=indexSize || meta.LastWriteTimeUtc!=indexStamp;
         if (changed) {
             index.Clear();
@@ -218,7 +219,10 @@ internal sealed class Usage {
         var size=file.Length;
         if (!history.TryGetValue(id,out log) || log.created!=file.CreationTimeUtc || size<log.size ||
             (size==log.size && log.stamp!=file.LastWriteTimeUtc)) log=new History {created=file.CreationTimeUtc};
-        if (log.size==size) return log;
+        if (log.size==size) {
+            if (size==0) { log.stamp=file.LastWriteTimeUtc; history[id]=log; }
+            return log;
+        }
         // Limit memory for long tool replies. Resume at the last complete newline on append.
         using (var stream=Open(file.FullName)) {
             stream.Position=log.offset;
@@ -250,22 +254,33 @@ internal sealed class Usage {
         history[id]=log;
         return log;
     }
+    bool Unchanged(KeyValuePair<Guid,FileInfo> pair) {
+        History log;
+        var file=pair.Value;
+        return history.TryGetValue(pair.Key,out log) && log.created==file.CreationTimeUtc &&
+            log.size==file.Length && log.stamp==file.LastWriteTimeUtc;
+    }
     internal object Overview(Func<bool> current=null) {
         if (current!=null && !current()) return null;
         Refresh();
-        var totals=new Counts();
-        var daily=new Dictionary<Tuple<string,string>,Counts>();
         foreach (var file in files.Values) {
             if (current!=null && !current()) return null;
             file.Refresh();
         }
-        var recent=files.Where(p=>p.Value.Exists).OrderByDescending(p=>p.Value.LastWriteTimeUtc).Take(100).ToArray();
+        var recent=files.Where(p=>p.Value.Exists && (p.Value.Attributes&FileAttributes.ReparsePoint)==0)
+            .OrderByDescending(p=>p.Value.LastWriteTimeUtc).Take(100).ToArray();
+        if (current!=null && !current()) return null;
+        if (cachedOverview!=null && history.Count==recent.Length && recent.All(Unchanged)) return cachedOverview;
+        // A cancelled append may update some files before the view changes. Never reuse that partial set.
+        cachedOverview=null;
+        var totals=new Counts();
+        var daily=new Dictionary<Tuple<string,string>,Counts>();
         foreach (var key in history.Keys.Except(recent.Select(p=>p.Key)).ToArray()) history.Remove(key);
         int count=0;
         foreach (var pair in recent) {
             History item;
             try { item=Scan(pair.Key,pair.Value,current); }
-            catch (IOException) {history.Remove(pair.Key);continue;} catch (UnauthorizedAccessException) {continue;}
+            catch (IOException) {history.Remove(pair.Key);continue;} catch (UnauthorizedAccessException) {history.Remove(pair.Key);continue;}
             if (item==null) return null;
             if (item.sum.total==0) continue;
             count++;
@@ -279,7 +294,9 @@ internal sealed class Usage {
         var days=daily.OrderBy(p=>p.Key.Item1).ThenBy(p=>p.Key.Item2).Select(p=>new {
             date=p.Key.Item1,model=p.Key.Item2,tokens=p.Value.total,input=p.Value.input,cached=p.Value.cached,output=p.Value.output
         }).ToArray();
-        return count==0 ? null : new {count,totals,days};
+        if (count==0) return null;
+        cachedOverview=new {count,totals,days};
+        return cachedOverview;
     }
 }
 
@@ -292,10 +309,12 @@ internal sealed partial class Prism {
     bool readingStats, overviewEnabled, meterEnabled;
     DateTime nextStats;
     string previousStats;
+    object previousReading;
     void ResetStats() {
         ++epoch;
         nextStats=DateTime.MinValue;
         previousStats=null;
+        previousReading=null;
     }
     async void ReadStats() {
         if (readingStats || !(home ? overviewEnabled : meterEnabled) || !embeddedVisible || !active || DateTime.UtcNow<nextStats) return;
@@ -312,7 +331,9 @@ internal sealed partial class Prism {
             catch (Exception) { /* Missing or changing local files are not zero usage. */ }
             if (revision!=epoch || !ready) return;
             nextStats=DateTime.UtcNow.AddMilliseconds(overview ? 30000 : 1600);
+            if (previousStats!=null && Object.ReferenceEquals(previousReading,stats)) return;
             var signature=json.Serialize(stats);
+            previousReading=stats;
             if (signature==previousStats) return;
             previousStats=signature;
             Send(new {type="stats",revision=embeddedRevision,stats});

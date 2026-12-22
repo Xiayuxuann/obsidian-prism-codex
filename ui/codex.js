@@ -81,10 +81,13 @@ function quotaGroup(limit,compact=false) {
   badge.dataset.pace=pace[0];
   head.append(el('strong','',limit.name),badge);
   details.append(head);
-  const canvas=el('canvas','usage-vial');
-  canvas.title=`${quotaDuration(first.minutes,windows.indexOf(first))} · ${text('已用','Used')} ${first.used}%`;
-  canvas.setAttribute('aria-label',canvas.title);
-  if (!compact) requestAnimationFrame(()=>fillVial(canvas,Math.min(100,Math.max(0,first.used))/100,100));
+  if (!compact) {
+    const canvas=el('canvas','usage-vial');
+    canvas.title=`${quotaDuration(first.minutes,windows.indexOf(first))} · ${text('已用','Used')} ${first.used}%`;
+    canvas.setAttribute('aria-label',canvas.title);
+    row.append(canvas);
+    requestAnimationFrame(()=>fillVial(canvas,Math.min(100,Math.max(0,first.used))/100,100));
+  }
   windows.forEach((w,i)=>{
     if (!Number.isFinite(w?.used)) return;
     const amount=Math.min(100,Math.max(0,100-w.used));
@@ -99,7 +102,6 @@ function quotaGroup(limit,compact=false) {
     }
     details.append(item);
   });
-  if (!compact) row.append(canvas);
   row.append(details);
   return row;
 }

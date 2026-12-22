@@ -183,6 +183,8 @@ test('local usage skips unrelated records, deduplicates and resumes partial coun
   fs.writeFileSync(path,turn('alpha')+record(80)+record(80)+'x'.repeat(160000)+'\n'+turn('beta')+last.slice(0,30));
   const first=await usage.read({home:true});
   assert.equal(first.days[0].tokens,80);
+  assert.strictEqual(await usage.read({home:true}),first,'Reuse unchanged Home totals');
+  assert.equal(await usage.read({home:true},()=>false),null,'Do not publish cached data after leaving Home');
   assert.doesNotMatch(JSON.stringify(first),/private/);
   fs.appendFileSync(path,last.slice(30));
   assert.deepEqual((await usage.read({home:true})).days.map(d=>[d.date,d.model,d.tokens]),[['2026-12-14','alpha',80],['2026-12-14','beta',47]]);
@@ -197,4 +199,13 @@ test('local usage skips unrelated records, deduplicates and resumes partial coun
   assert.equal(await usage.read({id:'../../other'}),null);
   fs.writeFileSync(path,record(25));
   assert.equal((await usage.read({id})).total.total,25);
+  const changed=await usage.read({home:true});
+  assert.equal(changed.totals.total,25);
+  assert.strictEqual(await usage.read({home:true}),changed);
+  fs.writeFileSync(path,record(37));
+  const later=new Date(Date.now()+5000);
+  fs.utimesSync(path,later,later);
+  assert.equal((await usage.read({home:true})).totals.total,37);
+  fs.unlinkSync(path);
+  assert.equal(await usage.read({home:true}),null);
 });

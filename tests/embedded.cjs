@@ -44,10 +44,11 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
       assert.equal(exceptionDetails,undefined,exceptionDetails?.exception?.description);
       return result.value;
     };
-    const bundle=mac?require('../macos/bundle.cjs').bundle({winter:true,wallpaper:true,language:'zh-CN',theme:'obsidian',accent:'iris'}):
+    const initial={winter:true,wallpaper:true,language:'zh-CN',theme:'obsidian',accent:'iris',habitat:'cactus'};
+    const bundle=mac?require('../macos/bundle.cjs').bundle(initial):
       execFileSync('powershell.exe',['-NoProfile','-Command',`[Console]::OutputEncoding=[Text.Encoding]::UTF8
       $a=[Reflection.Assembly]::LoadFrom((Resolve-Path 'build/Prism.Windows/Prism.Windows.exe'))
-      $a.GetType('Embedded').GetMethod('Bundle',[Reflection.BindingFlags]'Static,NonPublic').Invoke($null,@((Resolve-Path 'build/Prism.Windows').Path,'{"winter":true,"wallpaper":true,"language":"zh-CN","theme":"obsidian","accent":"iris"}'))`],{encoding:'utf8',maxBuffer:8000000});
+      $a.GetType('Embedded').GetMethod('Bundle',[Reflection.BindingFlags]'Static,NonPublic').Invoke($null,@((Resolve-Path 'build/Prism.Windows').Path,'${JSON.stringify(initial)}'))`],{encoding:'utf8',maxBuffer:8000000});
     assert.ok(bundle.length>50000,'The runtime must supply its real packaged renderer');
     const prior=await cdp.send('Page.createIsolatedWorld',{frameId:frameTree.frame.id,worldName:'prism-prior'});
     assert.equal(await evaluate(bundle,prior.executionContextId),true);
@@ -103,6 +104,25 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
       return false;
     }).length);
     assert.equal(await paintedPets(),4);
+    const habitat=await evaluate(`(async()=>{
+      const prop=document.querySelector('prism-codex').shadowRoot.querySelector('.ag-v2-habitat-prop');
+      const schedule=window.setTimeout,wait=ms=>new Promise(r=>schedule(r,ms));
+      let wakeups=0;
+      window.setTimeout=(fn,...args)=>{if(fn.name==='watchCompanions') wakeups++;return schedule(fn,...args);};
+      try {
+        await wait(550);
+        const unlit=wakeups;
+        prop.setAttribute('data-habitat-light','warm');
+        await wait(320);
+        const lit=!!prop.style.getPropertyValue('--prism-breath-phase');
+        prop.removeAttribute('data-habitat-light');
+        const before=wakeups;
+        await wait(320);
+        return {unlit,lit,after:wakeups-before};
+      } finally {window.setTimeout=schedule;}
+    })()`);
+    console.log('Habitat timers:',habitat);
+    assert.deepEqual(habitat,{unlit:0,lit:true,after:0},'Sample breathing only while the habitat emits light');
     // Count work inside the isolated world, not the editor's own layout and selection reads.
     const work=await evaluate(`(async()=>{
       const input=document.querySelector('.ProseMirror'), timeline=document.querySelector('[data-app-action-timeline-scroll]');
@@ -259,6 +279,21 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     assert.notEqual(await page.locator('#light').getAttribute('data-phase'),'start','Ignore inactive controls');
     await stop.evaluate(el=>el.hidden=false);
     await page.locator('#light[data-phase=start],#light[data-phase=running]').waitFor();
+    await stop.evaluate(el=>el.setAttribute('aria-label','Plus'));
+    await page.locator('#light[data-phase=complete]').waitFor();
+    // The app can replace the control in its own click handler, before the next measurement.
+    await stop.evaluate(el=>{
+      el.dataset.testid='input-cancel-button';
+      el.innerHTML='<span>Stop</span>';
+      el.onclick=()=>{delete el.dataset.testid;el.textContent='Plus';el.onclick=null;};
+    });
+    await page.locator('#light[data-phase=start],#light[data-phase=running]').waitFor();
+    await stop.locator('span').click();
+    await page.locator('#light[data-phase=idle],#light[data-phase=complete]').waitFor();
+    assert.equal(await page.locator('#light').getAttribute('data-phase'),'idle','Stopping a task must not trigger completion');
+    await stop.evaluate(el=>el.setAttribute('aria-label','停止生成'));
+    await page.locator('#light[data-phase=start],#light[data-phase=running]').waitFor();
+    await page.locator('.buttons button').last().click();
     await stop.evaluate(el=>el.setAttribute('aria-label','Plus'));
     await page.locator('#light[data-phase=complete]').waitFor();
     await page.evaluate(()=>document.querySelector('prism-ambient').remove());

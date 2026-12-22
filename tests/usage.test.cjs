@@ -19,6 +19,19 @@ function fixture(){
   const log=join(folder,'rollout-2026-12-14T08-00-00-'+id+'.jsonl');
   return {sandbox,out,id,index,log};
 }
+test('Home reuses its snapshot until a log is rewritten, truncated or removed',{skip:process.platform!=='win32'},()=>{
+  const {sandbox,out,log}=fixture();
+  const row={type:'event_msg',timestamp:'2026-12-14T08:00:00Z',payload:{type:'token_count',info:{total_token_usage:{total_tokens:123}}}};
+  writeFileSync(log,JSON.stringify(row)+'\n');
+  const data=JSON.parse(execFileSync(out,[sandbox,log,'reuse'],{encoding:'utf8'}));
+  assert.equal(data.first.totals.total,123);
+  assert.equal(data.thread.total.total,123);
+  assert.equal(data.changed.totals.total,456);
+  assert.equal(data.truncated,null);
+  assert.deepEqual(data.restored,data.first);
+  assert.equal(data.removed,null);
+  assert.ok(data.reused && data.cached,'Skip repeated aggregation for unchanged history');
+});
 test('leaving Home cancels a long history append without publishing partial or duplicate totals',{skip:process.platform!=='win32'},()=>{
   const {sandbox,out,log}=fixture();
   const row={type:'event_msg',timestamp:'2026-12-14T08:00:00Z',payload:{type:'token_count',info:{total_token_usage:{total_tokens:10}}}};
