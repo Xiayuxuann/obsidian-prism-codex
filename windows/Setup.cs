@@ -26,7 +26,7 @@ internal static class Setup {
     static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".gemini", "config", "plugins", "obsidian-prism", "Prism.Windows");
     static readonly string Program = Path.Combine(Folder, "Prism.Windows.exe");
     static readonly string Marker = Path.Combine(Folder, ".prism-codex-managed");
-    static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Codex (Prism).lnk");
+    static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"ChatGPT(Prism).lnk");
     const string IconFile = @"assets\chatgpt.ico";
     static readonly Version LauncherVersion=new Version(0,1,9,0);
     static readonly string[] Retired={"Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.Wpf.dll","WebView2Loader.dll","WebView2-LICENSE.txt"};
@@ -121,10 +121,30 @@ internal static class Setup {
             Marshal.FinalReleaseComObject(shell);
         }
     }
+    static void UpdateShortcut(string shortcut,string program,bool remove,Action finish) {
+        string legacy=Path.Combine(Path.GetDirectoryName(shortcut),"Codex (Prism).lnk");
+        bool migrate=File.Exists(legacy) && (File.GetAttributes(legacy)&FileAttributes.ReparsePoint)==0 &&
+            ShortcutAt(legacy,program,ShortcutAction.Inspect);
+        bool existing=File.Exists(shortcut);
+        try {
+            if (!remove) {
+                // Preserve the old link and its custom icon until migration succeeds.
+                if (migrate && !existing) File.Copy(legacy,shortcut);
+                ShortcutAt(shortcut,program,ShortcutAction.Add);
+                if (!ShortcutAt(shortcut,program,ShortcutAction.Inspect)) throw new IOException("Could not create ChatGPT(Prism)");
+            }
+            if (finish!=null) finish();
+            if (remove) ShortcutAt(shortcut,program,ShortcutAction.Remove);
+            if (migrate) ShortcutAt(legacy,program,ShortcutAction.Remove);
+        } catch {
+            if (!remove && !existing) ShortcutAt(shortcut,program,ShortcutAction.Remove);
+            throw;
+        }
+    }
     static void AddShortcut() {
         if (!File.Exists(Program) || !File.Exists(Marker) || File.ReadAllText(Marker)!=Signature ||
             new Version(FileVersionInfo.GetVersionInfo(Program).FileVersion)<LauncherVersion) throw new IOException(L("请先安装或更新 Prism。","Install or update Prism first."));
-        ShortcutAt(Shortcut,Program,ShortcutAction.Add);
+        UpdateShortcut(Shortcut,Program,false,null);
     }
     const string LoginKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static readonly string LoginCommand = "\"" + Program + "\"";
@@ -200,9 +220,8 @@ internal static class Setup {
     internal static void DeployPayload(ZipArchive zip,string folder,string shortcut,string source,bool remove,Action stop,Action clearLogin) {
         string marker=Destination(folder,Path.GetFileName(Marker)),program=Destination(folder,"Prism.Windows.exe");
         if (Directory.Exists(folder) && (!File.Exists(marker) || File.ReadAllText(marker)!=Signature)) throw new IOException("Unmanaged folder: "+folder);
-        if (remove && !Directory.Exists(folder)) {clearLogin();ShortcutAt(shortcut,program,ShortcutAction.Remove);return;}
-        bool existing=File.Exists(shortcut);
-        if (!remove && existing && !ShortcutAt(shortcut,program,ShortcutAction.Inspect))
+        if (remove && !Directory.Exists(folder)) {UpdateShortcut(shortcut,program,true,clearLogin);return;}
+        if (!remove && File.Exists(shortcut) && !ShortcutAt(shortcut,program,ShortcutAction.Inspect))
             throw new IOException(L("同名快捷方式已存在。","Another shortcut already uses this name."));
         var files=new List<string>();
         var temp=Path.Combine(Path.GetDirectoryName(folder),".prism-"+Guid.NewGuid().ToString("N"));
@@ -242,20 +261,10 @@ internal static class Setup {
                 Directory.CreateDirectory(folder);
                 File.WriteAllText(marker,Signature);
             }
-            try {
-                ApplyFiles(files,temp,installCount,()=>{
-                    if (!remove) {
-                        if (MissingPayload(zip,name=>Destination(folder,name))) throw new InvalidDataException("Incomplete Prism installation");
-                        ShortcutAt(shortcut,program,ShortcutAction.Add);
-                        if (!ShortcutAt(shortcut,program,ShortcutAction.Inspect)) throw new IOException("Could not create Codex (Prism)");
-                    }
-                    clearLogin();
-                    if (remove) ShortcutAt(shortcut,program,ShortcutAction.Remove);
-                },ref keepBackup);
-            } catch {
-                if (!remove && !existing) ShortcutAt(shortcut,program,ShortcutAction.Remove);
-                throw;
-            }
+            ApplyFiles(files,temp,installCount,()=>{
+                if (!remove && MissingPayload(zip,name=>Destination(folder,name))) throw new InvalidDataException("Incomplete Prism installation");
+                UpdateShortcut(shortcut,program,remove,clearLogin);
+            },ref keepBackup);
         } finally {
             try {
                 for (int i=0;i<files.Count;i++) {
@@ -326,9 +335,9 @@ internal static class Setup {
                 removed?L("已卸载 Prism，偏好和壁纸已保留。","Prism removed. Preferences and wallpapers were kept."):
                 !state.Codex?L("请先安装商店版 Codex，再点重新检测。","Install Codex from the Microsoft Store, then check again."):
                 !state.Ready?L("已存在其他程序的同名快捷方式。请先将其重命名，再点重新检测。","A different shortcut uses this name. Rename it, then check again."):
-                state.CanLaunch?L("已安装。请完全退出 Codex，再从开始菜单打开 Codex (Prism)。","Installed. Fully quit Codex, then open Codex (Prism) from Start."):
-                L("安装后从开始菜单打开 Codex (Prism)。首次启动需确认本机调试权限。原版 Codex 入口保持不变。",
-                  "Setup adds Codex (Prism) to Start. First launch asks for local debugging permission. The original shortcut stays unchanged.");
+                state.CanLaunch?L("已安装。请完全退出 Codex，再从开始菜单打开 ChatGPT(Prism)。","Installed. Fully quit Codex, then open ChatGPT(Prism) from Start."):
+                L("安装后从开始菜单打开 ChatGPT(Prism)。首次启动需确认本机调试权限。原版 Codex 入口保持不变。",
+                  "Setup adds ChatGPT(Prism) to Start. First launch asks for local debugging permission. The original shortcut stays unchanged.");
         };
         language.SelectedIndexChanged+=(s,e)=>{Chinese=language.SelectedIndex==0;render();};
         recheck.LinkClicked+=(s,e)=>{removed=false;state=Detect();render();};

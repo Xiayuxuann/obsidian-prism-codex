@@ -22,7 +22,7 @@ function fixture(t) {
 test('install, repair and remove only the user-owned Mac runtime and launcher',t=>{
   const home=fixture(t), {folder,app,runtime}=paths(home);
   assert.equal(folder,join(home,'.gemini/config/plugins/obsidian-prism'));
-  assert.equal(app,join(home,'Applications/Codex (Prism).app'));
+  assert.equal(app,join(home,'Applications/ChatGPT(Prism).app'));
   fs.mkdirSync(folder,{recursive:true});
   fs.writeFileSync(join(folder,'keep.txt'),'unrelated');
   install(home);
@@ -30,6 +30,7 @@ test('install, repair and remove only the user-owned Mac runtime and launcher',t
   const plist=join(app,'Contents/Info.plist');
   assert.ok(status(home).installed);
   assert.match(fs.readFileSync(plist,'utf8'),/CFBundleExecutable/);
+  assert.ok(fs.readFileSync(plist,'utf8').includes('<key>CFBundleName</key><string>ChatGPT(Prism)</string>'));
   assert.ok(fs.existsSync(join(runtime,'NOTICE')));
   assert.equal(fs.existsSync(join(runtime,'tools/film')),false);
   assert.equal(fs.existsSync(join(runtime,'assets/demo')),false);
@@ -45,6 +46,21 @@ test('install, repair and remove only the user-owned Mac runtime and launcher',t
   assert.equal(status(home).installed,false);
   assert.equal(fs.existsSync(app),false);
   assert.equal(fs.readFileSync(join(folder,'keep.txt'),'utf8'),'unrelated');
+});
+test('migrate only the managed legacy Mac launcher',t=>{
+  const home=fixture(t), app=join(home,'Applications/ChatGPT(Prism).app'),old=join(home,'Applications/Codex (Prism).app');
+  install(home);
+  fs.renameSync(app,old);
+  install(home);
+  assert.equal(fs.existsSync(old),false);
+  fs.renameSync(app,old);
+  uninstall(home);
+  assert.equal(fs.existsSync(old),false);
+  fs.mkdirSync(old);
+  fs.writeFileSync(join(old,'foreign'),'keep');
+  install(home);
+  uninstall(home);
+  assert.equal(fs.readFileSync(join(old,'foreign'),'utf8'),'keep');
 });
 test('do not replace or uninstall an unrelated launcher or install through links',t=>{
   const home=fixture(t), {app,runtime}=paths(home);

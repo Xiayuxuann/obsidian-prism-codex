@@ -89,14 +89,14 @@ internal sealed partial class Prism {
                 launched=DateTime.UtcNow;launchId=pid;
                 return;
             }
-            MessageBox.Show(Localized("Codex 已在运行。请先完全退出，再打开 Codex (Prism)。当前窗口不会被关闭。",
-                "Codex is running. Quit it completely before opening Codex (Prism). Your current window will stay open."),"Codex (Prism)");
+            MessageBox.Show(Localized("Codex 已在运行。请先完全退出，再打开 ChatGPT(Prism)。当前窗口不会被关闭。",
+                "Codex is running. Quit it completely before opening ChatGPT(Prism). Your current window will stay open."),"ChatGPT(Prism)");
             return;
         }
         if (!File.Exists(consent)) {
             if (MessageBox.Show(Localized("内嵌模式会在本次 Codex 运行期间打开本机调试端口。其他本机程序也可能通过它读取或控制窗口。仅在受信任的电脑上使用。继续并记住选择？",
                 "Embedded mode opens a local debugging port for the lifetime of Codex. Other local programs could read or control the window. Only use this on a trusted PC. Continue and remember this choice?"),
-                "Codex (Prism)",MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK) return;
+                "ChatGPT(Prism)",MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK) return;
             try {File.WriteAllText(consent,"1");} catch (IOException) {} catch (UnauthorizedAccessException) {}
         }
         if (Native.FindCodex()!=IntPtr.Zero) return;
@@ -104,7 +104,7 @@ internal sealed partial class Prism {
         try {launchId=Embedded.Launch();}
         catch (Exception) {
             launchId=0;
-            MessageBox.Show(Localized("无法启动内嵌模式，请用原快捷方式打开 Codex。","Embedded launch failed. Open Codex from its original shortcut."),"Codex (Prism)");
+            MessageBox.Show(Localized("无法启动内嵌模式，请用原快捷方式打开 Codex。","Embedded launch failed. Open Codex from its original shortcut."),"ChatGPT(Prism)");
         }
     }
     async void CheckHost() {
@@ -140,8 +140,8 @@ internal sealed partial class Prism {
             if (stop.WaitOne(0)) return;
             Status("Embedded launch failed: "+ex.GetType().Name);
             if (embedded!=null) {embedded.Dispose();embedded=null;}
-            MessageBox.Show(Localized("内嵌连接未成功。请重试 Codex (Prism)。若仍无法连接，请完全退出 Codex 后重新打开。",
-                "Could not connect. Retry Codex (Prism). If that fails, fully quit Codex before trying again."),"Codex (Prism)");
+            MessageBox.Show(Localized("内嵌连接未成功。请重试 ChatGPT(Prism)。若仍无法连接，请完全退出 Codex 后重新打开。",
+                "Could not connect. Retry ChatGPT(Prism). If that fails, fully quit Codex before trying again."),"ChatGPT(Prism)");
             stop.Set();
         } finally {attaching=false;}
     }

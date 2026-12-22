@@ -35,7 +35,8 @@ internal static class SetupTests {
         Check(Setup.OwnLogin(command) && !Setup.OwnLogin(command+" --other") && !Setup.OwnLogin(null) && !Setup.OwnLogin(123));
     }
     static void FirstLaunch() {
-        string folder=Path.GetFullPath("isolated/Prism.Windows"),link=Path.GetFullPath("isolated/start.lnk");
+        string folder=Path.GetFullPath("isolated/Prism.Windows"),link=Path.GetFullPath("isolated/ChatGPT(Prism).lnk");
+        string legacy=Path.GetFullPath("isolated/Codex (Prism).lnk");
         string app=Path.Combine(folder,"Prism.Windows.exe"),old=Path.Combine(folder,"WebView2Loader.dll");
         string data=Directory.CreateDirectory("isolated/Prism.Data").FullName;
         var prefs=Path.Combine(data,"overlay-preferences.json");
@@ -60,18 +61,28 @@ internal static class SetupTests {
                 Check(!File.Exists(link) && !File.Exists(app));
                 deploy(false,false);
                 Check(Setup.Inspect(folder,link,true).HasShortcut && File.Exists(app));
-                File.Delete(link);
+                File.Move(link,legacy);
+                string custom=Path.GetFullPath("custom.ico")+",0";
+                ShortcutIcon(legacy,custom);
                 File.WriteAllText(old,"old runtime");
                 File.WriteAllText(app,"previous");
                 try {deploy(false,true);Check(false);} catch (IOException) {}
                 Check(!File.Exists(link) && File.ReadAllText(old)=="old runtime" && File.ReadAllText(app)=="previous");
+                Check(ShortcutIcon(legacy)==custom);
                 deploy(false,false);
                 Check(Setup.Inspect(folder,link,true).HasShortcut && !File.Exists(old));
+                Check(!File.Exists(legacy) && ShortcutIcon(link)==custom);
+                Setup.ShortcutAt(legacy,app+".other",ShortcutAction.Add);
                 File.Delete(app);
                 Check(Setup.Inspect(folder,link,false).CanRemove);
                 deploy(false,false);
                 Check(File.Exists(app) && Setup.Inspect(folder,link,true).HasShortcut);
                 deploy(true,false);
+                Check(Setup.ShortcutAt(legacy,app+".other",ShortcutAction.Inspect));
+                Setup.ShortcutAt(legacy,app+".other",ShortcutAction.Remove);
+                Setup.ShortcutAt(legacy,app,ShortcutAction.Add);
+                deploy(true,false);
+                Check(!File.Exists(legacy));
                 Check(!File.Exists(link) && !File.Exists(app) && File.ReadAllText(prefs)=="unchanged");
                 Check(!File.Exists(Path.Combine(data,"embedded-consent-v1")));
             }
@@ -93,7 +104,7 @@ internal static class SetupTests {
         Preflight();
         FirstLaunch();
         InstallerControls();
-        string link=Path.GetFullPath("Codex (Prism).lnk"),app=Path.GetFullPath("Prism.Windows.exe");
+        string link=Path.GetFullPath("ChatGPT(Prism).lnk"),app=Path.GetFullPath("Prism.Windows.exe");
         Setup.ShortcutAt(link,app,ShortcutAction.Refresh);
         Check(!File.Exists(link));
         Setup.ShortcutAt(link,app,ShortcutAction.Add);

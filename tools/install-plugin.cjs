@@ -39,5 +39,5 @@ if (mode==='--status') {
 } else if (['--install','--uninstall','--build'].includes(mode)) {
   if(mode!=='--uninstall'||!existsSync(installer)) run('powershell.exe',['-NoProfile','-File',join(root,'build.ps1')]);
   if(mode!=='--build') run(installer,[mode]);
-  if(mode==='--install') console.log('Prism installed. Fully quit Codex, then open Codex (Prism) from Start.');
+  if(mode==='--install') console.log('Prism installed. Fully quit Codex, then open ChatGPT(Prism) from Start.');
 } else throw Error('Expected --build, --install, --uninstall or --status');

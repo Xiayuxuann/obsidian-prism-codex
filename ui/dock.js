@@ -190,7 +190,7 @@ function releaseControls() {
       e.currentTarget.disabled=true;
       send('update:install');
     });
-    note.append(text('安装包未签名。保留设置，更新后请重新打开 Codex (Prism)。','Unsigned installer. Keeps settings. Reopen Codex (Prism) after updating.'));
+    note.append(text('安装包未签名。保留设置，更新后请重新打开 ChatGPT(Prism)。','Unsigned installer. Keeps settings. Reopen ChatGPT(Prism) after updating.'));
     const actions=el('div','row-actions');
     actions.append(install,button(text('稍后','Later'),()=>{
       send('update:dismiss');

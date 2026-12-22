@@ -12,7 +12,7 @@ Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quota
 
 **[Windows x64: install the latest embedded build](#install-from-source)** · **[macOS: embedded preview](macos/README.md)**
 
-Open **Codex (Prism)** directly. The current source runs only inside Codex, on both Windows and macOS. The Mac preview still needs hardware verification.
+Open **ChatGPT(Prism)** directly. The current source runs only inside Codex, on both Windows and macOS. The Mac preview still needs hardware verification.
 
 <sub>The older v0.1.8 installer predates the embedded-only build. For the changes on this page, use the source instructions below.</sub>
 
@@ -76,7 +76,7 @@ cd obsidian-prism-codex
 npm run install:plugin
 ```
 
-Fully quit Codex, then open **Codex (Prism)** from Start. Read the [local debugging notice](#windows-launchers) before accepting the first-launch prompt. Run `npm run status` to check for `"attached": true` and `"mode": "embedded"`.
+Fully quit Codex, then open **ChatGPT(Prism)** from Start. Read the [local debugging notice](#windows-launchers) before accepting the first-launch prompt. Run `npm run status` to check for `"attached": true` and `"mode": "embedded"`.
 
 ### macOS source preview
 
@@ -84,22 +84,22 @@ Install the official desktop app and Node.js 22+ with npm. Quit Codex with **Com
 
 ```sh
 npm run install:plugin
-open "$HOME/Applications/Codex (Prism).app"
+open "$HOME/Applications/ChatGPT(Prism).app"
 ```
 
-Keep **Codex (Prism)** in the Dock. The launcher uses the installed app and asks for permission to use a private debugging pipe. No TCP debugging port or changes to the app bundle. The preview supports one main window. Desktop language automation and the EXE updater are Windows-only. [Mac setup, limitations and removal](macos/README.md).
+Keep **ChatGPT(Prism)** in the Dock. The launcher uses the installed app and asks for permission to use a private debugging pipe. No TCP debugging port or changes to the app bundle. The preview supports one main window. Desktop language automation and the EXE updater are Windows-only. [Mac setup, limitations and removal](macos/README.md).
 
 ### Windows launchers
 
-Setup installs Prism under `~/.gemini/config/plugins/obsidian-prism` and creates or repairs **Codex (Prism)** in Start. Pin it to the taskbar for one-click access. Both shortcuts use your installed app, projects and conversations.
+Setup installs Prism under `~/.gemini/config/plugins/obsidian-prism` and creates or repairs **ChatGPT(Prism)** in Start. Pin it to the taskbar for one-click access. Both shortcuts use your installed app, projects and conversations.
 
-- **Codex (Prism)** starts Codex with Prism. Do not start Codex first. There is no separate renderer, sign-in launcher or fallback mode. The helper exits when the embedded window closes.
+- **ChatGPT(Prism)** starts Codex with Prism. Do not start Codex first. There is no separate renderer, sign-in launcher or fallback mode. The helper exits when the embedded window closes.
 - **Codex** opens the unmodified app without Prism. Fully quit Codex before changing shortcuts.
 - **Upgrading from an older build?** Setup removes Prism's previous sign-in entry and retired runtime libraries. It preserves preferences, wallpaper data and custom shortcut icons. An unrelated shortcut with the same name must be renamed first.
 
 **Trusted PCs only:** during this Codex session the Prism launcher opens a temporary loopback debugging port. Other local software could read or control the window. Prism checks the Store process, port owner and main page before using an isolated scripting context. Setup never grants permission. To close the port, fully quit Codex, not just Prism.
 
-To build the unsigned graphical installer without installing, run `npm run build`, then open `dist/obsidian-prism-codex-installer.exe`. Choose **Install Prism** or **Update / repair**. Setup leaves Codex open. Launch **Codex (Prism)** yourself when ready.
+To build the unsigned graphical installer without installing, run `npm run build`, then open `dist/obsidian-prism-codex-installer.exe`. Choose **Install Prism** or **Update / repair**. Setup leaves Codex open. Launch **ChatGPT(Prism)** yourself when ready.
 
 ### First chat
 
@@ -119,7 +119,7 @@ Prism uses the Codex renderer and a Windows helper. Leaving the chat or minimizi
 
 ### Updates and removal
 
-To update your source installation, run these commands from the checkout, then reopen **Codex (Prism)**:
+To update your source installation, run these commands from the checkout, then reopen **ChatGPT(Prism)**:
 
 ```powershell
 git pull --ff-only
@@ -136,7 +136,7 @@ The following describes Windows. See [Mac data sources and privacy](macos/README
 
 **Where does usage come from?** The installed Codex app-server supplies model options, defaults, account activity and quotas where available. The local heatmap covers the 100 most recently modified indexed session logs in `CODEX_HOME` or `~/.codex`. It groups changes in `token_count` by local date and `turn_context` model. Repeated totals are counted once. Only dates, model names and counters reach the view. Summaries stay in memory. The meter uses the local thread ID or, when unavailable, a unique conversation title. Disable local reading under **AI → Read local session statistics**. Without local history the chart can use up to 30 days of labeled account activity, without model splits.
 
-**No prism in the corner?** Open **Codex (Prism)** again to retry an authorized session. If prompted, quit Codex completely and reopen that shortcut. If connected, press **Alt+Shift+P** and adjust **Workspace → Icon right inset**. Use **Update / repair** if the shortcut is missing.
+**No prism in the corner?** Open **ChatGPT(Prism)** again to retry an authorized session. If prompted, quit Codex completely and reopen that shortcut. If connected, press **Alt+Shift+P** and adjust **Workspace → Icon right inset**. Use **Update / repair** if the shortcut is missing.
 
 ## License and credits
 

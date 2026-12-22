@@ -37,7 +37,7 @@ function discover(dirs=['/Applications',join(homedir(),'Applications')],info=ins
 function dialog(message,confirm=false) {
   const buttons=confirm?'buttons {"Cancel", "Allow"} default button "Cancel" cancel button "Cancel"':'buttons {"OK"} default button "OK"';
   const result=spawnSync('/usr/bin/osascript',['-e',`on run argv
-    display dialog (item 1 of argv) with title "Codex (Prism)" ${buttons}
+    display dialog (item 1 of argv) with title "ChatGPT(Prism)" ${buttons}
     return button returned of result
   end run`,message],{encoding:'utf8'});
   return result.status===0 && result.stdout.trim()==='Allow';
@@ -110,7 +110,7 @@ async function launch() {
   if (process.platform!=='darwin') throw Error('Requires macOS');
   const host=discover();
   if (!host) return dialog('No verified Codex desktop app found. 请先安装官方 Codex 桌面版。');
-  if (running()) return dialog('Quit Codex completely (Command+Q), then reopen Codex (Prism). 请先完全退出 Codex 再启动。');
+  if (running()) return dialog('Quit Codex completely (Command+Q), then reopen ChatGPT(Prism). 请先完全退出 Codex 再启动。');
   if (!consent()) return;
   const child=spawn(host.exe,['--remote-debugging-pipe'],{cwd:homedir(),stdio:['ignore','ignore','ignore','pipe','pipe']});
   await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});

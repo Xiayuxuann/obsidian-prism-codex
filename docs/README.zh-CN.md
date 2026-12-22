@@ -12,7 +12,7 @@
 
 **[Windows x64：安装最新内嵌版](#source-install)** · **[macOS：内嵌预览版](../macos/README.md#中文安装说明)**
 
-日常直接打开 **Codex (Prism)** 即可。当前源码在 Windows 和 macOS 上都只提供内嵌模式。macOS 仍是预览版，待 Mac 真机验证。
+日常直接打开 **ChatGPT(Prism)** 即可。当前源码在 Windows 和 macOS 上都只提供内嵌模式。macOS 仍是预览版，待 Mac 真机验证。
 
 <sub>旧版 v0.1.8 安装包不是纯内嵌版。要体验本页介绍的改动，请按下方源码安装指南操作。</sub>
 
@@ -78,7 +78,7 @@ cd obsidian-prism-codex
 npm run install:plugin
 ```
 
-完全退出 Codex，从开始菜单打开 **Codex (Prism)**。首次启动时请先阅读[本机调试授权说明](#embedded-preview)。运行 `npm run status`，看到 `"attached": true` 和 `"mode": "embedded"` 即表示已内嵌。
+完全退出 Codex，从开始菜单打开 **ChatGPT(Prism)**。首次启动时请先阅读[本机调试授权说明](#embedded-preview)。运行 `npm run status`，看到 `"attached": true` 和 `"mode": "embedded"` 即表示已内嵌。
 
 ### macOS 源码预览版
 
@@ -86,16 +86,16 @@ npm run install:plugin
 
 ```sh
 npm run install:plugin
-open "$HOME/Applications/Codex (Prism).app"
+open "$HOME/Applications/ChatGPT(Prism).app"
 ```
 
-将 **Codex (Prism)** 固定到程序坞，之后直接点击启动。首次启动需确认是否允许使用私有调试管道。不开网络调试端口，不修改原应用。预览版只支持一个主窗口，桌面语言自动切换和 EXE 更新器仅适用于 Windows。详见 [Mac 安装、使用限制与卸载](../macos/README.md#中文安装说明)。
+将 **ChatGPT(Prism)** 固定到程序坞，之后直接点击启动。首次启动需确认是否允许使用私有调试管道。不开网络调试端口，不修改原应用。预览版只支持一个主窗口，桌面语言自动切换和 EXE 更新器仅适用于 Windows。详见 [Mac 安装、使用限制与卸载](../macos/README.md#中文安装说明)。
 
 ### Windows 启动入口
 
-安装根目录为 `~/.gemini/config/plugins/obsidian-prism`。安装器会在开始菜单创建或修复 **Codex (Prism)**，可以将它固定到任务栏。两个入口共用同一份 Codex、项目和对话，无需迁移。
+安装根目录为 `~/.gemini/config/plugins/obsidian-prism`。安装器会在开始菜单创建或修复 **ChatGPT(Prism)**，可以将它固定到任务栏。两个入口共用同一份 Codex、项目和对话，无需迁移。
 
-- **Codex (Prism)**：直接启动内嵌版，不用先开 Codex。没有独立渲染窗口，不在登录时常驻，连接失败也不会切换到其他模式。关闭内嵌窗口后辅助进程退出。
+- **ChatGPT(Prism)**：直接启动内嵌版，不用先开 Codex。没有独立渲染窗口，不在登录时常驻，连接失败也不会切换到其他模式。关闭内嵌窗口后辅助进程退出。
 - **Codex**：只打开原版应用，不加载 Prism。切换入口前请完全退出 Codex。
 - **从旧版升级**：安装器会清理 Prism 旧版自启动项和已停用的运行库，保留偏好、壁纸和自定义图标。若同名快捷方式属于其他程序，请先将其重命名。
 
@@ -103,7 +103,7 @@ open "$HOME/Applications/Codex (Prism).app"
 
 **仅在可信电脑上使用：** 内嵌入口在 Codex 运行期间开启随机本机调试端口，其他本机程序也可能通过它读取或控制窗口。Prism 会核对商店版进程、端口归属和主页面，再在隔离的脚本环境中运行。安装器不会自动授予调试权限。只退出 Prism 不会关闭端口，需完全退出 Codex。
 
-只想生成图形安装包时，运行 `npm run build`，再打开 `dist/obsidian-prism-codex-installer.exe`，选择「安装 Prism」或「更新 / 修复」。安装器暂未签名，不会关闭 Codex。完成后请自行打开 **Codex (Prism)**。
+只想生成图形安装包时，运行 `npm run build`，再打开 `dist/obsidian-prism-codex-installer.exe`，选择「安装 Prism」或「更新 / 修复」。安装器暂未签名，不会关闭 Codex。完成后请自行打开 **ChatGPT(Prism)**。
 
 ### 第一次使用看板和试管
 
@@ -123,7 +123,7 @@ Prism 复用 Codex 渲染进程，保留 Windows 辅助进程。切到非聊天�
 
 ### 更新与卸载
 
-源码安装的用户请在仓库根目录运行以下命令，然后重新打开 **Codex (Prism)**：
+源码安装的用户请在仓库根目录运行以下命令，然后重新打开 **ChatGPT(Prism)**：
 
 ```powershell
 git pull --ff-only
@@ -140,7 +140,7 @@ npm run install:plugin
 
 **用量从哪里来？** Codex 自带的 app-server 提供模型、默认配置、账号活动和限额。热力图从 `CODEX_HOME` 或 `~/.codex` 下最近修改的 100 个已索引会话日志中提取 `token_count` 增量，按本地日期和 `turn_context` 中的模型汇总，重复的累计值只算一次。摘要仅缓存在内存，界面只收到日期、模型名和数字。优先按本地会话编号匹配，没有编号时要求标题唯一。可在 **AI → 读取本地会话统计** 关闭。缺少本机数据时，若账号提供历史记录，图表会标明账号来源，最多显示 30 天，不拆分模型。
 
-**右上角找不到棱镜？** 已授权的内嵌窗口可再次点击 **Codex (Prism)** 尝试重连。若仍有提示，请完全退出 Codex 后重新打开该入口。已连接时，按 **Alt+Shift+P** 打开控制坞，在 **工作区 → 棱镜图标右边距** 调整位置。快捷方式丢失时，选择「更新 / 修复」。
+**右上角找不到棱镜？** 已授权的内嵌窗口可再次点击 **ChatGPT(Prism)** 尝试重连。若仍有提示，请完全退出 Codex 后重新打开该入口。已连接时，按 **Alt+Shift+P** 打开控制坞，在 **工作区 → 棱镜图标右边距** 调整位置。快捷方式丢失时，选择「更新 / 修复」。
 
 ## 许可与致谢
 
