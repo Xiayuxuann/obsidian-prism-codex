@@ -1,4 +1,4 @@
-// Optional Codex renderer, 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Codex renderer modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -18,7 +18,6 @@ internal sealed class Embedded : IDisposable {
     const string Family="OpenAI.Codex_2p2nqsd0c76g0";
     const string Arguments="--remote-debugging-port=0 --remote-debugging-address=127.0.0.1";
     internal const int LeaseMs=12000;
-    internal bool MountStarted { get; private set; }
     [ComImport,Guid("2E941141-7F97-4756-BA1D-9DECDE894A3D"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IActivationManager {
         [PreserveSig] int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string id,
@@ -161,7 +160,6 @@ internal sealed class Embedded : IDisposable {
         var world=await Call("Page.createIsolatedWorld",new {frameId=frame["id"],worldName="ObsidianPrism.Codex"});
         context=(int)world["executionContextId"];
         var script=await Task.Run(()=>Bundle(root,prefs));
-        MountStarted=true;
         // Only an overlapping upgrade needs the previous renderer's cleanup lease.
         cancel.CancelAfter(LeaseMs+12000);
         if (!Object.Equals(await Evaluate(script),true)) throw new InvalidOperationException("Prism mount failed");

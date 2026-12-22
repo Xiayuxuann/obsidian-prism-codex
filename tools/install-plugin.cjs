@@ -6,14 +6,13 @@ if (process.platform==='darwin') {
   return;
 }
 const { existsSync,readFileSync }=require('node:fs');
-const { spawn,spawnSync }=require('node:child_process');
+const { spawnSync }=require('node:child_process');
 const { join,resolve }=require('node:path');
 const { homedir }=require('node:os');
 const root=resolve(__dirname,'..');
 const folder=join(homedir(),'.gemini','config','plugins','obsidian-prism');
 const binary=join(folder,'Prism.Windows','Prism.Windows.exe');
 const status=join(folder,'Prism.Data','status.txt');
-const shortcutOnly=()=>existsSync(join(folder,'Prism.Data','shortcut-only'));
 const installer=join(root,'dist','obsidian-prism-codex-installer.exe');
 const mode=process.argv[2];
 const run=(file,args,opts={})=>{
@@ -23,6 +22,7 @@ const run=(file,args,opts={})=>{
   return res.stdout;
 };
 if (process.platform!=='win32' || process.arch!=='x64') throw Error('Windows x64 required');
+if (process.argv.length!==3) throw Error('Expected one command. Prism is embedded only; no startup options are supported.');
 if (mode==='--status') {
   const installed=existsSync(binary);
   const cmd=`$installedPath=$env:PRISM_EXE
@@ -33,19 +33,11 @@ if (mode==='--status') {
   [pscustomobject]@{daemonAlive=[bool]$daemon;codexWindow=[long]$target.MainWindowHandle;startAtLogin=$startup} | ConvertTo-Json -Compress`;
   const state=JSON.parse(run('powershell.exe',['-NoProfile','-Command',cmd],{stdio:'pipe',env:{...process.env,PRISM_EXE:binary}}));
   const info=installed && state.daemonAlive && existsSync(status)?readFileSync(status,'utf8').trim():'';
-  const parent=Number(info.match(/(?:Ready child=\d+|Embedded) parent=(\d+)/)?.[1]);
-  const mode=parent ? (info.includes('Embedded parent=')?'embedded':'overlay'):null;
-  console.log(JSON.stringify({installed,...state,shortcutOnly:shortcutOnly(),attached:!!parent && parent===state.codexWindow,mode,folder,info},null,2));
+  const parent=Number(info.match(/\bEmbedded parent=(\d+)$/)?.[1]);
+  const attached=!!parent && parent===state.codexWindow;
+  console.log(JSON.stringify({installed,...state,attached,mode:attached?'embedded':null,folder,info},null,2));
 } else if (['--install','--uninstall','--build'].includes(mode)) {
   if(mode!=='--uninstall'||!existsSync(installer)) run('powershell.exe',['-NoProfile','-File',join(root,'build.ps1')]);
-  const startup=process.argv.slice(3).filter(a=>['--startup','--no-startup'].includes(a));
-  if (startup.length>1) throw Error('Choose one startup mode');
-  if (mode==='--install' && process.argv.includes('--overlay')) startup.push('--overlay');
-  if(mode!=='--build') run(installer,[mode,...startup]);
-  if(mode==='--install' && shortcutOnly()) console.log('Prism installed. Fully quit Codex, then open Codex (Prism) from Start.');
-  else if(mode==='--install') {
-    const child=spawn(binary,process.argv.includes('--verify')?['--verify']:[],{stdio:'ignore',detached:true,cwd:folder});
-    child.unref();
-    console.log('Prism installed at '+folder);
-  }
+  if(mode!=='--build') run(installer,[mode]);
+  if(mode==='--install') console.log('Prism installed. Fully quit Codex, then open Codex (Prism) from Start.');
 } else throw Error('Expected --build, --install, --uninstall or --status');

@@ -54,6 +54,30 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     await evaluate('setTimeout(()=>window.prismDispose(),400);true',prior.executionContextId);
     assert.equal(await evaluate(bundle),true,'An upgrade must wait for the preceding renderer to leave');
     assert.equal(await page.locator('prism-codex').count(),1);
+    // Headless Chromium has no native overlay. Supply only its reserved rectangle.
+    const caption=page.locator('prism-codex');
+    const captionBox=(width,height)=>caption.evaluate((el,[w,h])=>{
+      el.style.setProperty('--prism-caption-width',w+'px');
+      el.style.setProperty('--prism-caption-height',h+'px');
+    },[width,height]);
+    const captionPaint=()=>caption.evaluate(el=>{
+      const css=getComputedStyle(el,'::after');
+      if (css.content==='none') return null;
+      return [css.backgroundColor,css.width,css.height,css.right,css.pointerEvents];
+    });
+    await page.emulateMedia({colorScheme:'light'});
+    const backing=(ink,width=138,height=36)=>mac ? null : [ink,width+'px',height+'px','0px','none'];
+    assert.deepEqual(await captionPaint(),backing('rgb(244, 244, 247)',0,0),'No titlebar geometry, no visible strip');
+    await captionBox(138,36);
+    assert.deepEqual(await captionPaint(),backing('rgb(244, 244, 247)'),'Dark Prism with dark native symbols');
+    if (!mac) {
+      await captionBox(184,48);
+      const icon=await page.locator('#prism').boundingBox();
+      assert.ok(icon.x+icon.width<=1350-184,'Keep the Prism button outside the native controls');
+      await captionBox(138,36);
+    }
+    await page.emulateMedia({colorScheme:'dark'});
+    assert.equal(await captionPaint(),null);
     assert.equal(await evaluate('typeof window.prismNext',prior.executionContextId),'undefined');
     assert.equal(await evaluate(bundle),false,'A second renderer cannot mount on the same page');
     assert.equal(await page.evaluate(()=>typeof window.prismNext),'undefined');
@@ -192,8 +216,9 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     const shortcut=page.locator('[data-pref=shortcutOnly] [role=switch]');
     const search=page.locator('.dock-search-input');
     assert.notEqual(await search.getAttribute('aria-label'),'搜索设置','Do not impersonate native settings in UI Automation');
+    assert.equal(await shortcut.count(),0);
+    assert.match(await page.locator('[data-pref=mode]').innerText(),/内嵌模式/);
     if (mac) {
-      assert.equal(await shortcut.count(),0);
       assert.equal(await page.locator('[data-pref=appLanguage]').count(),0);
       assert.equal(await page.locator('.release button').count(),1);
       assert.match(await page.locator('.release').innerText(),/macOS/);
@@ -201,32 +226,8 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
       await page.keyboard.press('Alt+Shift+KeyP');
       assert.equal(await page.locator('#prism').getAttribute('aria-expanded'),'false');
       await page.keyboard.press('Alt+Shift+KeyP');
-      await page.locator('[data-pref=language] select').selectOption('en');
-    } else {
-      await send({type:'startup',shortcutOnly:false});
-      assert.equal(await shortcut.getAttribute('aria-checked'),'false');
-      const setStartup=async enabled=>{
-        await shortcut.click();
-        const request=await evaluate(`(async()=>{for(let n=0;n<64;n++){
-          const msg=await window.prismNext();if(msg.startsWith('startup:') || msg==='idle')return msg;
-        }})()`);
-        assert.equal(request,enabled?'startup:shortcut':'startup:auto');
-        assert.equal(await shortcut.getAttribute('aria-checked'),String(!enabled),'Wait for the host to persist the preference');
-        assert.ok(await shortcut.isDisabled());
-      };
-      await setStartup(true);
-      await send({type:'startup',shortcutOnly:false,failed:true});
-      assert.equal(await shortcut.getAttribute('aria-checked'),'false');
-      await setStartup(true);
-      await send({type:'startup',shortcutOnly:true});
-      assert.equal(await shortcut.getAttribute('aria-checked'),'true');
-      await page.locator('[data-pref=language] select').selectOption('en');
-      assert.equal(await shortcut.getAttribute('aria-checked'),'true');
-      assert.match(await shortcut.getAttribute('aria-label'),/Codex \(Prism\)/);
-      await setStartup(false);
-      await send({type:'startup',shortcutOnly:false});
-      assert.equal(await shortcut.getAttribute('aria-checked'),'false');
     }
+    await page.locator('[data-pref=language] select').selectOption('en');
     assert.deepEqual(await navLabels(),originalLabels,'Prism-only language leaves the host alone');
     assert.notEqual(await search.getAttribute('aria-label'),'Search settings');
     await page.locator('[data-pref=language] select').selectOption('zh-CN');
@@ -257,19 +258,44 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     });
     const checkPalette=async(mode,base,ink,card,hex)=>assert.deepEqual(await shell(),[mode,base,base,base,ink,card,hex]);
     const light=()=>checkPalette('light','rgb(244, 247, 251)','rgb(32, 39, 53)','rgb(255, 255, 255)','#f4f7fb');
+    const checkCaptionPixels=async expected=>{
+      if (mac) return;
+      const png=await page.screenshot({clip:{x:1212,y:0,width:138,height:36}});
+      const samples=await page.evaluate(async data=>{
+        const img=await createImageBitmap(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/png'}));
+        const ctx=new OffscreenCanvas(138,36).getContext('2d');
+        ctx.drawImage(img,0,0,138,36);img.close();
+        return [23,69,115].map(x=>[...ctx.getImageData(x,18,1,1).data]);
+      },png.toString('base64'));
+      assert.deepEqual(samples,Array(3).fill([...expected,255]),'Paint behind all three native controls');
+    };
     await light();
+    assert.deepEqual(await captionPaint(),backing('rgb(32, 39, 53)'),'Crystal with white native symbols');
+    await checkCaptionPixels([32,39,53]);
+    await page.mouse.move(1320,12);
+    assert.equal(await page.evaluate(()=>document.elementFromPoint(innerWidth-16,12)?.tagName!=='PRISM-CODEX'),true);
+    await captionBox(124,32);
+    assert.deepEqual(await captionPaint(),backing('rgb(32, 39, 53)',124,32));
+    await captionBox(138,36);
+    await page.emulateMedia({colorScheme:'light'});
+    assert.equal(await captionPaint(),null,'Native colors caught up');
+    await page.emulateMedia({colorScheme:'dark'});
     await page.evaluate(()=>document.documentElement.dataset.theme='dark');
     await light();
     await page.locator('.theme[data-value=charcoal]').click();
     await checkPalette('dark','rgb(20, 20, 19)','rgb(245, 241, 235)','rgb(32, 31, 29)','#141413');
+    assert.equal(await captionPaint(),null);
     await page.locator('.head-btn[data-icon=theme]').click();
     await checkPalette('light','rgb(246, 244, 238)','rgb(48, 44, 38)','rgb(255, 253, 248)','#f6f4ee');
+    assert.deepEqual(await captionPaint(),backing('rgb(48, 44, 38)'),'Alabaster with white native symbols');
+    await checkCaptionPixels([48,44,38]);
     await page.emulateMedia({colorScheme:'dark'});
     await page.locator('[data-pref=theme] [role=switch]').click();
     await checkPalette('dark','rgb(14, 14, 17)','rgb(244, 244, 247)','rgb(22, 22, 27)','#0e0e11');
     await page.emulateMedia({colorScheme:'light'});
     await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
     await light();
+    assert.equal(await captionPaint(),null,'Automatic mode needs no backing');
     await page.locator('#prism').click();
     for (const width of [930,1490,1170]) {
       await page.setViewportSize({width,height:910});
@@ -323,6 +349,7 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     await nativeLang('en-US');
     assert.deepEqual(await navLabels(),englishLabels);
     await evaluate('window.prismDispose()');
+    assert.equal(await caption.count(),0);
     assert.deepEqual(await navLabels(),originalLabels,'Restore labels on detach');
     assert.equal(await evaluate('typeof window.prismNext'),'undefined');
     assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');

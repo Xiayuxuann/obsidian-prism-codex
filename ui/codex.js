@@ -1,6 +1,6 @@
 // Codex settings adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 'use strict';
-let usage, pendingModel, lastRequest=0, vials=[], vialFrame, vialTime, pendingTheme=false;
+let usage, pendingModel, lastRequest=0, vials=[], vialFrame, vialTime;
 let themeTimer, writingTheme, queuedTheme, savedTheme=prefs.theme;
 const languages={'zh-CN':'简体中文',en:'English'};
 let languageResult, languageTimeout;
@@ -190,7 +190,7 @@ function languageWidget() {
   const {status,language,visible}=languageResult||{};
   for (const [id,label] of Object.entries(languages)) {
     const b=button(label,()=>{
-      if (pendingTheme || languageResult?.status==='pending') return;
+      if (languageResult?.status==='pending') return;
       languageResult={language:id,status:'pending'};
       update('language',id);
       go('system');
@@ -255,7 +255,7 @@ function flushTheme() {
   send('theme:'+writingTheme);
 }
 function applyTheme(value) {
-  if (pendingTheme || languageResult?.status==='pending') return;
+  if (languageResult?.status==='pending') return;
   if (prefs.theme===value && (writingTheme || queuedTheme)) return;
   if (prefs.theme!==value) {
     update('theme',value);
@@ -265,11 +265,6 @@ function applyTheme(value) {
   queuedTheme=value;
   clearTimeout(themeTimer);
   themeTimer=setTimeout(flushTheme,110);
-}
-function syncAppearance() {
-  if (pendingTheme || writingTheme || queuedTheme || languageResult?.status==='pending') return;
-  pendingTheme=true;
-  send('syncAppearance:'+prefs.theme);
 }
 bridge?.addEventListener('message',({data})=>{
   if (data.type==='languageState') {
@@ -305,11 +300,7 @@ bridge?.addEventListener('message',({data})=>{
     }
   } else if (data.type==='settings') {
     if (data.language) { finishLanguage(data.language,data.status);return; }
-    if (data.theme) pendingTheme=false;
-    if (data.theme && data.status!=='error') {
-      savedTheme=data.theme;
-      toast(data.status==='ok'?text('已应用到 Codex','Applied to Codex'):text('已切换深浅模式，配色需在外观页确认','Mode applied. Check colors in Appearance.'));
-    } else if (data.status==='error') {
+    if (data.status==='error') {
       toggle(true);
       toast(text('无法操作 Codex 设置，请检查当前窗口和快捷键。','Codex settings unavailable. Check window focus and shortcuts.'));
     }

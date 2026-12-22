@@ -1,4 +1,4 @@
-// Codex UI tests modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Codex UI tests modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
@@ -386,8 +386,7 @@ async function checkUpdates(browser) {
   await send('installing');
   assert.equal(await button('Open releases').count(),0);
   assert.ok(await button('Installing').isDisabled());
-  await send('restored');
-  assert.match(await panel.innerText(),/previous version/i);
+  assert.equal(await page.locator('[data-pref=shortcutOnly]').count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS Updates: manual check, Star, notes, defer, duplicate clicks, progress, retry and compact bilingual layout');
   await page.close();

@@ -251,7 +251,20 @@ async function mountPrism(assets) {
     assign('--app-color-border-light --color-token-border-light --color-token-text-code-block-background --app-color-simple-scrim',wash(6));
     assign('--color-token-list-hover-background --color-token-interactive-bg-secondary-hover --color-background-primary-ghost-hover --color-background-secondary-ghost-hover',wash(8));
     assign('--color-token-interactive-bg-secondary-selected --app-color-background-accent',`color-mix(in srgb,${accent} 13%,${bg})`);
-    theme.textContent=`html:root,html:root body{${Object.entries(props).map(([k,v])=>`${k}:${v}!important;`).join('')}background-color:${bg}!important;color:${ink}!important;}
+    // Electron paints native symbols over transparent glass using its own color
+    // scheme. Back only the reserved area while the two themes disagree.
+    const caption=assets.platform==='darwin'?'':`
+      prism-codex {
+        --prism-caption-width:max(0px,100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw));
+        --prism-caption-height:env(titlebar-area-height,0px);
+      }
+      @media (prefers-color-scheme:${mode==='light'?'dark':'light'}) and (forced-colors:none) {
+        prism-codex::after {content:'';position:fixed;top:env(titlebar-area-y,0px);right:0;
+          width:var(--prism-caption-width);height:var(--prism-caption-height);background:${ink};
+          pointer-events:none;z-index:10001}
+      }`;
+    theme.textContent=`${caption}
+      html:root,html:root body{${Object.entries(props).map(([k,v])=>`${k}:${v}!important;`).join('')}background-color:${bg}!important;color:${ink}!important;}
       [data-prism-scene]{isolation:isolate}[data-prism-scene=relative]{position:relative}
       [data-prism-scene]:has(> prism-ambient[data-lit]) [data-app-action-timeline-scroll] > :has(> [data-thread-scroll-footer]) {
         &::before, &::after {background:transparent!important}

@@ -1,4 +1,4 @@
-// Native Codex settings adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Native Codex settings adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -67,27 +67,6 @@ internal sealed partial class Prism {
             } catch (Exception) { status="error"; }
         }
         if (view==Renderer) Send(new {type="themeSaved",theme,status});
-    }
-    static string ApplyPalette(IntPtr hwnd,AutomationElement root,string[] colors) {
-        var radio=WaitFor(hwnd,root,ControlType.RadioButton,colors[0],colors[1]);
-        if (radio==null || Native.GetForegroundWindow()!=hwnd) return "error";
-        var choice=(SelectionItemPattern)radio.GetCurrentPattern(SelectionItemPattern.Pattern);
-        if (!choice.Current.IsSelected) choice.Select();
-        Thread.Sleep(160);
-        if (!choice.Current.IsSelected) return "error";
-        if (colors.Length==2) return "ok";
-        var background=WaitFor(hwnd,root,ControlType.Edit,colors[0]+" 背景颜色",colors[1]+" background color",colors[1]+" Background color");
-        var ink=Find(root,ControlType.Edit,colors[0]+" 墨迹颜色",colors[1]+" ink color",colors[1]+" Ink color");
-        if (background==null || ink==null || Native.GetForegroundWindow()!=hwnd) return "mode";
-        var bg=(ValuePattern)background.GetCurrentPattern(ValuePattern.Pattern);
-        var fg=(ValuePattern)ink.GetCurrentPattern(ValuePattern.Pattern);
-        if (bg.Current.IsReadOnly || fg.Current.IsReadOnly) return "mode";
-        background.SetFocus(); bg.SetValue(colors[2]);
-        if (Native.GetForegroundWindow()!=hwnd) return "mode";
-        ink.SetFocus(); fg.SetValue(colors[3]); radio.SetFocus();
-        Thread.Sleep(170);
-        return String.Equals(bg.Current.Value,colors[2],StringComparison.OrdinalIgnoreCase) &&
-            String.Equals(fg.Current.Value,colors[3],StringComparison.OrdinalIgnoreCase) ? "ok" : "mode";
     }
     bool checkingLanguage;
     DateTime languageChangedAt;
@@ -199,11 +178,11 @@ internal sealed partial class Prism {
         }
         return status;
     }
-    async void OpenSettings(string id,string theme,string language=null) {
-        string[] section=Section(id), colors=Palette(theme);
-        if (applying || !active || section==null || (theme!=null && colors==null) ||
+    async void OpenSettings(string id,string language=null) {
+        string[] section=Section(id);
+        if (applying || !active || section==null ||
             (language!=null && language!="zh-CN" && language!="en")) {
-            Send(new {type="settings",theme,language,status="error"});
+            Send(new {type="settings",language,status="error"});
             return;
         }
         var hwnd=host;
@@ -211,7 +190,6 @@ internal sealed partial class Prism {
         string status="error";
         applying=true;
         try {
-            if (child!=null && Native.GetForegroundWindow()==child.Handle) Native.SetForegroundWindow(hwnd);
             await Task.Delay(100);
             if (Native.GetForegroundWindow()!=hwnd) return;
             var root=await Task.Run(()=>AutomationElement.FromHandle(hwnd));
@@ -224,9 +202,9 @@ internal sealed partial class Prism {
                 if (tab==null || Native.GetForegroundWindow()!=hwnd) return "error";
                 ((InvokePattern)tab.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
                 if (language!=null) return ApplyLanguage(hwnd,root,language);
-                return colors==null ? "ok" : ApplyPalette(hwnd,root,colors);
+                return "ok";
             });
-            if ((theme!=null || language!=null) && (status=="ok" || status=="selected") && !already && Native.GetForegroundWindow()==hwnd) {
+            if (language!=null && (status=="ok" || status=="selected") && !already && Native.GetForegroundWindow()==hwnd) {
                 await Task.Run(()=>{
                     var back=Find(root,ControlType.Hyperlink,"Back to app","返回应用","返回应用程序");
                     if (back!=null && Native.GetForegroundWindow()==hwnd)
@@ -237,7 +215,7 @@ internal sealed partial class Prism {
         finally {
             if (language!=null) languageChangedAt=DateTime.UtcNow;
             applying=false;
-            if (view==Renderer) Send(new {type="settings",theme,language,status});
+            if (view==Renderer) Send(new {type="settings",language,status});
         }
     }
 }

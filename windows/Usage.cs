@@ -1,4 +1,4 @@
-// Local Codex usage counters modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Local Codex usage counters modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -291,7 +291,7 @@ internal sealed partial class Prism {
         previousStats=null;
     }
     async void ReadStats() {
-        if (readingStats || !(home ? overviewEnabled : meterEnabled) || (embeddedRevision>0 ? !embeddedVisible : thread.IsEmpty) || !active || DateTime.UtcNow<nextStats) return;
+        if (readingStats || !(home ? overviewEnabled : meterEnabled) || !embeddedVisible || !active || DateTime.UtcNow<nextStats) return;
         if (local==null) local=new Usage(Environment.GetEnvironmentVariable("CODEX_HOME") ??
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex"));
         int revision=epoch;
@@ -308,7 +308,7 @@ internal sealed partial class Prism {
             var signature=json.Serialize(stats);
             if (signature==previousStats) return;
             previousStats=signature;
-            Send(new {type="stats",revision=embeddedRevision>0?embeddedRevision:revision,stats});
+            Send(new {type="stats",revision=embeddedRevision,stats});
         } finally { readingStats=false; }
     }
 }

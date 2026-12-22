@@ -1,4 +1,4 @@
-// Codex port update client added 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Codex port update client modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -169,7 +169,7 @@ internal sealed class PrismRelease {
                 VerifyInstaller(path);
                 cancel.ThrowIfCancellationRequested();
                 beginInstall();
-                installer=Process.Start(new ProcessStartInfo(path,"--install --start") { UseShellExecute=true, WorkingDirectory=folder });
+                installer=Process.Start(new ProcessStartInfo(path,"--install") { UseShellExecute=true, WorkingDirectory=folder });
             }
             // Setup normally stops this process. If it exits first, show a retry action.
             using (installer) {

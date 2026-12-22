@@ -33,7 +33,7 @@ function status(home) {
   const {folder,runtime,app}=paths(home);
   const installed=check(home,app) && check(home,runtime) && fs.existsSync(join(app,'Contents/MacOS/Prism')) &&
     files.every(file=>fs.existsSync(join(runtime,file)));
-  return {installed,folder,app,shortcutOnly:true,configuredMode:'embedded'};
+  return {installed,folder,app,configuredMode:'embedded'};
 }
 function copy(target) {
   for (const file of files) {

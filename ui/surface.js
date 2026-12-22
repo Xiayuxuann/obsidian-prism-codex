@@ -112,7 +112,7 @@ function viewportChanged() {
 // A CSS anchor also tracks the frame between a compositor resize and the JS resize event.
 const centered=(value,extent)=>`calc(50% + ${value-extent/2}px)`;
 function locate(viewportResize=false) {
-  trigger.style.right = `${Math.min(prefs.inset, Math.max(0, innerWidth-30))}px`;
+  trigger.style.right = `min(max(${prefs.inset}px, var(--prism-caption-width, 0px) + 4px), ${Math.max(0, innerWidth-30)}px)`;
   const area = thread ?? (bridge ? null : {x:0,y:32,w:innerWidth,h:innerHeight-32});
   const width = area && Math.min(area.w,innerWidth-area.x);
   const height = area && Math.min(area.h,innerHeight-area.y);

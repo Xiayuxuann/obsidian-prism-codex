@@ -1,5 +1,7 @@
 # Port and attribution record
 
+**2026-12-22, v0.1.9 source (unreleased).** Xiayuxuann removed the Windows overlay renderer, fallback, sign-in startup and WebView2 build dependency. Setup creates or repairs the embedded Start menu shortcut, migrates owned legacy files and preserves preferences. The Windows renderer now backs the native caption buttons only when the Prism and host color schemes disagree, and keeps the Dock trigger outside the reserved area. Updated the shared UI, deployment tools, tests and guides. No changes to upstream assets or licensing.
+
 **2026-12-22, macOS source preview (unreleased).** Xiayuxuann added a user-local Mac launcher, a private child pipe, scoped app-server and usage adapters, and Mac-specific controls in the shared renderer. The launcher follows the app identity check in [OpenAI's Mac launcher](https://github.com/openai/codex/blob/main/codex-rs/cli/src/desktop_app/mac.rs). It can use the verified local app's icon; no OpenAI artwork is distributed. The CLI, package metadata, guides and tests were updated. No upstream files changed. Native validation is pending.
 
 **2026-12-15, unreleased installer changes.** Xiayuxuann made the embedded Start menu launcher the default for fresh Windows and source installs. Existing installations retain their mode. Setup neither starts Codex nor grants local debugging consent.
