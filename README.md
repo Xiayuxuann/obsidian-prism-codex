@@ -10,11 +10,9 @@
 
 Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quotas · Context and cache meter
 
-**[Windows x64: install the latest embedded build](#install-from-source)** · **[macOS: embedded preview](macos/README.md)**
+**[Download for Windows x64](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)** · [SHA-256](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt) · **[macOS source preview](macos/README.md)**
 
-Open **ChatGPT(Prism)** directly. The current source runs only inside Codex, on both Windows and macOS. The Mac preview still needs hardware verification.
-
-<sub>The older v0.1.8 installer predates the embedded-only build. For the changes on this page, use the source instructions below.</sub>
+**v0.1.9 runs inside Codex only.** Open **ChatGPT(Prism)** directly to use Prism, or the original Codex shortcut to work without it. The Mac preview still needs hardware verification.
 
 [Quick Start](#quick-start) · [Watch the film](assets/demo/prism-codex.mp4) · [Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [Issues](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](LICENSE)
 
@@ -68,6 +66,16 @@ During generation, **≈ TPS** estimates output tokens per second from changes i
 
 ## Quick Start
 
+### Windows x64 installer
+
+1. Install the [Microsoft Store build of Codex Desktop](https://apps.microsoft.com/detail/9plm9xgg6vks). The Prism installer does not require Git or Node.js.
+2. Download [obsidian-prism-codex-installer.exe](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe). The installer is unsigned. In the download folder, compare `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256` with [SHA256SUMS.txt](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt).
+3. Run the installer and choose **Install Prism** or **Update / repair**. Fully quit Codex, then open **ChatGPT(Prism)** from Start. Read the [local debugging notice](#windows-launchers) before accepting the first-launch prompt.
+
+**Pin to the taskbar (optional):** Search for **ChatGPT(Prism)** in Start, right-click the result and select **Pin to taskbar**. Pin the launcher, not the running Codex window. Replace any old Prism pin with this one.
+
+**Already running a v0.1.9 source build?** The updater only offers higher versions. Run the installer once and choose **Update / repair** to switch to the published build.
+
 ### Install from source
 
 For **Windows x64**, install the [Store build of Codex Desktop](https://apps.microsoft.com/detail/9plm9xgg6vks), Git, Node.js 22+ and the Windows .NET Framework 4.x tools. Run in PowerShell. No `npm install` is needed.
@@ -79,8 +87,6 @@ npm run install:plugin
 ```
 
 Fully quit Codex, then open **ChatGPT(Prism)** from Start. Read the [local debugging notice](#windows-launchers) before accepting the first-launch prompt. Run `npm run status` to check for `"attached": true` and `"mode": "embedded"`.
-
-**Pin to the taskbar (optional):** Search for **ChatGPT(Prism)** in Start, right-click the result and select **Pin to taskbar**. Use that pin to start Codex with Prism in one click. Pin the launcher, not the running Codex window. If an old pin still shows the previous name, unpin it and pin **ChatGPT(Prism)** again from Start.
 
 ### macOS source preview
 

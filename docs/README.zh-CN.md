@@ -10,11 +10,9 @@
 
 右侧 Prism Dock · 像素伙伴 · 对话区涟漪 · 动态壁纸 · 模型配额 · 上下文与缓存胶囊
 
-**[Windows x64：安装最新内嵌版](#source-install)** · **[macOS：内嵌预览版](../macos/README.md#中文安装说明)**
+**[下载 Windows x64 安装器](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)** · [SHA-256 校验值](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt) · **[macOS 源码预览版](../macos/README.md#中文安装说明)**
 
-日常直接打开 **ChatGPT(Prism)** 即可。当前源码在 Windows 和 macOS 上都只提供内嵌模式。macOS 仍是预览版，待 Mac 真机验证。
-
-<sub>旧版 v0.1.8 安装包不是纯内嵌版。要体验本页介绍的改动，请按下方源码安装指南操作。</sub>
+**v0.1.9 只提供内嵌模式。** 使用 Prism 时直接打开 **ChatGPT(Prism)**，不用 Prism 时打开原版 Codex。macOS 仍是预览版，待 Mac 真机验证。
 
 [快速安装指南](#快速安装指南) · [观看演示](../assets/demo/prism-codex.mp4) · [版本下载](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [反馈问题](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](../LICENSE)
 
@@ -68,9 +66,19 @@
 
 ## 快速安装指南
 
+### Windows x64 安装器
+
+1. 先安装 [微软商店版 Codex Desktop](https://apps.microsoft.com/detail/9plm9xgg6vks)。使用 Prism 安装器无需安装 Git 或 Node.js。
+2. 下载 [obsidian-prism-codex-installer.exe](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)。安装器暂未签名，请在下载目录打开 PowerShell，运行 `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256`，与 [SHA256SUMS.txt](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt) 核对。
+3. 运行安装器，选择「安装 Prism」或「更新 / 修复」。完全退出 Codex，再从开始菜单打开 **ChatGPT(Prism)**。首次启动时请先阅读[本机调试授权说明](#embedded-preview)。
+
+**固定到任务栏（可选）：** 在开始菜单搜索 **ChatGPT(Prism)**，右键点击搜索结果，选择「固定到任务栏」。请固定启动器，不要固定正在运行的 Codex 窗口。若有旧版图标，请先取消固定再重新添加。
+
+**已安装 v0.1.9 源码版？** 更新器只提示更高的版本。要切换到正式构建，请手动运行一次安装器，选择「更新 / 修复」。
+
 <a id="source-install"></a>
 
-### Windows x64 最新内嵌版
+### Windows 源码安装
 
 准备好 [商店版 Codex Desktop](https://apps.microsoft.com/detail/9plm9xgg6vks)、Git、Node.js 22+ 和 Windows .NET Framework 4.x 工具。在 PowerShell 中运行以下命令，无需执行 `npm install`：
 
@@ -81,8 +89,6 @@ npm run install:plugin
 ```
 
 完全退出 Codex，从开始菜单打开 **ChatGPT(Prism)**。首次启动时请先阅读[本机调试授权说明](#embedded-preview)。运行 `npm run status`，看到 `"attached": true` 和 `"mode": "embedded"` 即表示已内嵌。
-
-**固定到任务栏（可选）：** 在开始菜单搜索 **ChatGPT(Prism)**，右键点击搜索结果，选择「固定到任务栏」。以后点击这个图标就能直接启动内嵌版，不用先开 Codex。请固定开始菜单里的启动器，不要固定正在运行的 Codex 窗口。若任务栏仍显示旧名称，先取消固定旧图标，再从开始菜单重新固定 **ChatGPT(Prism)**。
 
 ### macOS 源码预览版
 
