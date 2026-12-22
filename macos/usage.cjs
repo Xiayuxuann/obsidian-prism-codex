@@ -33,13 +33,16 @@ function collect(log,event) {
   if (!log.buckets.has(key)) log.buckets.set(key,zero());
   add(log.buckets.get(key),delta);
 }
+class ScanPaused extends Error {
+  constructor(offset) {super('View changed');this.offset=offset;}
+}
 // Skip oversized records without keeping a whole prompt or tool response in memory.
 async function lines(path,start,end,marker,visit,active) {
   if (start>=end) return start;
   const stream=createReadStream(path,{start,end:end-1,flags:constants.O_RDONLY|(constants.O_NOFOLLOW||0)});
   let offset=start,tail=Buffer.alloc(0),skip=false,complete=start;
   for await (const chunk of stream) {
-    if (!active()) throw Error('View changed');
+    if (!active()) throw new ScanPaused(complete);
     let pos=0;
     while (pos<chunk.length) {
       const newline=chunk.indexOf(10,pos);
@@ -91,11 +94,19 @@ class Usage {
   }
   async scan(file,info,active) {
     let log=this.logs.get(file);
-    if (!log || log.ino!==info.ino || info.size<log.size || (info.size===log.size && info.mtimeMs!==log.stamp))
+    if (!log || log.ino!==info.ino || info.size<log.size || (log.paused && info.size!==log.size) ||
+        (info.size===log.size && info.mtimeMs!==log.stamp))
       log={ino:info.ino,offset:0,prev:zero(),sum:zero(),model:null,buckets:new Map()};
-    if (log.size!==info.size) {
+    if (log.paused || log.size!==info.size) {
       this.logs.delete(file);
-      log.offset=await lines(file,log.offset,info.size,['"token_count"','"turn_context"'],row=>collect(log,row),active);
+      try {
+        log.offset=await lines(file,log.offset,info.size,['"token_count"','"turn_context"'],row=>collect(log,row),active);
+        log.paused=false;
+      } catch (error) {
+        if (!(error instanceof ScanPaused)) throw error;
+        log.offset=error.offset;
+        log.paused=true;
+      }
       log.size=info.size;log.stamp=info.mtimeMs;
       this.logs.set(file,log);
     }
@@ -133,7 +144,7 @@ class Usage {
     const recent=files.sort((a,b)=>b.info.mtimeMs-a.info.mtimeMs).slice(0,100);
     if (this.overview && recent.length===this.logs.size && recent.every(({file,info})=>{
       const log=this.logs.get(file);
-      return log && log.ino===info.ino && log.size===info.size && log.stamp===info.mtimeMs;
+      return log && !log.paused && log.ino===info.ino && log.size===info.size && log.stamp===info.mtimeMs;
     })) return this.overview;
     this.overview=null;
     const keep=new Set(recent.map(item=>item.file));
@@ -143,6 +154,7 @@ class Usage {
     for (const {file,info} of recent) {
       if (!active()) return null;
       const log=await this.scan(file,info,active).catch(()=>null);
+      if (log?.paused) return null;
       if (!log?.sum.total) continue;
       count++;add(totals,log.sum);
       for (const [key,value] of log.buckets) {

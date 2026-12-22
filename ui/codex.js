@@ -5,12 +5,13 @@ let themeTimer, writingTheme, queuedTheme, savedTheme=prefs.theme;
 const languages={'zh-CN':'简体中文',en:'English'};
 let languageResult, languageTimeout;
 let languageCheckedAt=0;
-let effortModule, effortSlider;
+let effortModule, effortSlider, vialCore;
 function loadEffortSlider() {
-  if (embedded) return Promise.resolve(window.AntigravityCodexEffortSlider);
-  if (!effortModule) effortModule=new Promise((resolve,reject)=>{
-    // Mount only the control. The upstream menu observers target another host.
-    window.__agCodexEffortSliderDisableAutoBoot=true;
+  if (effortModule) return effortModule;
+  // Mount only the control. The upstream menu observers target another host.
+  window.__agCodexEffortSliderDisableAutoBoot=true;
+  if (embedded) return effortModule=Promise.resolve().then(embedded.loadEffort);
+  effortModule=new Promise((resolve,reject)=>{
     const script=el('script');
     script.onload=()=>resolve(window.AntigravityCodexEffortSlider);
     script.onerror=()=>reject(new Error('Effort slider unavailable'));
@@ -27,14 +28,17 @@ const efforts={none:['关闭','None'],minimal:['最低','Minimal'],low:['低','L
 function effortLabel(value) {
   return Object.hasOwn(efforts,value) ? text(...efforts[value]) : value;
 }
-function releaseVials() {
+function pauseVials() {
   cancelAnimationFrame(vialFrame);
   vialFrame=null;
+}
+function releaseVials() {
+  pauseVials();
   for (const vial of vials) vial.dispose();
   vials=[];
 }
 function wakeVials() {
-  if (vialFrame || !active || still) return;
+  if (vialFrame || !active || still || !vials.length) return;
   vialTime=performance.now();
   vialFrame=requestAnimationFrame(function tick(now){
     vialFrame=null;
@@ -48,7 +52,8 @@ function fillVial(canvas, fill, maxTokens) {
   if (!canvas.isConnected || (!open && telemetry.hidden)) return;
   // Choose the rig's Canvas2D path before mount so opening a small vial needs no GPU program.
   canvas.getContext('2d');
-  const vial=window.__agVialCore.mountPhysicalWaterVial(canvas,{
+  vialCore??=embedded ? embedded.loadVial() : window.__agVialCore;
+  const vial=vialCore.mountPhysicalWaterVial(canvas,{
     isDark:dark,reduceMotion:still,fill,maxTokens,streaming:false,onWake:wakeVials,
     getState:()=>({isDark:dark,fill,maxTokens,accentTone:app.dataset.agCsAccent,palette:app.dataset.agCsPalette,lightPreset:dock.dataset.lightPaper})
   });

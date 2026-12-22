@@ -92,8 +92,12 @@ async function serve(renderer,cli) {
     while (!stop.signal.aborted) {
       const msg=await renderer.next();
       if (typeof msg!=='string' || msg.length>4096 || msg==='stop') break;
-      if (msg==='activity:on' || msg==='activity:off') {active=msg==='activity:on';refresh();}
-      else if (/^stats:(on|off|home|thread)$/.test(msg)) {
+      if (msg==='activity:on' || msg==='activity:off') {
+        active=msg==='activity:on';
+        // A read belongs to one uninterrupted view, even if focus returns before it resolves.
+        if (!active && reading && view) view={...view};
+        refresh();
+      } else if (/^stats:(on|off|home|thread)$/.test(msg)) {
         statsMode=msg.slice(6);view=null;last=undefined;
         if (statsMode==='off') local=null;
         refresh();

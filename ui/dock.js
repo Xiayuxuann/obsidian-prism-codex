@@ -13,9 +13,7 @@ const el = (tag, cls, label) => {
   if (label != null) node.textContent = label;
   return node;
 };
-if (embedded) {
-  const css=el('style');css.textContent=embedded.assets.dock+'\n.prism-dock{-webkit-app-region:no-drag}';shadow.append(css);
-} else for (const file of ['tokens','layout','components','swiss','custom']) {
+if (!embedded) for (const file of ['tokens','layout','components','swiss','custom']) {
   const link = el('link'); link.rel = 'stylesheet';
   link.href = file === 'custom' ? 'dock.css' : `../upstream/vendor/prism-dock/dock-${file}.css`;
   link.onload = reportZones;
@@ -62,6 +60,12 @@ function updateCount() {
   pill.classList.toggle('is-active', modified);
 }
 function renderDock() {
+  if (embedded?.assets.dock) {
+    const css=el('style');
+    css.textContent=embedded.assets.dock+'\n.prism-dock{-webkit-app-region:no-drag}';
+    shadow.prepend(css);
+    embedded.assets.dock=null;
+  }
   const scroll = main.scrollTop;
   sheet.dataset.activeTab=tab;
   head.replaceChildren(); rail.replaceChildren();

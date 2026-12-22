@@ -188,6 +188,14 @@ async function checkResize(browser) {
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
+    const start=window.setInterval,stop=window.clearInterval;
+    window.polls=new Set();
+    window.setInterval=(fn,ms,...args)=>{
+      const handle=start(fn,ms,...args);
+      if (ms===30000) polls.add(handle);
+      return handle;
+    };
+    window.clearInterval=id=>{polls.delete(id);stop(id);};
     const webview=window.chrome.webview=new EventTarget();
     webview.postMessage=()=>{};
     window.fromHost=data=>webview.dispatchEvent(new MessageEvent('message',{data}));
@@ -252,6 +260,31 @@ async function checkResize(browser) {
     return result;
   });
   assert.deepEqual(paused,[1,false,false,true,false],'Pause the rig without discarding visible sprites');
+  const resume=await page.evaluate(async()=>{
+    meter.click();
+    const engine=contextVial.engine;
+    const step=engine.step,frames=[];
+    engine.step=dt=>{frames.push(dt);return step(dt);};
+    const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const timers=[polls.size];
+    engine.agitate();
+    fromHost({type:'active',value:false,hidden:true});
+    timers.push(polls.size);
+    const cancelled=!vialFrame;
+    await tick();
+    const asleep=frames.length;
+    fromHost({type:'active',value:true});
+    fromHost({type:'active',value:true});
+    timers.push(polls.size);
+    await tick();
+    const awake=frames.length>asleep && engine===contextVial.engine;
+    closeTelemetry();
+    toggle(true);timers.push(polls.size);
+    toggle(false);timers.push(polls.size);
+    return {cancelled,asleep,awake,timers};
+  });
+  console.log('Vial and dashboard sleep:',resume);
+  assert.deepEqual(resume,{cancelled:true,asleep:0,awake:true,timers:[1,0,1,0,1]},'Resume a paused vial and poll only while the dashboard or meter is visible');
   await page.evaluate(()=>fromHost({...original,revision:4,home:true,viewport:{w:1680,h:1080},thread:{x:300,y:72,w:1380,h:1008},
     composer:{x:670,y:558,w:640,h:36},box:{x:660,y:546,w:660,h:96},footer:null}));
   await page.setViewportSize({width:1480,height:880});

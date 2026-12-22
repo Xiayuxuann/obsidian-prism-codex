@@ -8,6 +8,31 @@ internal sealed partial class Prism {
     void Send(object message) {}
     static void Main(string[] args) {
         var source=new Usage(args[0]);
+        if (args.Length==3 && args[2]=="background") {
+            var host=new Prism {home=true,overviewEnabled=true,embeddedVisible=true,readingStats=true};
+            int checks=0,revision=host.epoch;
+            var cancelled=source.Overview(()=>{
+                if (++checks==8) {host.active=false;host.ReadStats();host.active=true;}
+                return revision==host.epoch;
+            });
+            Console.WriteLine(json.Serialize(new {checks,cancelled,resumed=source.Overview()}));
+            return;
+        }
+        if (args.Length==3 && args[2]=="checkpoint") {
+            int cold=0,checks=0,warm=0;
+            var full=new Usage(args[0]).Overview(()=>{cold++;return true;});
+            var cancelled=source.Overview(()=>++checks<cold/2);
+            var resumed=source.Overview(()=>{warm++;return true;});
+            var other=new Usage(args[0]);
+            checks=0;
+            other.Overview(()=>++checks<cold/2);
+            var stamp=System.IO.File.GetLastWriteTimeUtc(args[1]);
+            var row=System.IO.File.ReadAllText(args[1]);
+            System.IO.File.WriteAllText(args[1],row.Replace("alpha","gamma"));
+            System.IO.File.SetLastWriteTimeUtc(args[1],stamp.AddSeconds(3));
+            Console.WriteLine(json.Serialize(new {cold,warm,full,cancelled,resumed,rewritten=other.Overview()}));
+            return;
+        }
         if (args.Length==3 && args[2]=="reuse") {
             var first=source.Overview();
             bool reused=Object.ReferenceEquals(first,source.Overview());

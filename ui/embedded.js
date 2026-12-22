@@ -64,7 +64,7 @@ async function mountPrism(assets) {
     composing=false;
   }
   function queueTyping() {
-    if (caretFrame || !bridge.typing) return;
+    if (caretFrame || !bridge.typing || document.hidden) return;
     caretFrame=requestAnimationFrame(()=>{
       caretFrame=0;
       if (!editor?.isConnected || composing) return;
@@ -77,12 +77,21 @@ async function mountPrism(assets) {
     const hidden=document.hidden, value=!hidden && document.hasFocus();
     const state=hidden?'hidden':value?'focused':'blurred';
     if (state===lastActivity) return;
+    const restoring=lastActivity==='hidden';
     lastActivity=state;
     if (!value) cancelInput();
-    if (assets.platform==='darwin') post(value?'activity:on':'activity:off');
+    if (hidden) {
+      clearTimeout(resizeCheck);
+      cancelAnimationFrame(raf);raf=0;
+      mutations.disconnect();resize.disconnect();
+    }
+    // Resolve an editor or route replaced during sleep before painting the first visible frame.
+    if (restoring) observeLayout();
+    post(value?'activity:on':'activity:off');
     dispatch({type:'active',value,hidden});
   }
   function viewportResize() {
+    if (document.hidden) return;
     queue();
     // Windows may return focus to the renderer after the last maximize event.
     clearTimeout(resizeCheck);
@@ -140,7 +149,8 @@ async function mountPrism(assets) {
     }
     return best;
   }
-  const queue=()=>{if (!raf && !signal.signal.aborted) raf=requestAnimationFrame(measure);};
+  const measureFrame=()=>measure(false);
+  const queue=()=>{if (!raf && !signal.signal.aborted && !document.hidden) raf=requestAnimationFrame(measureFrame);};
   const resize=new ResizeObserver(queue);
   const mutations=new MutationObserver(records=>{
     if (raf) return;
@@ -157,8 +167,14 @@ async function mountPrism(assets) {
           n.querySelector('.ProseMirror,.text-conversation-title'))) return queue();
     }
   });
-  function measure() {
+  function observeLayout() {
+    mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','contenteditable','aria-label','data-testid','data-app-shell-active-page','hidden','aria-hidden','title']});
+    cancelAnimationFrame(raf);
+    measure(true);
+  }
+  function measure(reconnect) {
     raf=0;
+    if (document.hidden || signal.signal.aborted) return;
     pathname=location.pathname;
     const eligible=el=>el.closest(regionSelector) && !el.closest('[data-app-shell-active-page="false"]');
     const wide=el=>el.getBoundingClientRect().width>100;
@@ -177,7 +193,7 @@ async function mountPrism(assets) {
     const bar=document.querySelector('.shell-header-controls');
     const container=composerBox(candidate,region);
     seat(pane);
-    if (editor!==candidate || pane!==area || header!==bar || body!==container || waiting!==pending) {
+    if (reconnect || editor!==candidate || pane!==area || header!==bar || body!==container || waiting!==pending) {
       if (editor!==candidate) cancelInput();
       editor=candidate;area=pane;header=bar;body=container;waiting=pending;
       resize.disconnect();
@@ -370,12 +386,11 @@ async function mountPrism(assets) {
       listen('resize',viewportResize);listen('popstate',queue);
       window.visualViewport?.addEventListener('resize',viewportResize,{signal:signal.signal});
       window.navigation?.addEventListener('currententrychange',queue,{signal:signal.signal});
-      mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','contenteditable','aria-label','data-testid','data-app-shell-active-page','hidden','aria-hidden','title']});
       listen('focus',syncActivity);
       listen('blur',syncActivity);
-      document.addEventListener('visibilitychange',()=>{syncActivity();if (!document.hidden) queue();},{signal:signal.signal});
+      document.addEventListener('visibilitychange',syncActivity,{signal:signal.signal});
       syncActivity();
-      measure();
+      if (!document.hidden) observeLayout();
     }
     if (!msg.startsWith('zones:') && !msg.startsWith('error:') && msg!=='drag' && msg!=='release') post(msg);
   };

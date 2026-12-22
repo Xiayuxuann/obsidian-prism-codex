@@ -87,6 +87,7 @@ function positionStudio() {
   }
   meter.hidden=!(visible && !home && prefs.meter && pane.w>=220 && pane.h>=145);
   if (meter.hidden) closeTelemetry();
+  syncStudioRefresh();
   if (!visible) return;
   const x=box.x-pane.x, y=box.y-pane.y;
   const clamp=(n,w)=>Math.max(8,Math.min(n,pane.w-w-8));
@@ -582,11 +583,20 @@ bridge?.addEventListener('message',({data})=>{
   sampleOutput(stats?.total?.output);
   drawStudio();
 });
-const studioRefresh=setInterval(()=>{
+let studioRefresh;
+function syncStudioRefresh() {
+  if (active && (!studio.hidden || !meter.hidden)) {
+    studioRefresh??=setInterval(pollStudio,30000);
+  } else if (studioRefresh!=null) {
+    clearInterval(studioRefresh);
+    studioRefresh=null;
+  }
+}
+function pollStudio() {
   if (!active || (studio.hidden && meter.hidden)) return;
   readUsage();
   // Midnight can fall inside the account refresh cooldown, even with no log changes.
   const date=overviewState?.data.list.at(-1).date || tabState?.date;
   if (!studio.hidden && date && date!==localDate(new Date())) drawStudio();
-},30000);
+}
 addEventListener('pagehide',()=>{clearInterval(studioRefresh);clearTimeout(rateExpiry);});

@@ -83,8 +83,9 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     assert.equal(await evaluate(bundle),false,'A second renderer cannot mount on the same page');
     assert.equal(await page.evaluate(()=>typeof window.prismNext),'undefined');
     assert.equal(await evaluate('window.prismNext()'),'stats:on');
-    if (mac) assert.equal(await evaluate('window.prismNext()'),'activity:on');
+    assert.equal(await evaluate('window.prismNext()'),'activity:on');
     assert.equal(JSON.parse((await evaluate('window.prismNext()')).slice(5)).revision,1);
+    assert.equal(await evaluate('!!window.__agVialCore'),false,'Inline usage does not need the detailed water simulation');
     const scene=page.locator('.prism-body');
     const navLabels=()=>page.evaluate(()=>[...document.querySelectorAll('nav button')].map(b=>b.ariaLabel||b.textContent));
     const originalLabels=['搜索','新聊天','插件','新聊天'];
@@ -205,10 +206,38 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
       document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'))`);
     assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'1','A focus event must not wake a hidden scene');
     assert.equal(await paintedPets(),0,'Allow the rig to release hidden canvases');
+    const hiddenWork=await evaluate(`(async()=>{
+      const bounds=Element.prototype.getBoundingClientRect;
+      const input=document.querySelector('.ProseMirror');
+      let reads=0;
+      Element.prototype.getBoundingClientRect=function(){
+        if (this.matches('.ProseMirror')) reads++;
+        return bounds.call(this);
+      };
+      try {
+        input.replaceWith(input.cloneNode(true));
+        document.querySelector('.box').style.width='70%';
+        for(let i=0;i<3;i++) {
+          document.querySelector('.buttons').title='change '+i;
+          window.dispatchEvent(new Event('resize'));
+          await new Promise(r=>requestAnimationFrame(r));
+        }
+        return reads;
+      } finally {Element.prototype.getBoundingClientRect=bounds;}
+    })()`);
+    console.log('Hidden editor bounds reads:',hiddenWork);
+    assert.equal(hiddenWork,0,'Ignore composer and resize churn while minimized');
     await page.waitForFunction(()=>document.querySelector('prism-ambient').shadowRoot.getElementById('waves').width===1,null,{timeout:5000});
     await evaluate(`Object.defineProperty(document,'hasFocus',{value:()=>false,configurable:true});
       delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))`);
     assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'1');
+    const aligned=()=>page.waitForFunction(()=>{
+      const pets=document.querySelector('prism-codex').shadowRoot.getElementById('companions');
+      return Math.abs(pets.getBoundingClientRect().width-document.querySelector('.box').getBoundingClientRect().width)<1;
+    });
+    await aligned();
+    await page.locator('.box').evaluate(box=>box.style.removeProperty('width'));
+    await aligned();
     assert.ok(await page.locator('#waves').evaluate(el=>el.width>1),'Restore a still frame before the window gets focus');
     assert.ok(await pixels()>200,'A restored buffer must contain a visible frame');
     const restoredPets=await paintedPets();
@@ -321,10 +350,19 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     assert.match(await meter.innerText(),/55%/);
     await meter.click();
     assert.ok(await page.locator('#telemetry .context-vial').isVisible());
+    assert.equal(await evaluate('typeof window.__agVialCore?.mountPhysicalWaterVial'),'function');
     await page.locator('#side').click();
     assert.equal(await page.locator('#side').getAttribute('data-hit'),'yes');
     assert.ok(await page.locator('#telemetry').isHidden());
+    const startup=await evaluate(`({
+      dock:document.querySelector('prism-codex').shadowRoot.getElementById('dock').shadowRoot.styleSheets.length,
+      slider:!!window.AntigravityCodexEffortSlider
+    })`);
+    console.log('Unused controls at startup:',startup);
+    assert.deepEqual(startup,{dock:0,slider:false},'Do not initialize the unused Dock stylesheet or effort slider');
     await page.locator('#prism').click();
+    assert.ok(await page.locator('.prism-dock').isVisible());
+    assert.equal(await evaluate('!!window.AntigravityCodexEffortSlider'),false);
     await page.locator('.rail-btn[data-icon=system]').click();
     const shortcut=page.locator('[data-pref=shortcutOnly] [role=switch]');
     const search=page.locator('.dock-search-input');
@@ -439,8 +477,11 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     assert.equal((await nextView())?.id,'01234567-89ab-4cde-8901-234567890124');
     await send({type:'stats',revision:3,stats:{last:{total:450},window:1000}});
     assert.doesNotMatch(await meter.innerText(),/45%/);
+    await send({type:'usage',status:'ok',model:'demo',effort:'high',models:[{name:'demo',label:'Demo',levels:['low','high'],normal:'high'}],limits:[]});
     await page.locator('#prism').click();
     await page.locator('.rail-btn[data-icon=ai]').click();
+    await page.locator('.effort-track .ces-track').waitFor();
+    assert.equal(await evaluate('!!window.__agCodexEffortSliderInstance'),false,'Only the local control should be mounted');
     await page.locator('[data-pref=localStats] button').click();
     await page.locator('#prism').click();
     assert.equal((await nextView()).id,undefined);

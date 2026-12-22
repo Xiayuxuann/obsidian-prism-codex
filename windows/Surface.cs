@@ -86,6 +86,9 @@ internal sealed partial class Prism {
             embeddedRevision=view.revision;embeddedVisible=view.visible;home=view.home;
             conversationTitle=view.title;conversationId=view.id;
             ResetStats();ReadStats();
+        } else if (msg=="activity:on" || msg=="activity:off") {
+            // Treat renderer focus as a wake-up hint; only native foreground state decides.
+            ReadStats();
         } else if (msg=="ready") {
             if (updateStatus!="idle") ReportUpdate(updateStatus,updatePercent);
         } else ReceiveCommand(msg);

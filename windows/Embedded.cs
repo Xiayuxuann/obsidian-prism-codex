@@ -209,11 +209,14 @@ internal sealed class Embedded : IDisposable {
         code.AppendLine("if(!document.body && document.readyState==='loading') await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));");
         code.AppendLine(read("ui/embedded.js"));
         code.Append("const prismMode=await mountPrism(").Append(assets).AppendLine(");if(!prismMode)return false;try{");
-        code.AppendLine("window.__agCodexEffortSliderDisableAutoBoot=true;");
         foreach (var script in new[]{"vendor/prism-dock/dock-host-trigger","src/runtime/mascot-bond-core","src/runtime/mascot-bond-i18n",
             "src/runtime/mascot-codex-ui","src/runtime/mascot-hop-transition","src/runtime/mascot-winter-decor","src/runtime/holiday-snow-enhancer",
-            "dual-mascot-rig","ripple-core","conv-aura","vial-core","vendor/effort-slider/upstream-client"})
+            "dual-mascot-rig","ripple-core","conv-aura"})
             code.AppendLine(read("upstream/"+script+".js")).AppendLine(";");
+        code.AppendLine("prismMode.loadVial=()=>{").AppendLine(read("upstream/vial-core.js"))
+            .AppendLine(";return window.__agVialCore;};");
+        code.AppendLine("prismMode.loadEffort=()=>{").AppendLine(read("upstream/vendor/effort-slider/upstream-client.js"))
+            .AppendLine(";return window.AntigravityCodexEffortSlider;};");
         code.AppendLine("{const addEventListener=prismMode.listen;");
         foreach (var script in new[]{"surface","codex","studio","modules","dock"})
             code.AppendLine(read("ui/"+script+".js")).AppendLine(";");

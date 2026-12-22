@@ -41,6 +41,7 @@ internal sealed class Usage {
     }
     sealed class History {
         internal long offset, size;
+        internal bool paused;
         internal DateTime stamp, created;
         internal string model;
         internal Counts previous=new Counts(), sum=new Counts();
@@ -218,8 +219,9 @@ internal sealed class Usage {
         History log;
         var size=file.Length;
         if (!history.TryGetValue(id,out log) || log.created!=file.CreationTimeUtc || size<log.size ||
+            (log.paused && size!=log.size) ||
             (size==log.size && log.stamp!=file.LastWriteTimeUtc)) log=new History {created=file.CreationTimeUtc};
-        if (log.size==size) {
+        if (!log.paused && log.size==size) {
             if (size==0) { log.stamp=file.LastWriteTimeUtc; history[id]=log; }
             return log;
         }
@@ -228,8 +230,12 @@ internal sealed class Usage {
             stream.Position=log.offset;
             int length=0;
             while (stream.Position<size) {
-                // An append mutates the cached counters. Discard only the unfinished file.
-                if (current!=null && !current()) { history.Remove(id); return null; }
+                // Counters and offset advance together at complete newlines. Do not publish a prefix.
+                if (current!=null && !current()) {
+                    log.paused=true; log.size=size; log.stamp=file.LastWriteTimeUtc;
+                    history[id]=log;
+                    return null;
+                }
                 int n=stream.Read(buffer,0,(int)Math.Min(buffer.Length,size-stream.Position));
                 if (n==0) throw new EndOfStreamException();
                 for (int i=0;i<n;) {
@@ -250,14 +256,14 @@ internal sealed class Usage {
                 }
             }
         }
-        log.size=size; log.stamp=file.LastWriteTimeUtc;
+        log.paused=false; log.size=size; log.stamp=file.LastWriteTimeUtc;
         history[id]=log;
         return log;
     }
     bool Unchanged(KeyValuePair<Guid,FileInfo> pair) {
         History log;
         var file=pair.Value;
-        return history.TryGetValue(pair.Key,out log) && log.created==file.CreationTimeUtc &&
+        return history.TryGetValue(pair.Key,out log) && !log.paused && log.created==file.CreationTimeUtc &&
             log.size==file.Length && log.stamp==file.LastWriteTimeUtc;
     }
     internal object Overview(Func<bool> current=null) {
@@ -317,7 +323,12 @@ internal sealed partial class Prism {
         previousReading=null;
     }
     async void ReadStats() {
-        if (readingStats || !(home ? overviewEnabled : meterEnabled) || !embeddedVisible || !active || DateTime.UtcNow<nextStats) return;
+        if (!active) {
+            // Invalidate only the in-flight read. Keep the last complete snapshot on screen.
+            if (readingStats) ++epoch;
+            return;
+        }
+        if (readingStats || !(home ? overviewEnabled : meterEnabled) || !embeddedVisible || DateTime.UtcNow<nextStats) return;
         if (local==null) local=new Usage(Environment.GetEnvironmentVariable("CODEX_HOME") ??
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex"));
         int revision=epoch;
@@ -329,7 +340,7 @@ internal sealed partial class Prism {
             object stats=null;
             try { stats=await Task.Run(()=>overview ? source.Overview(()=>revision==epoch) : source.Thread(title,id)); }
             catch (Exception) { /* Missing or changing local files are not zero usage. */ }
-            if (revision!=epoch || !ready) return;
+            if (revision!=epoch || !ready || !active) return;
             nextStats=DateTime.UtcNow.AddMilliseconds(overview ? 30000 : 1600);
             if (previousStats!=null && Object.ReferenceEquals(previousReading,stats)) return;
             var signature=json.Serialize(stats);

@@ -251,9 +251,15 @@ function refreshStage() {
   stage.setHabitatPreview(prefs.habitat);
 }
 function syncVisibility(value) {
+  const resumed=value && !active;
   active = value;
-  if (!active) resetOutputRate();
+  if (!active) {
+    pauseVials();
+    resetOutputRate();
+    syncStudioRefresh();
+  }
   if (active && pane) refreshStudio();
+  if (resumed && vials.some(v=>!v.isSettled())) wakeVials();
   syncScene();
 }
 // Extend the deadline on each event, but only reschedule when the timer wakes up.

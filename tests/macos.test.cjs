@@ -170,6 +170,26 @@ test('never mount into multiple main windows or a redirected frame',async()=>{
   assert.equal(calls.at(-1),'Target.detachFromTarget');
   assert.equal(calls.includes('Runtime.evaluate'),false);
 });
+test('rapid refocus retries a cancelled Mac overview without publishing a blank heatmap',{timeout:4000},async t=>{
+  const started=Promise.withResolvers(), first=Promise.withResolvers(), sent=Promise.withResolvers();
+  let reads=0;
+  t.mock.method(Usage.prototype,'read',async()=>{
+    if (++reads===1) {started.resolve();return first.promise;}
+    return {count:1};
+  });
+  async function* messages() {
+    yield 'stats:home';yield 'activity:on';yield 'view:{"visible":true,"home":true,"revision":1}';
+    await started.promise;
+    yield 'activity:off';yield 'activity:on';
+    first.resolve(null);
+    await sent.promise;
+    yield 'stop';
+  }
+  const feed=messages();
+  await serve({next:async()=>(await feed.next()).value,send:async data=>sent.resolve(data),dispose:async()=>{}},'unused');
+  assert.deepEqual(await sent.promise,{type:'stats',revision:1,stats:{count:1}});
+  assert.equal(reads,2);
+});
 test('local usage skips unrelated records, deduplicates and resumes partial counters',async t=>{
   const home=fixture(t), usage=new Usage(home), folder=join(home,'sessions/2026/12/14');
   const id='12345678-9abc-4def-b012-345678912345';

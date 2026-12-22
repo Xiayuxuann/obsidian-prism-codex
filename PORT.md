@@ -1,5 +1,7 @@
 # Port and attribution record
 
+**2026-12-22, background suspension and startup (unreleased).** Xiayuxuann updated the shared renderer, Windows and macOS adapters, and regression tests. Hidden windows suspend layout observation and restore the current composer before repainting. Inactive views stop vial animation and dashboard polling. The embedded Dock stylesheet, vial engine and effort slider initialize on first use. Both hosts discard stale reads on focus changes and resume interrupted Home scans from complete records in unchanged files. No upstream files or license terms changed.
+
 **2026-12-22, incremental dashboard and idle rendering (unreleased).** Xiayuxuann updated the shared renderer, Windows and macOS usage readers and regression tests. Both readers reuse unchanged history snapshots. Home preserves daily cells, model shares and focused controls, and rolls the calendar over independently of the account refresh cooldown. The composer and its detail view update individual fields and resize the vial without waiting for another sample. Explicit Stop clicks suppress completion effects. Unlit habitats no longer need a sampling timer in embedded mode. Fully transparent video wallpapers pause. No upstream assets or license terms changed.
 
 **2026-12-22, v0.1.9 embedded input.** Xiayuxuann updated the shared renderer and tests to reuse scroll and typing recovery timers and dispatch a single pointer exit when leaving the conversation. No upstream files changed.
