@@ -24,7 +24,7 @@
 
 </div>
 
-照常打开 Codex，点击右上角棱镜图标，或按 **Alt+Shift+P** 展开控制坞。当前面板是英文时，在 **System → Codex and Prism language → 简体中文** 同时切换两个界面。只想切换 Prism 时，选 **System → Prism only → 简体中文**。
+[安装完成](#快速安装指南)后，点击右上角棱镜图标，或按 **Alt+Shift+P** 展开控制坞。当前面板是英文时，在 **System → Codex and Prism language → 简体中文** 同时切换两个界面。只想切换 Prism 时，选 **System → Prism only → 简体中文**。
 
 本项目由 Xiayuxuann 于 2026 年 12 月 15 日基于 [RMvdesi 与贡献者开发的 Obsidian Prism](https://github.com/RMvdesi/obsidian-prism) 独立移植。项目由社区维护，未经 OpenAI 或原项目官方背书。
 
@@ -66,11 +66,19 @@
 
 适用于 **Windows x64 [商店版 Codex Desktop](https://apps.microsoft.com/detail/9plm9xgg6vks)**，需要 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/#download)。安装根目录为 `~/.gemini/config/plugins/obsidian-prism`，保留原快捷方式和安装文件，无需再装一份 Codex。
 
+| 从哪里打开 | 运行方式 |
+| --- | --- |
+| 原来的 **Codex** 快捷方式 | **兼容模式**。先启动 Prism，或开启登录自启动。使用独立的 WebView2 透明层跟随窗口，不开启调试端口。 |
+| 开始菜单 → **Codex (Prism)** | **实验性内嵌模式**。切换前完全退出 Codex。复用现有渲染进程，窗口缩放、换肤更直接。仅在可信电脑上授权本机调试。 |
+
+**v0.1.8 稳定版**安装器包含这两种入口。[仅通过快捷方式启动](#shortcut-only)是 `main` 源码版新增的开关，v0.1.8 安装包里还没有。它控制的是 Prism 何时运行，两个入口打开的始终是同一份 Codex。
+
 ### 方式一 · Windows 图形安装包
 
 1. 下载 [obsidian-prism-codex-installer.exe](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe) 和 [SHA256SUMS.txt](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt)。社区构建暂未签名，请用 `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256` 核对校验值。
 2. 双击安装器，右上角可切换中文或英文。安装器会自动检测 Codex 和 WebView2。若缺少组件，复制对应下载链接，在浏览器中打开并安装，再点「重新检测」。
 3. 点击「安装并启动」，已有旧版时点「更新 / 修复」。照常打开 Codex 即使用兼容模式。想用实验性内嵌模式，请看下方说明。
+4. 点击右上角棱镜，打开 **系统 → 维护**，以这里显示的模式为准。仅凭快捷方式名称无法判断是否内嵌成功。
 
 「登录 Windows 时启动 Prism」可按需勾选。没有开启自启动时，下次登录 Windows 后可在安装器中点击「启动 Prism」。升级会保留自启动选择、偏好和壁纸。
 
@@ -86,17 +94,29 @@
 2. 完全退出 Codex，再从开始菜单打开 **Codex (Prism)**。仅在可信电脑上确认本机调试权限。
 3. 点击右上角棱镜，在 **系统 → 维护** 查看实际运行模式。
 
-从源码安装后，可运行 `./dist/obsidian-prism-codex-installer.exe --shortcut` 添加可选入口。
-
 安装器会优先使用本机应用自带的 ChatGPT 图标，按安装时 Windows 开始菜单的深浅主题选择对应版本。更新会保留自定义快捷方式图标。
 
 如果这次启动回退到了兼容模式，再打开一次 **Codex (Prism)** 即可尝试重连，不用关闭当前窗口。只有已授权且使用内嵌启动参数打开的窗口支持重连。
 
 内嵌模式在 Codex 页面内渲染，根据页面布局事件跟随输入框，选中配色后立即更新桌面窗口。此模式不启动独立 WebView2，实际内存节省量取决于工作负载。首次使用会导入可用的兼容模式偏好，此后两种模式各自保存设置和本地壁纸。
 
-**仅在可信电脑上使用：** 此入口在 Codex 运行期间开启随机本机调试端口，其他本机程序也可能通过它读取或控制窗口。Prism 核对商店版进程、端口归属和主页面后，在隔离的脚本环境中运行。连接不成功时回退到兼容模式。只退出 Prism 不会关闭调试端口；完全退出 Codex 后从原快捷方式打开，即可恢复无调试端口的兼容模式。登录自启动不会启用调试端口。
+**仅在可信电脑上使用：** 此入口在 Codex 运行期间开启随机本机调试端口，其他本机程序也可能通过它读取或控制窗口。Prism 核对商店版进程、端口归属和主页面后，在隔离的脚本环境中运行。连接不成功时默认回退到兼容模式。只退出 Prism 不会关闭调试端口；完全退出 Codex 后从原快捷方式打开，即可在无调试端口的情况下使用 Codex。登录自启动不会启用调试端口。
 
-**热图或试管不见了？** 进入 **AI → 用量显示**，打开「启用 AI 看板与试管」，再检查分项开关和本地统计。即使账号不提供配额，也能独立显示本机的 Token 用量。若 Codex 要求 ChatGPT 登录，配额区域会显示原因，不会虚构百分比。
+<a id="shortcut-only"></a>
+
+### 仅通过快捷方式启动（源码版）
+
+从 [`main` 源码部署](#source-install)后，打开 **Codex (Prism)**，进入 **系统 → 维护 → 仅通过 Codex (Prism) 启动**。此开关默认关闭，只在内嵌模式下显示。
+
+- 开启后，原快捷方式只打开 Codex。登录 Windows 时不再常驻监视进程，关闭内嵌窗口后辅助进程退出，内嵌连接失败也不会自动加载 WebView2。
+- 想恢复自动跟随，可在控制坞关闭开关，或打开同一份源码构建的安装器，点击「恢复兼容模式」。切回原快捷方式前，请完全退出 Codex。
+- 更新会保留 `Prism.Data/shortcut-only` 中的选择。它不会授予调试权限。更新后请重新打开 **Codex (Prism)**。
+
+### 第一次使用看板和试管
+
+1. 在 **AI → 用量显示** 打开「启用 AI 看板与试管」「新聊天看板」「上下文试管」。需要本地历史时再开启「读取本地会话统计」。**收起控制坞**后查看这些组件。
+2. 在新聊天中点击热力图里有记录的日期，查看当天各模型用量；切换到「配额」查看剩余额度。账号未提供配额时，仍可显示本机 Token 用量。
+3. 已有对话中，点击输入框内或旁边的用量条，比较最近一次与会话平均缓存命中率。没有数据时，等本次对话产生用量记录，并检查会话是否重名。
 
 ### 切换语言
 
@@ -110,6 +130,8 @@
 
 切到非聊天页面或最小化 Codex 时暂停场景，3 秒后释放特效缓冲。兼容模式下最小化 45 秒后，Prism 还会释放 WebView2 渲染层，恢复窗口时自动连接。关闭壁纸会释放媒体资源，保留已保存的文件。若配额接口要求登录，自动检查会降到每 10 分钟一次，仍可手动刷新。
 
+<a id="source-install"></a>
+
 ### 方式二 · 源码部署
 
 准备好 Git、Node.js 22 或更高版本及 Windows .NET Framework 4.x 工具，在 PowerShell 中执行以下命令。
@@ -117,11 +139,19 @@
 ```powershell
 git clone https://github.com/Xiayuxuann/obsidian-prism-codex.git
 cd obsidian-prism-codex
-npm run install:plugin -- --startup
+npm run install:plugin
+```
+
+命令行安装不会自动添加开始菜单入口。使用内嵌模式时，先运行下面的第一条命令添加快捷方式（只需一次），完全退出 Codex，从开始菜单打开 **Codex (Prism)**，再运行第二条命令检查状态：
+
+```powershell
+.\dist\obsidian-prism-codex-installer.exe --shortcut
 npm run status
 ```
 
-首次构建从 NuGet 下载固定版本的 WebView2 SDK，并校验 SHA-256。安装插件无需运行 `npm install`。使用 `--no-startup` 可关闭登录自启动，省略参数会保留原有选择。
+首次构建从 NuGet 下载固定版本的 WebView2 SDK，并校验 SHA-256。无需运行 `npm install`。用 `npm run install:plugin -- --startup` 开启登录自启动，换成 `--no-startup` 可关闭，省略参数会保留原有选择。
+
+`attached: true` 表示 Prism 已连接到当前 Codex 窗口。`mode` 为 `embedded` 表示内嵌，`overlay` 表示兼容模式，未连接渲染层时为 `null`。`shortcutOnly: true` 优先于已保存的 `startAtLogin` 设置，此时关闭 Codex 后看到 `daemonAlive: false` 是正常现象。
 
 ### 更新与卸载
 
@@ -131,7 +161,7 @@ npm run status
 
 更新失败时可点「重试」，或在 v0.1.8 中点「打开发布页」，手动下载稳定版并核对校验值。
 
-从 **v0.1.6** 起，打开 Prism 控制坞，进入 **系统 → 维护 → 检查更新**。发现新版后，点击新版本号可查看发布说明，点击「下载并安装」即可升级。只重启 Prism，不关闭 Codex，原有偏好、壁纸和登录自启动设置都会保留。旁边的小星标可打开 GitHub 项目主页。
+从 **v0.1.6** 起，打开 **系统 → 维护 → 检查更新**。点击新版本号可查看发布说明，点击「下载并安装」即可升级。安装器不会关闭 Codex 窗口，原有偏好、壁纸和登录自启动设置都会保留。内嵌用户请重新打开 **Codex (Prism)** 并核对运行模式；若提示 Codex 已在运行，请先完成手头工作，完全退出后再打开。旁边的小星标可打开 GitHub 项目主页。
 
 **还在用 v0.1.5 或更早版本？** 先运行一次[最新版安装器](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)，选择「更新 / 修复」，以后就能在控制坞内直接更新。
 
@@ -154,7 +184,7 @@ npm run install:plugin
 
 **兼容模式如何跟随 Codex？** Windows 辅助进程通过 UI Automation 测量对话区、输入框和按钮间的空隙，在已有窗口上方绘制 WebView2 透明层。用量条会随空间收窄，无法确定安全位置时退回输入框旁。原快捷方式无需 DOM 修改或调试端口。快速缩放可能有短暂延迟。客户端升级改变控件结构后，定位与主题操作可能需要适配。
 
-**找不到图标怎么办？** 打开安装器，点击「启动 Prism」。如果已连接，按 **Alt+Shift+P** 打开控制坞，在 **工作区 → 棱镜图标右边距** 调整位置。从源码安装的用户也可以运行 `npm run status`。登录自启动在登录 Windows 时触发。遇到 WPF 渲染线程故障 `0x88980406` 时，Prism 会尝试自动重启一次。一分钟内再次遇到同一故障会停止重试，这时可以手动启动 Prism，无需关闭 Codex。
+**右上角找不到棱镜？** 如果开启了「仅通过 Codex (Prism) 启动」，用原快捷方式打开时不会显示棱镜，请改用 **Codex (Prism)**。兼容模式下可在安装器点击「启动 Prism」。已连接时，按 **Alt+Shift+P** 打开控制坞，在 **工作区 → 棱镜图标右边距** 调整位置。遇到 WPF 渲染线程故障 `0x88980406` 时，Prism 会自动重试一次；一分钟内再次失败时需手动启动。
 
 ## 许可与致谢
 
