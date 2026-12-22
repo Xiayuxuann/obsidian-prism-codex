@@ -78,6 +78,8 @@ npm run install:plugin
 
 Fully quit Codex, then open **ChatGPT(Prism)** from Start. Read the [local debugging notice](#windows-launchers) before accepting the first-launch prompt. Run `npm run status` to check for `"attached": true` and `"mode": "embedded"`.
 
+**Pin to the taskbar (optional):** Search for **ChatGPT(Prism)** in Start, right-click the result and select **Pin to taskbar**. Use that pin to start Codex with Prism in one click. Pin the launcher, not the running Codex window. If an old pin still shows the previous name, unpin it and pin **ChatGPT(Prism)** again from Start.
+
 ### macOS source preview
 
 Install the official desktop app and Node.js 22+ with npm. Quit Codex with **Command+Q**. From the source root containing `macos/`, run:
@@ -91,7 +93,7 @@ Keep **ChatGPT(Prism)** in the Dock. The launcher uses the installed app and ask
 
 ### Windows launchers
 
-Setup installs Prism under `~/.gemini/config/plugins/obsidian-prism` and creates or repairs **ChatGPT(Prism)** in Start. Pin it to the taskbar for one-click access. Both shortcuts use your installed app, projects and conversations.
+Setup installs Prism under `~/.gemini/config/plugins/obsidian-prism` and creates or repairs **ChatGPT(Prism)** in Start. Both shortcuts use your installed app, projects and conversations.
 
 - **ChatGPT(Prism)** starts Codex with Prism. Do not start Codex first. There is no separate renderer, sign-in launcher or fallback mode. The helper exits when the embedded window closes.
 - **Codex** opens the unmodified app without Prism. Fully quit Codex before changing shortcuts.

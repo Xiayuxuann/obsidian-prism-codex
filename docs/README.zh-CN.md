@@ -80,6 +80,8 @@ npm run install:plugin
 
 完全退出 Codex，从开始菜单打开 **ChatGPT(Prism)**。首次启动时请先阅读[本机调试授权说明](#embedded-preview)。运行 `npm run status`，看到 `"attached": true` 和 `"mode": "embedded"` 即表示已内嵌。
 
+**固定到任务栏（可选）：** 在开始菜单搜索 **ChatGPT(Prism)**，右键点击搜索结果，选择「固定到任务栏」。以后点击这个图标就能直接启动内嵌版，不用先开 Codex。请固定开始菜单里的启动器，不要固定正在运行的 Codex 窗口。若任务栏仍显示旧名称，先取消固定旧图标，再从开始菜单重新固定 **ChatGPT(Prism)**。
+
 ### macOS 源码预览版
 
 准备好官方桌面版、Node.js 22+ 和 npm。按 **Command+Q** 完全退出 Codex，在包含 `macos/` 的源码根目录运行：
@@ -93,7 +95,7 @@ open "$HOME/Applications/ChatGPT(Prism).app"
 
 ### Windows 启动入口
 
-安装根目录为 `~/.gemini/config/plugins/obsidian-prism`。安装器会在开始菜单创建或修复 **ChatGPT(Prism)**，可以将它固定到任务栏。两个入口共用同一份 Codex、项目和对话，无需迁移。
+安装根目录为 `~/.gemini/config/plugins/obsidian-prism`。安装器会在开始菜单创建或修复 **ChatGPT(Prism)**。两个入口共用同一份 Codex、项目和对话，无需迁移。
 
 - **ChatGPT(Prism)**：直接启动内嵌版，不用先开 Codex。没有独立渲染窗口，不在登录时常驻，连接失败也不会切换到其他模式。关闭内嵌窗口后辅助进程退出。
 - **Codex**：只打开原版应用，不加载 Prism。切换入口前请完全退出 Codex。
