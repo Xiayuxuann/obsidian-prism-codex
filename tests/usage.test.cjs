@@ -1,4 +1,4 @@
-// Local Codex statistics tests modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Local Codex statistics tests modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 const {test}=require('node:test');
 const {execFileSync}=require('node:child_process');
 const {mkdirSync,writeFileSync,mkdtempSync,appendFileSync}=require('node:fs');
@@ -19,6 +19,16 @@ function fixture(){
   const log=join(folder,'rollout-2026-12-14T08-00-00-'+id+'.jsonl');
   return {sandbox,out,id,index,log};
 }
+test('leaving Home cancels a long history append without publishing partial or duplicate totals',{skip:process.platform!=='win32'},()=>{
+  const {sandbox,out,log}=fixture();
+  const row={type:'event_msg',timestamp:'2026-12-14T08:00:00Z',payload:{type:'token_count',info:{total_token_usage:{total_tokens:10}}}};
+  writeFileSync(log,JSON.stringify(row)+'\n');
+  const {initial,cancelled,resumed,cached}=JSON.parse(execFileSync(out,[sandbox,log,'cancel'],{encoding:'utf8'}));
+  assert.equal(initial.totals.total,10);
+  assert.equal(cancelled,null);
+  assert.equal(resumed.totals.total,20);
+  assert.deepEqual(cached,resumed);
+});
 test('the composer retains the last sample through large appends and resets on truncation',{skip:process.platform!=='win32'},()=>{
   const {sandbox,out,log}=fixture();
   const event={type:'event_msg',payload:{type:'token_count',info:{last_token_usage:{total_tokens:33}}}};

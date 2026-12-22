@@ -34,7 +34,7 @@ This independent community port is based on [Obsidian Prism by RMvdesi and contr
 
 - **Home Studio** shows daily token use for 7, 30 or 90 days or 26 weeks. Select a square for that day's model breakdown. The Models tab lists all recorded models and the available reasoning levels.
 - **Composer meter** fits between the native buttons. Check remaining quotas, cache reuse and context size while typing. Open the meter for a water vial and a comparison of the latest and average cache hit rates.
-- **Pixel companions** live above the composer. Drag them, change the lineup, add minis or enable winter outfits and typing snow.
+- **Pixel companions** live above the composer. Drag them, change the lineup, add minis or enable winter outfits and typing snow. With pointer responses enabled, the active companions write while Codex works.
 - **Light and motion** stay within the chat pane. New chats open with a tide of glyphs. In conversations, choose a ripple level and a dark glow style under **Appearance**. A visible wallpaper replaces the glyph layer. In embedded mode the bottom glow follows generation while the glyphs pause.
 - **Prism Dock** includes three reversible scene presets and a reasoning slider. The sidebar, conversation, panels and Dock change color together without opening Settings. On Windows, Prism adjusts the background behind the native window controls when the host and Prism disagree on light or dark mode. Model changes require an explicit save.
 
@@ -44,7 +44,7 @@ This independent community port is based on [Obsidian Prism by RMvdesi and contr
 
 ![Clawd in a red hat, Cat in pink earmuffs, Dragon wearing an ice crown and Deepy in a knit beanie](assets/demo/winter.png)
 
-Open **Mascots → Winter outfit** to dress the whole lineup. Each companion has its own outfit. The three minis wear matching scarves in different colors. Turn the switch off to restore the original sprites and stop the snow.
+Under **Mascots → Winter outfit**, select outfits for Clawd, Cat, Dragon and Deepy individually. The three minis share one scarf switch. Turning off winter mode restores the original sprites and stops the snow without forgetting your choices.
 
 ### Home Studio and model quotas
 
@@ -59,6 +59,8 @@ Codex supplies the pool names, time windows and reset times. Several models may 
 ![Context capsule with latest cache hit rate, token counts and quota windows](assets/demo/usage.png)
 
 **Latest** uses the most recent token sample. **Average** divides all cached input tokens by all input tokens in this conversation. The cache percentage measures reuse. Account credits, when available, appear separately.
+
+During generation, **≈ TPS** estimates output tokens per second from changes in local counters received during the same run. Open the meter to see the estimate on narrow screens. This includes time between updates, not just model decoding. Short replies may not have two samples. The estimate clears on task completion, focus loss, conversation changes or eight seconds without a fresh reading. No extra polling is required.
 
 ### Companions and Dock
 
@@ -118,6 +120,8 @@ Opening **System** checks visible navigation or settings labels. In embedded mod
 ### Performance
 
 Prism uses the Codex renderer and a Windows helper. Leaving the chat or minimizing the window pauses the scene and schedules effect buffer release after three seconds. Turning off wallpaper releases media resources without deleting the saved file.
+
+**System → Adaptive rendering** is on by default. It throttles effects after repeated slow frames, then gradually restores the selected frame rate. Scrolling the conversation or composing text with an IME holds the background still. Typing slows down effects and pauses video wallpaper. After five idle seconds, the lower glow updates about four times per second. **Effect FPS limit** defaults to 30 and can be set up to 240. This is a ceiling for effects, not a change to the Codex window's refresh rate.
 
 ### Updates and removal
 

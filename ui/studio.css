@@ -1,4 +1,4 @@
-/* Codex Studio modified 2026-12-17 by Xiayuxuann. GPL-3.0-only. */
+/* Codex Studio modified 2026-12-22 by Xiayuxuann. GPL-3.0-only. */
 #conversation {
   --ink:#202735; --muted:#5e6471; --surface:#f4f7fbfa; --line:#23262c1c;
   --subtle:#30394e0d; --good:#167760; --tag:var(--accent); --shadow:#22315212;
@@ -137,6 +137,8 @@
 .meter-vial i { position:absolute; inset:auto 1px 1px; height:calc(var(--meter-fill) * .85); background:var(--fill); border-radius:1px 1px 4px 4px; transition:height .25s }
 #meter[data-known=false] .meter-vial { color:var(--muted); border-color:currentColor }
 .meter-size { font-size:10px; color:var(--muted) }
+.meter-size.rate,#telemetry .output-rate b { color:var(--accent); font-variant-numeric:tabular-nums }
+#telemetry .output-rate { margin-top:5px; font-size:11px; color:var(--muted) }
 .meter-size:empty { display:none }
 @container (max-width:372px) { #meter .meter-size { display:none } }
 @container (max-width:290px) { #meter .meter-limits span:nth-child(2),#meter.inline .meter-copy b span { display:none } }

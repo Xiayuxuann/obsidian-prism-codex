@@ -1,4 +1,4 @@
-// Codex companion adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Codex companion adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 let selectingFile = false, currentMedia = '', mediaUrl, wallpaperAccent;
 // Match the dominant saturated hue to one of the vial's native color families.
@@ -26,15 +26,34 @@ function syncWallpaperTone() {
   try {wallpaperAccent=sampleWallpaper(node);} catch {return;}
   apply('accent');
 }
+const companionNames=()=>[['c','clawd','Clawd'],['k','cat',text('小紫猫','Cat')],['d','dragon',text('白龙','Dragon')],['w','whale','Deepy']];
 function lineup() {
   const roster=rig.parseMascotSpec(prefs.roster);
+  const outfits=new Set(prefs.outfits.split(' '));
   const row=el('div','pet-options'); row.style.width='100%';
-  for (const [k,name,title] of [['c','clawd','Clawd'],['k','cat',text('小紫猫','Cat')],['d','dragon',text('白龙','Dragon')],['w','whale','Deepy']]) {
+  for (const [k,name,title] of companionNames()) {
     const b=button(title,()=>{roster[k]=roster[k]?0:1;change('roster',rig.encodeMascotSpec(roster));});
     b.setAttribute('aria-pressed', String(!!roster[k]));
     const canvas=el('canvas'); canvas.width=60; canvas.height=54;
-    rig.mascotArt.drawMainActor(canvas.getContext('2d'),name,'idle',1,2,6,3,{winter:prefs.winter});
+    rig.mascotArt.drawMainActor(canvas.getContext('2d'),name,'idle',1,2,6,3,{winter:prefs.winter && outfits.has(name)});
     b.prepend(canvas);row.append(b);
+  }
+  return row;
+}
+function wardrobe() {
+  const row=el('div','outfit-options');
+  const outfits=new Set(prefs.outfits.split(' '));
+  const choices=[...companionNames(),['','minis',text('迷你','Minis')]];
+  for (const [,name,title] of choices) {
+    const label=el('label'),check=el('input');
+    check.type='checkbox';check.checked=outfits.has(name);
+    check.onchange=()=>{
+      if (check.checked) outfits.add(name);else outfits.delete(name);
+      change('outfits',choices.map(item=>item[1]).filter(kind=>outfits.has(kind)).join(' '));
+      shadow.querySelector(`[data-outfit="${name}"]`)?.focus({preventScroll:true});
+    };
+    check.dataset.outfit=name;
+    label.append(check,title);row.append(label);
   }
   return row;
 }
@@ -50,7 +69,9 @@ function mascotSettings() {
       const b=button(text('迷你伙伴','Mini companions'),()=>change('roster',rig.encodeMascotSpec({...roster,minis:!roster.minis})),'prism-switch');
       b.textContent=''; b.setAttribute('role','switch'); b.setAttribute('aria-checked',String(!!roster.minis)); return b;
     }],
-    check('winter','冬日装扮','Winter outfit'), pick('habitat','像素摆件','Habitat',options)
+    check('winter','冬日装扮','Winter outfit'),
+    ...prefs.winter ? [['outfits','',wardrobe,'冬日装扮 服饰 winter outfits']]:[],
+    pick('habitat','像素摆件','Habitat',options)
   ]);
   const interact=fn=>()=>stage?fn():toast(text('请先启用桌宠并选择伙伴','Enable a companion first'));
   section('mascot',text('互动与羁绊','Interaction & bond'),[

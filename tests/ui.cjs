@@ -5,6 +5,48 @@ const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const {mkdirSync}=require('node:fs');
 const base=pathToFileURL(resolve('ui/index.html')).href;
+async function checkPacing(browser) {
+  const page=await browser.newPage({viewport:{width:520,height:340}});
+  await page.goto(base);
+  const samples=await page.evaluate(()=>{
+    // Drive the real paint loop with deterministic display callbacks. Exclude GPU time.
+    let time=performance.now()+1500,count=0;
+    field.draw=()=>count++;
+    glow.draw=()=>{};
+    prefs.fps=60;
+    until=time+20000;
+    cancelAnimationFrame(frame);
+    const sample=(hz,seconds=1)=>{
+      count=0;
+      for (let i=0;i<hz*seconds;i++) {
+        time+=1000/hz;
+        paint(time);
+        cancelAnimationFrame(frame);
+      }
+      return count;
+    };
+    const smooth=sample(144);
+    sample(30,2);
+    const underLoad=sample(30);
+    sample(144,4);
+    const restored=sample(144);
+    prefs.adaptive=false;
+    const fixed=sample(30,2);
+    prefs.fps=15;
+    const capped=sample(165);
+    prefs.fps=240;prefs.adaptive=true;
+    sample(240);
+    const high=sample(240);
+    return {smooth,underLoad,restored,fixed,capped,high};
+  });
+  console.log('Effect draws under simulated refresh changes:',samples);
+  assert.ok(Math.abs(samples.smooth-60)<=1 && Math.abs(samples.restored-60)<=1,'Avoid drift and recover on high refresh displays');
+  assert.ok(samples.underLoad>=12 && samples.underLoad<=20,'Yield after sustained slow frames');
+  assert.ok(samples.fixed>=59,'Respect manual pacing');
+  assert.ok(Math.abs(samples.capped-15)<=1,'Respect the selected ceiling');
+  assert.ok(samples.high>=239,'Allow native 240 Hz callbacks when selected');
+  await page.close();
+}
 async function checkAmbient(browser) {
   const page=await browser.newPage({viewport:{width:1040,height:720},colorScheme:'dark'});
   await page.goto(base);
@@ -49,7 +91,9 @@ async function checkAmbient(browser) {
   await page.mouse.click(530,245);
   await page.waitForTimeout(310);
   assert.equal(await page.evaluate(()=>window.glyphFrames),frozen,'Streaming should only animate the bottom glow');
+  assert.ok(await page.evaluate(()=>stage.getLayoutSnapshot().actors.some(a=>a.pose==='write')),'A worker writes during generation');
   await page.evaluate(()=>syncRun(false,false));
+  assert.ok(await page.evaluate(()=>stage.getLayoutSnapshot().actors.every(a=>a.pose!=='write')),'No stale work pose');
   await page.waitForFunction(n=>window.glyphFrames>n,frozen,{timeout:1500});
   await page.evaluate(()=>update('convRipple','off'));
   assert.equal(await page.evaluate(()=>!!glow && !field && $('waves').hidden),true);
@@ -81,7 +125,7 @@ async function checkWinter(browser) {
         const rgb=(data[j]<<16)+(data[j+1]<<8)+data[j+2];
         if([0xef4057,0x2da897,0x9263de].includes(rgb))scarf++;
       }
-      return {area,scarf};
+      return {area,scarf,id:c.parentNode.dataset.mascotId || c.parentNode.getAttribute('aria-label')};
     });
   });
   const before=await read();
@@ -93,6 +137,19 @@ async function checkWinter(browser) {
   after.forEach((pixels,i)=>assert.ok(pixels.area>before[i].area,`Missing outfit on canvas ${i}`));
   assert.equal(after.filter(p=>p.scarf>0).length,3);
   assert.ok(await page.locator('#snow').isHidden());
+  const outfits=page.locator('[data-pref=outfits] input');
+  assert.equal(await outfits.count(),5,'Four outfits and one mini group');
+  await outfits.nth(1).uncheck();
+  const mixed=await read();
+  const removed=mixed.filter((item,i)=>item.area===before[i].area);
+  assert.deepEqual(removed.map(item=>item.id),['cat','小紫猫'],'Only Cat and its Dock preview remove their outfits');
+  mixed.forEach((item,i)=>assert.equal(item.area,removed.includes(item)?before[i].area:after[i].area));
+  await outfits.last().uncheck();
+  assert.equal((await read()).filter(p=>p.scarf>0).length,0);
+  await toggle();await toggle();
+  assert.equal(await outfits.nth(1).isChecked(),false,'Keep individual choices across the master toggle');
+  assert.equal(await outfits.last().isChecked(),false);
+  await page.screenshot({path:'build/wardrobe.png'});
   await toggle();
   const restored=await read();
   assert.deepEqual(restored,before);
@@ -429,6 +486,25 @@ async function checkHost(browser) {
     assert.ok(await page.locator('#meter').isVisible());
     assert.ok(hits.every(([l,t,r,b])=>l>=box.x && t>=box.y && r<=box.x+box.w && b<=box.y+box.h));
   }
+  await page.waitForFunction(()=>app.dataset.agCsResizing!=='1');
+  const recovery=await page.evaluate(async()=>{
+    let draws=0;
+    const draw=field.draw;
+    field.draw=(...args)=>{draws++;return draw(...args)};
+    const wait=()=>new Promise(resolve=>setTimeout(resolve,120));
+    fromHost({type:'interaction',kind:'scroll'});
+    motion(315,240,true);
+    await wait();
+    const scrolling=draws;
+    fromHost({type:'layout',revision:1,thread,composer:editor});
+    await wait();
+    const recovered=draws;
+    fromHost({type:'layout',thread,composer:editor});
+    field.draw=draw;
+    return {scrolling,recovered};
+  });
+  assert.equal(recovery.scrolling,0,'Preserve the existing frame during scroll');
+  assert.ok(recovery.recovered>0,'Changing conversations must restore the effect loop without a click');
   const cursor=await page.evaluate(()=>{
     motion(100,300,true); motion(350,12,true); motion(1320,300,true); motion(500,870,true);
     const outside=pointer;
@@ -488,8 +564,29 @@ async function checkHost(browser) {
   }
   assert.match(await meter.innerText(),/5h 82%[\s\S]*7d 21%[\s\S]*50%/);
   await meter.screenshot({path:'build/inline-meter.png'});
+  const rates=await page.evaluate(()=>{
+    const layout=running=>fromHost({type:'layout',thread,composer:editor,box:composerBox,footer,running});
+    const sample=(output,now)=>{
+      performance.now=()=>now;
+      fromHost({type:'stats',stats:{...stats,total:{...stats.total,output}}});
+      return meter.title;
+    };
+    try {
+      layout(true);
+      return [sample(1200,1000),sample(1285,3000),sample(20,5000),sample(55,17000),sample(140,19000)];
+    } finally {delete performance.now;}
+  });
+  assert.doesNotMatch(rates[0],/TPS/);
+  assert.match(rates[1],/42\.5 TPS/);
+  assert.doesNotMatch(rates[2]+rates[3],/TPS/,'No estimate across counter resets or long gaps');
+  assert.match(await meter.innerText(),/42\.5 TPS/);
+  assert.ok(await meter.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await meter.screenshot({path:'build/speed-meter.png'});
   await meter.click();
   assert.ok(await popup.isVisible());
+  assert.match(await popup.innerText(),/42\.5 TPS/);
+  await page.evaluate(()=>fromHost({type:'layout',thread,composer:editor,box:composerBox,footer,running:false}));
+  assert.doesNotMatch(await meter.innerText()+await popup.innerText(),/TPS/,'Stop immediately at task end');
   assert.ok(await popup.evaluate(el=>el.getBoundingClientRect().bottom<composerBox.y));
   await page.keyboard.press('Escape');
   await page.evaluate(()=>{applyTheme('crystal');applyTheme('charcoal');});
@@ -676,6 +773,16 @@ async function check(browser,width) {
     const layout=await page.evaluate(()=>[sheet.offsetWidth<=innerWidth,main.scrollWidth<=main.clientWidth+1,main.childElementCount]);
     assert.ok(layout[0]&&layout[1]&&layout[2]>1,`${width} ${name}: ${layout}`);
   }
+  const adaptive=lookup('[data-pref=adaptive] [role=switch]');
+  assert.equal(await adaptive.getAttribute('aria-checked'),'true');
+  await adaptive.click();
+  assert.equal(await adaptive.getAttribute('aria-checked'),'false');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('prism.codex.v1')).adaptive),false);
+  await adaptive.click();
+  const fps=lookup('[data-pref=fps] select');
+  await fps.selectOption('240');
+  assert.equal(await page.evaluate(()=>prefs.fps),240);
+  await fps.selectOption('30');
   await tab('appearance');await click('.theme:nth-child(3)');
   assert.equal(await lookup('#dock').getAttribute('data-theme'),'light');
   await click('.scene-presets button:nth-child(3)');
@@ -694,6 +801,8 @@ async function check(browser,width) {
   await page.getByRole('button',{name:'加入迷你伙伴'}).click();
   assert.ok(await lookup('.ag-v2-mini-crab-canvas').count()>0);
   await click('[data-pref=winter] button');
+  assert.ok(await lookup('.outfit-options').evaluate(row=>row.scrollWidth<=row.clientWidth+1 &&
+    [...row.children].every(label=>label.getBoundingClientRect().right<=row.getBoundingClientRect().right+1)));
   assert.ok(await page.evaluate(()=>{typing(true);return snowfall.getStatus().particleCount>0;}));
   await page.getByRole('button',{name:'羁绊图鉴'}).click();
   assert.equal(await lookup('.ag-cs-codex-entry').count(),18);
@@ -727,6 +836,6 @@ async function check(browser,width) {
 (async()=>{
   mkdirSync('build',{recursive:true});
   const browser=await chromium.launch({channel:'msedge',headless:true});
-  try {await checkAmbient(browser);await checkUsageRecovery(browser);await checkTheme(browser);await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
+  try {await checkPacing(browser);await checkAmbient(browser);await checkUsageRecovery(browser);await checkTheme(browser);await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
   finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

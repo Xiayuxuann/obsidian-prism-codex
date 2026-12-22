@@ -1,4 +1,4 @@
-// Modified 2026-12-17 by Xiayuxuann for Codex. GPL-3.0-only. Original Obsidian Prism by RMvdesi and contributors.
+// Modified 2026-12-22 by Xiayuxuann for Codex. GPL-3.0-only. Original Obsidian Prism by RMvdesi and contributors.
 (function (root, factory) {
   const api = factory(root);
   if (typeof module === 'object' && module.exports) {
@@ -1471,7 +1471,9 @@
     let popoverRightWidth = nR(options.popoverRightWidth), leftReserveWidth = nR(options.leftReserveWidth), rightReserveWidth = nR(options.rightReserveWidth);
     let miniPileEnabled = !!roster.minis;
     let orchestrator = !!options.orchestrator;
-    let winter = !!options.winter;
+    // Keep the original boolean switch and allow a per-kind selection in the Codex Dock.
+    let winter = options.winter;
+    const wearsWinter = kind => winter instanceof Set ? winter.has(kind) : !!winter;
     let prismaticCoat = readChromaSaved();
     const sharedSessionGates =
       !options.storage && hostEl && typeof hostEl === 'object'
@@ -2670,8 +2672,9 @@
         const flip = inspectState ? inspectState.mirror : !!a.mirror;
         const snappedTy = round(Number(nodOffset || 0) / PX) * PX;
         const rc = a.lastRender, cw = a.canvas.width, ch = a.canvas.height;
+        const dressed = wearsWinter(a.kind);
         const ek = !inspectState && !st && !a.dragging && !a.ballisticActive && !a.leap && !(a.y < -3) && (effectivePose === 'idle' || effectivePose === 'sleep' || effectivePose === 'loaf')
-          ? [effectivePose, effectivePose === 'idle' ? (a.kind === 'clawd' || reducedMotion ? 0 : floor(localTick / 3) & 1) : effectivePose === 'loaf' && a.kind === 'cat' ? (floor(localTick / 4) & 1) : 0, sym, blinkStage, breath, earTwitch, clawSnap, eyeScan, crystalActive && (cBob ? 2 : 1), noSh, flip, hasRider, isChromaCat && `${phaseBucket}_${earSparkPhase}`, rimSig, eSig, round(a.x), round(a.stackedOn ? footYOf(a) : (a.y || 0)), winter ? 1 : 0].join('|')
+          ? [effectivePose, effectivePose === 'idle' ? (a.kind === 'clawd' || reducedMotion ? 0 : floor(localTick / 3) & 1) : effectivePose === 'loaf' && a.kind === 'cat' ? (floor(localTick / 4) & 1) : 0, sym, blinkStage, breath, earTwitch, clawSnap, eyeScan, crystalActive && (cBob ? 2 : 1), noSh, flip, hasRider, isChromaCat && `${phaseBucket}_${earSparkPhase}`, rimSig, eSig, round(a.x), round(a.stackedOn ? footYOf(a) : (a.y || 0)), dressed ? 1 : 0].join('|')
           : null;
         if (ek && rc.poseKey === effectivePose && rc.ek === ek && rc.cw === cw && rc.ch === ch) {
           perfStats.canvasSkips += 1; perfStats.evalSkips += 1; continue;
@@ -2681,7 +2684,7 @@
           sym, blinkStage, breath, earTwitch, clawSnap,
           clipParam: a.clipParam, reduced: reducedMotion,
           crystal: crystalActive, crystalBob: cBob, eyeScan, noShadow: noSh,
-          winter,
+          winter: dressed,
           dir: a.faceDir || (a.vx < 0 || a.patrolDir < 0 ? 'left' : 'right'),
         });
 
@@ -2835,7 +2838,7 @@
           }
           const mz = miniZ(mc);
           if (!mc.canvas) return;
-          const miniLayers = winter ? [targetSprite, miniScarves[mc.id]] : [targetSprite];
+          const miniLayers = wearsWinter('minis') ? [targetSprite, miniScarves[mc.id]] : [targetSprite];
           const mKey = `${computeLayersFrameIdx(miniLayers)}|${targetMirror ? 1 : 0}|${targetTy}|${mc.canvas.width}`;
           if (mc.lastFrameKey !== mKey) {
             mc.lastFrameKey = mKey;
@@ -4193,7 +4196,7 @@
         if (lw !== undefined) leftReserveWidth = nR(lw);
         if (rw !== undefined) rightReserveWidth = nR(rw);
         if (or !== undefined) orchestrator = !!or;
-        if (wn !== undefined) winter = !!wn;
+        if (wn !== undefined) winter = wn;
         if (rm !== undefined) {
           reducedMotion = resolveRm(rm);
           if (reducedMotion && !prev[10]) freezeMotion();

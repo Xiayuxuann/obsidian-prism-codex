@@ -1,8 +1,34 @@
-// Codex Studio adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Codex Studio adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const studio=$('studio'), meter=$('meter'), telemetry=$('telemetry');
 let stats, studioTab='overview', average=false, usageRange=182, statsEnabled, selectedDay;
 let contextVial;
+let outputSample,rateExpiry,outputRate='';
+function resetOutputRate() {
+  clearTimeout(rateExpiry);
+  outputSample=null;
+  if (!outputRate) return;
+  outputRate='';
+  if (!meter.hidden) drawMeter();
+  if (!telemetry.hidden) drawTelemetry();
+}
+// Observed throughput, not model decode speed. Never bridge pauses or distinct runs.
+function sampleOutput(output) {
+  if (!runAt || !active || home || !validCount(output)) return resetOutputRate();
+  const now=performance.now(),previous=outputSample;
+  if (!previous || output<previous.output || now-previous.at>8000) {
+    resetOutputRate();
+    outputSample={output,at:now};
+    return;
+  }
+  const dt=now-previous.at;
+  if (output===previous.output || dt<500) return;
+  const rate=(output-previous.output)*1000/dt;
+  outputRate=`≈${rate.toFixed(1)} TPS`;
+  outputSample={output,at:now};
+  clearTimeout(rateExpiry);
+  rateExpiry=setTimeout(resetOutputRate,8000);
+}
 const validCount=n=>Number.isFinite(n) && n>=0;
 function tokens(n) {
   if (!validCount(n)) return '--';
@@ -20,6 +46,7 @@ function configureStudio() {
   if (statsEnabled!==enabled) {
     statsEnabled=enabled;
     stats=undefined;
+    resetOutputRate();
     send('stats:'+(enabled||'off'));
   }
   refreshStudio();
@@ -310,8 +337,10 @@ function drawMeter() {
   if (!remaining.length) limits.append(el('span','',text('额度 --','Quota --')));
   meter.querySelector('.meter-cache').replaceChildren(text('缓存 ','Cache '),el('b','',cache));
   const size=fill==null ? '' : `${tokens(stats.last.total)} / ${tokens(stats.window)}`;
-  meter.querySelector('.meter-size').textContent=size;
-  meter.title=[label,size,hit,...(remaining.length?[pool.name,...remaining]:[text('配额不可用','Quota unavailable')])].filter(Boolean).join(' · ');
+  const detail=meter.querySelector('.meter-size');
+  detail.textContent=outputRate || size;
+  detail.classList.toggle('rate',!!outputRate);
+  meter.title=[label,size,hit,outputRate,...(remaining.length?[pool.name,...remaining]:[text('配额不可用','Quota unavailable')])].filter(Boolean).join(' · ');
   meter.setAttribute('aria-label',meter.title);
   meter.style.setProperty('--meter-fill',`${fill==null?0:Math.round(100*fill)}%`);
   const context=el('b');context.append(el('span','',text('上下文 ','Context ')),pct);
@@ -347,6 +376,11 @@ function drawTelemetry() {
     }
     breakdown.append(grid);
     details.append(line,breakdown);
+    if (outputRate) {
+      const speed=el('div','pair output-rate');
+      speed.append(el('span','',text('估算输出速度','Estimated output rate')),el('b','',outputRate));
+      details.append(speed);
+    }
     if (hitRate(stats.last)!=='--' && hitRate(stats.total)!=='--') {
       const compare=el('div','cache-compare');
       for (const [label,item] of [[text('最近一次','Latest'),stats.last],[text('会话平均','Session'),stats.total]]) {
@@ -385,9 +419,10 @@ addEventListener('pointerdown',e=>{const path=e.composedPath();if(!path.includes
 bridge?.addEventListener('message',({data})=>{
   if (data.type!=='stats' || data.revision!==revision || !statsEnabled) return;
   stats=data.stats;
+  sampleOutput(stats?.total?.output);
   drawStudio();
 });
 const studioRefresh=setInterval(()=>{
   if (active && (!studio.hidden || !meter.hidden)) readUsage();
 },30000);
-addEventListener('pagehide',()=>clearInterval(studioRefresh));
+addEventListener('pagehide',()=>{clearInterval(studioRefresh);clearTimeout(rateExpiry);});

@@ -1,4 +1,4 @@
-/* Codex Dock modified 2026-12-18 by Xiayuxuann. GPL-3.0-only. */
+/* Codex Dock modified 2026-12-22 by Xiayuxuann. GPL-3.0-only. */
 :host { --dock-titlebar-inset:32px; --radius-group:8px; --ag-prism-rim-gradient:linear-gradient(90deg,transparent,#579df3,#ae84cd,#f6bd64,#56c5af,transparent) }
 :host([data-theme=dark]) {
   color-scheme:dark;
@@ -69,6 +69,9 @@ output { font:11px var(--font-mono); color:var(--ink-secondary); font-variant-nu
 .pet-options button[aria-pressed=true] { color:var(--ink-primary); border-color:var(--ink-secondary) }
 .pet-options canvas { width:48px; max-width:100%; image-rendering:pixelated }
 .pet-options button[aria-pressed=false] canvas { filter:grayscale(1); opacity:.52 }
+.outfit-options { width:100%; display:flex; flex-wrap:wrap; gap:4px 8px; justify-content:space-between }
+.outfit-options label { display:flex; gap:4px; align-items:center; min-height:24px; cursor:pointer; font-size:11px; color:var(--ink-secondary) }
+.outfit-options input { margin:0; accent-color:var(--accent); cursor:pointer }
 .credits { padding:18px 16px 8px; font-size:11px; color:var(--ink-muted); line-height:1.7; overflow-wrap:anywhere; user-select:text }
 .credits strong { color:var(--ink-secondary); font-size:12px }
 .credits img { width:28px; height:28px; float:left; margin-right:8px }

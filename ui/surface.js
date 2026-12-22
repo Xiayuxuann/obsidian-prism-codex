@@ -16,8 +16,8 @@ const aura = window.__agPrismConvAura;
 const icon = (name, size = 18) => window.__agPrismDockHostTrigger.mkIcon(document, name, size);
 const defaults = Object.freeze({
   theme:'auto', accent:'default', motion:true, glow:true, ripple:true, ambient:100, convRipple:'medium', darkAura:'subtle', darkAuraStyle:'prism',
-  reduced:true, fps:30, width:420, pinned:false, inset:151, offset:0, shift:0,
-  enabled:true, roster:'quad', habitat:'auto', winter:false, typing:true,
+  reduced:true, fps:30, adaptive:true, width:420, pinned:false, inset:151, offset:0, shift:0,
+  enabled:true, roster:'quad', habitat:'auto', winter:false, outfits:'clawd cat dragon whale minis', typing:true,
   wallpaper:false, wallpaperTone:false, opacity:14, blur:0, fit:'cover', language:'zh-CN', pause:true,
   tint:0, reaction:true, hideMascot:false, hideWallpaper:false, hideAI:false,
   dashboard:true, meter:true, localStats:true
@@ -32,6 +32,8 @@ for (const name of Object.keys(defaults)) {
 }
 prefs.roster = rig.normalizeMascotValue(prefs.roster, 'quad');
 if (!['zh-CN','en'].includes(prefs.language)) prefs.language=defaults.language;
+const effectRates=[15,30,60,120,144,165,240];
+if (!effectRates.includes(prefs.fps)) prefs.fps=defaults.fps;
 const app = embedded?.app || document.documentElement;
 const dock = $('dock');
 const trigger = $('prism');
@@ -198,7 +200,7 @@ function reportZones() {
 }
 function watchCompanions() {
   clearTimeout(timer);
-  if (minimized || (!active && prefs.pause) || pets.hidden || !pane) return;
+  if (minimized || (!active && prefs.pause) || pets.hidden || !pane || (embedded && still)) return;
   const now=performance.now();
   if (!still) {
     const prop=pets.querySelector('.ag-v2-habitat-prop[data-habitat-light]');
@@ -230,7 +232,8 @@ function refreshStage() {
     measureSnowCoverage:()=>({globalLoad:.85,localLoad:.9})
   });
   if (pets.hidden) { stage?.dispose(); stage = null; reserveWidth=undefined; return; }
-  const state = {camp:'gpt', mascot:prefs.roster, winter:prefs.winter, reducedMotion:still};
+  const state = {camp:'gpt', mascot:prefs.roster, winter:prefs.winter && new Set(prefs.outfits.split(' ')), reducedMotion:still,
+    streaming:!!runAt && prefs.reaction && !still};
   if (!stage) stage = rig.mountDualMascotStage(pets, state);
   else stage.setState(state);
   if (embedded) for (const style of document.head.querySelectorAll('style[data-ag-owned]')) {
@@ -240,12 +243,49 @@ function refreshStage() {
 }
 function syncVisibility(value) {
   active = value;
+  if (!active) resetOutputRate();
   if (active && pane) refreshStudio();
   syncScene();
+}
+let scrollTimer,typingTimer,ime=false;
+const held=()=>prefs.adaptive && !!(scrollTimer || ime);
+function syncVideo() {
+  const video=$('wall').querySelector('video');
+  if (!video) return;
+  if (!pane || minimized || (!active && prefs.pause) || still || !prefs.wallpaper || prefs.hideWallpaper ||
+      held() || (prefs.adaptive && typingTimer)) video.pause();
+  else if (video.paused) video.play().catch(error=>{if (error.name!=='AbortError') fail(error);});
+}
+function clearInteraction() {
+  clearTimeout(scrollTimer);clearTimeout(typingTimer);
+  scrollTimer=typingTimer=null;ime=false;
+}
+function interaction(kind) {
+  if (!prefs.adaptive || !pane || !active || still) return;
+  const wasHeld=held(),wasBusy=wasHeld || typingTimer;
+  if (kind==='compose' || kind==='end') ime=kind==='compose';
+  else if (kind==='scroll') {
+    clearTimeout(scrollTimer);
+    scrollTimer=setTimeout(()=>{scrollTimer=null;resumeInteraction();},150);
+  } else if (kind==='type') {
+    clearTimeout(typingTimer);
+    typingTimer=setTimeout(()=>{typingTimer=null;resumeInteraction();},280);
+  }
+  if (!wasBusy || (!wasHeld && held())) syncVideo();
+  if (!wasHeld && held()) {
+    pointer=null;
+    clearTimeout(auraTimer);auraTimer=null;
+  } else if (wasHeld && !held()) resumeInteraction();
+}
+function resumeInteraction() {
+  if (held()) return;
+  syncVideo();
+  animate(220);
 }
 function syncScene() {
   const hidden = !pane || minimized;
   const asleep = hidden || (!active && prefs.pause);
+  if (!active || hidden || still || !prefs.adaptive) clearInteraction();
   if (hidden) {
     if (fxSize) pendingFX=true;
     if (fxSize && !releaseTimer) releaseTimer=setTimeout(()=>{
@@ -265,11 +305,7 @@ function syncScene() {
   // Restore one frame if the window becomes visible before it regains focus.
   if (stage && !hidden && pets.querySelector('.ag-v2-mascot-canvas[width="0"],.ag-v2-mini-crab-canvas[width="0"]')) stage.stepTick();
   snowfall?.syncState();
-  const video = $('wall').querySelector('video');
-  if (video) {
-    if (asleep || still || !prefs.wallpaper || prefs.hideWallpaper) video.pause();
-    else video.play().catch(error=>{if (error.name!=='AbortError') fail(error);});
-  }
+  syncVideo();
   watchCompanions();
   if (asleep) {
     clearTimeout(auraTimer);auraTimer=null;
@@ -375,6 +411,10 @@ function setPhase(value,now) {
 }
 function syncRun(running,changed) {
   const now=performance.now();
+  if (changed || running!==!!runAt) {
+    resetOutputRate();
+    stage?.setState({streaming:running && prefs.reaction && !still});
+  }
   if (changed) {runAt=0;tideAt=0;pointer=null;setPhase('idle',now);}
   if (running && !runAt) {
     pointer=null;runAt=now;setPhase('start',now);animate(1200);
@@ -404,8 +444,40 @@ function paintGlow(now) {
 function canPaint() {
   return pane && !minimized && (active || !prefs.pause) && prefs.ambient>0 && (field || glow);
 }
+// Measure consecutive display callbacks, not the intentionally capped effect draws.
+let lastFrame=0,nextPaint=0,budget=1,windowMs=0,samples=0,misses=0,healthy=0,baseline=16.67;
+function effectRate() {
+  if (!prefs.adaptive) return prefs.fps;
+  return Math.max(15,Math.min(prefs.fps*budget,typingTimer ? 20 : Infinity));
+}
+function effectDue(now,force) {
+  const dt=now-lastFrame;
+  lastFrame=now;
+  if (force || !prefs.adaptive || dt<=0 || dt>250) {
+    windowMs=samples=misses=healthy=0;baseline=16.67;
+    if (!prefs.adaptive || dt>1000) budget=1;
+    if (force || dt>250) nextPaint=0;
+  } else {
+    windowMs+=dt;samples++;
+    if (dt>baseline*1.6) misses++;
+    else if (dt>=4) baseline+=.18*(Math.min(16.67,dt)-baseline);
+    if (windowMs>=450) {
+      if (misses*4>=samples) {
+        budget=Math.max(15/prefs.fps,budget/2);
+        healthy=0;
+      } else if (misses*10>samples) healthy=0;
+      else if (++healthy>=2) {budget=Math.min(1,budget*2);healthy=0;}
+      windowMs=samples=misses=0;baseline=16.67;
+    }
+  }
+  if (!force && now+.35<nextPaint) return false;
+  // Carry fractional frame time across refreshes without catching up after a stall.
+  const period=1000/effectRate();
+  nextPaint=(now-nextPaint>=period ? now : nextPaint)+period;
+  return true;
+}
 function animate(ms) {
-  if (!canPaint()) return;
+  if (!canPaint() || held()) return;
   clearTimeout(auraTimer);auraTimer=null;
   until = Math.max(until, performance.now()+ms);
   if (!frame) frame = requestAnimationFrame(paint);
@@ -414,12 +486,12 @@ function paint(now,force=false) {
   frame = null;
   // A previously occluded window may become visible before it receives focus.
   const snapshot=force && pane && !minimized && !active && prefs.pause;
-  if (!snapshot && !canPaint()) return;
-  if (force || now-lastPaint >= 1000/prefs.fps-1 || still) {
+  if ((!force && held()) || (!snapshot && !canPaint())) return;
+  if (effectDue(now,force || still)) {
     const ambient = prefs.ambient/100;
     paintGlow(now);
     if (prefs.ripple && field) {
-      if (!still && !runAt && !snapshot) waves.advance(Math.min(.05,(now-lastPaint)/1000), 12);
+      if (!still && !runAt && !snapshot) waves.advance(Math.max(0,Math.min(.05,(now-lastPaint)/1000)), 12);
       const p=profile();
       const fade=pointer && !still ? Math.min(1,Math.max(0,(1200-now+pointer.time)/450)) : 0;
       const strength=fade ? fade*fade*(3-2*fade)*Math.max(.12,Math.min(1,(now-pointer.start)/180)) : 0;
@@ -430,7 +502,7 @@ function paint(now,force=false) {
       },still || !!runAt || snapshot);
     }
     lastPaint = now;
-    if (snapshot) return;
+    if (snapshot || held()) return;
     // Keep a static glyph layer while Codex streams. Only the small aura stays live.
     if (runAt) return scheduleGlow();
   }
@@ -439,9 +511,10 @@ function paint(now,force=false) {
   else scheduleGlow();
 }
 function scheduleGlow() {
-  if (home || !glow || !active || auraTimer || still) return;
+  if (home || !glow || !active || auraTimer || still || held()) return;
   // Let the small glow breathe without redrawing the full-size glyph field.
-  const delay=Math.max(1000/prefs.fps,phase==='idle' ? (glow.mode==='webgl2'?56:110) : optics.frameMs);
+  const idle=prefs.adaptive && phase==='idle' && performance.now()-lastPaint>5000;
+  const delay=idle ? 250 : Math.max(1000/effectRate(),phase==='idle' ? (glow.mode==='webgl2'?56:110) : optics.frameMs);
   auraTimer=setTimeout(()=>{
     auraTimer=null;
     if (canPaint() && !home && !still && active && !frame) {
@@ -454,7 +527,7 @@ function leaveField() {
   if (pointer) { pointer=null;field?.invalidate();animate(80); }
 }
 function motion(x,y,burst = false,foreground = false) {
-  if (!active || !pane) return;
+  if (!active || !pane || held()) return;
   if (open && x >= innerWidth-prefs.width) return leaveField();
   const localX=x-pane.x, localY=y-pane.y;
   if (localX < 0 || localY < 0 || localX >= pane.w || localY >= pane.h) return leaveField();
@@ -493,6 +566,7 @@ function motion(x,y,burst = false,foreground = false) {
     stage.notify('ripple',{x:localX-petX});
 }
 function apply(name) {
+  if (embedded) bridge.typing=prefs.typing;
   scheme=palettes[prefs.theme] || (darkMedia.matches ? palettes.obsidian : palettes.crystal);
   dark = scheme.mode==='dark';
   still = !prefs.motion || (prefs.reduced && reduceMedia.matches);
@@ -538,7 +612,7 @@ function apply(name) {
   $('wall').style.opacity = prefs.opacity/100;
   $('wall').style.filter = `blur(${prefs.blur}px)`;
   if ($('wall').firstChild) $('wall').firstChild.style.objectFit = prefs.fit;
-  if (!name || ['roster','enabled','hideMascot','winter','motion','reduced','habitat'].includes(name)) refreshStage();
+  if (!name || ['roster','enabled','hideMascot','winter','outfits','motion','reduced','habitat','reaction'].includes(name)) refreshStage();
   if (!name || ['hideAI','meter','dashboard','localStats','language','motion','reduced'].includes(name)) configureStudio();
   locate();
   if (!name || ['ripple','glow','convRipple','ambient','motion','reduced','wallpaper','hideWallpaper','opacity'].includes(name)) resizeFX();
@@ -595,9 +669,9 @@ bridge?.addEventListener('message', ({data}) => {
     case 'layout': {
       const changed=data.revision!==revision || home!==!!data.home || !!thread!==!!data.thread;
       revision=data.revision; home=!!data.home;
+      if (changed) { clearInteraction();clearStudio();widestBox=0; }
       syncRun(!!data.running,changed);
       measured={...data,viewport:data.viewport || {w:innerWidth,h:innerHeight}};
-      if (changed) { clearStudio();widestBox=0; }
       const box=data.box || data.composer;
       if (box && data.thread) {
         widestBox=data.thread.w-box.w>70 ? box.w : Math.max(widestBox,box.w);
@@ -605,12 +679,13 @@ bridge?.addEventListener('message', ({data}) => {
       if (data.thread) fitViewport();
       else thread=editor=composerBox=footer=null;
       locate();
-      if (changed && pane) refreshStudio();
+      if (changed && pane) { syncVideo();animate(220);refreshStudio(); }
       break;
     }
     case 'toggle': toggle(); break;
     case 'outside': closeUnpinned(); closeTelemetry(); break;
     case 'typing': typing(false,data.x); break;
+    case 'interaction': interaction(data.kind);break;
     case 'pointer': motion(data.x,data.y,data.burst,data.foreground); break;
     case 'leave': leaveField();break;
   }
@@ -625,6 +700,7 @@ if (!embedded) {
   addEventListener('blur', () => send('release'));
 }
 if (!embedded) addEventListener('resize',viewportChanged);
+addEventListener('pagehide',clearInteraction);
 reduceMedia.addEventListener('change',()=>apply(),embedded ? {signal:embedded.signal}:undefined);
 darkMedia.addEventListener('change',()=>{
   if (prefs.theme==='auto') { apply('theme'); syncThemeControls(); }

@@ -1,5 +1,7 @@
 # Port and attribution record
 
+**2026-12-22, adaptive renderer (unreleased).** Xiayuxuann updated the shared renderer, settings, meter, Windows usage reader, tests and guides. The port now paces effects around scroll and composition, skips redundant history searches, stops stale Home log reads and estimates output rate from existing counters. The previously adapted `upstream/dual-mascot-rig.js` now accepts per-kind winter selections and the adapter drives its existing work pose. No new upstream graphics or third-party code were added.
+
 **2026-12-22, launcher name.** Xiayuxuann renamed the managed Windows and macOS shortcuts to `ChatGPT(Prism)` and updated setup, launch prompts, guides and migration tests. The project remains an independent port for Codex Desktop.
 
 **2026-12-22, v0.1.9 source (unreleased).** Xiayuxuann removed the Windows overlay renderer, fallback, sign-in startup and WebView2 build dependency. Setup creates or repairs the embedded Start menu shortcut, migrates owned legacy files and preserves preferences. The Windows renderer now backs the native caption buttons only when the Prism and host color schemes disagree, and keeps the Dock trigger outside the reserved area. Updated the shared UI, deployment tools, tests and guides. No changes to upstream assets or licensing.

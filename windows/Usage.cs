@@ -213,7 +213,7 @@ internal sealed class Usage {
         if (!log.buckets.TryGetValue(key,out day)) log.buckets[key]=day=new Counts();
         day.Add(delta);
     }
-    History Scan(Guid id,FileInfo file) {
+    History Scan(Guid id,FileInfo file,Func<bool> current) {
         History log;
         var size=file.Length;
         if (!history.TryGetValue(id,out log) || log.created!=file.CreationTimeUtc || size<log.size ||
@@ -224,6 +224,8 @@ internal sealed class Usage {
             stream.Position=log.offset;
             int length=0;
             while (stream.Position<size) {
+                // An append mutates the cached counters. Discard only the unfinished file.
+                if (current!=null && !current()) { history.Remove(id); return null; }
                 int n=stream.Read(buffer,0,(int)Math.Min(buffer.Length,size-stream.Position));
                 if (n==0) throw new EndOfStreamException();
                 for (int i=0;i<n;) {
@@ -248,18 +250,23 @@ internal sealed class Usage {
         history[id]=log;
         return log;
     }
-    internal object Overview() {
+    internal object Overview(Func<bool> current=null) {
+        if (current!=null && !current()) return null;
         Refresh();
         var totals=new Counts();
         var daily=new Dictionary<Tuple<string,string>,Counts>();
-        foreach (var file in files.Values) file.Refresh();
+        foreach (var file in files.Values) {
+            if (current!=null && !current()) return null;
+            file.Refresh();
+        }
         var recent=files.Where(p=>p.Value.Exists).OrderByDescending(p=>p.Value.LastWriteTimeUtc).Take(100).ToArray();
         foreach (var key in history.Keys.Except(recent.Select(p=>p.Key)).ToArray()) history.Remove(key);
         int count=0;
         foreach (var pair in recent) {
             History item;
-            try { item=Scan(pair.Key,pair.Value); }
+            try { item=Scan(pair.Key,pair.Value,current); }
             catch (IOException) {history.Remove(pair.Key);continue;} catch (UnauthorizedAccessException) {continue;}
+            if (item==null) return null;
             if (item.sum.total==0) continue;
             count++;
             totals.Add(item.sum);
@@ -281,7 +288,7 @@ internal sealed partial class Prism {
     string conversationTitle,conversationId;
     int embeddedRevision;
     bool embeddedVisible;
-    int epoch;
+    volatile int epoch;
     bool readingStats, overviewEnabled, meterEnabled;
     DateTime nextStats;
     string previousStats;
@@ -301,7 +308,7 @@ internal sealed partial class Prism {
         readingStats=true;
         try {
             object stats=null;
-            try { stats=await Task.Run(()=>overview ? source.Overview() : source.Thread(title,id)); }
+            try { stats=await Task.Run(()=>overview ? source.Overview(()=>revision==epoch) : source.Thread(title,id)); }
             catch (Exception) { /* Missing or changing local files are not zero usage. */ }
             if (revision!=epoch || !ready) return;
             nextStats=DateTime.UtcNow.AddMilliseconds(overview ? 30000 : 1600);
@@ -309,6 +316,9 @@ internal sealed partial class Prism {
             if (signature==previousStats) return;
             previousStats=signature;
             Send(new {type="stats",revision=embeddedRevision,stats});
-        } finally { readingStats=false; }
+        } finally {
+            readingStats=false;
+            if (revision!=epoch && ready) ReadStats();
+        }
     }
 }

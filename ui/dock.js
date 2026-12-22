@@ -338,7 +338,8 @@ function renderBody() {
     commands('typing reaction', [['预览打字','Preview typing',()=>typing(true)],['预览完成','Preview completion',()=>stage?.notify('complete')]])
   ]);
   section('system',text('Prism 偏好设置','Prism preferences'),[
-    pick('fps','光效帧率上限','Effect FPS limit',Object.fromEntries([15,30,60,120].map(n=>[n,n+text(' 帧/秒',' FPS')]))),
+    pick('fps','光效帧率上限','Effect FPS limit',Object.fromEntries(effectRates.map(n=>[n,n+text(' 帧/秒',' FPS')]))),
+    check('adaptive','自适应渲染','Adaptive rendering'),
     check('pause','失焦时暂停','Pause on blur')
   ]);
   section('system',text('模块管理','Modules'),[check('hideWallpaper','隐藏壁纸模块','Hide wallpaper'),check('hideMascot','隐藏桌宠模块','Hide mascots'),usageToggle]);

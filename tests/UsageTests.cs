@@ -8,6 +8,17 @@ internal sealed partial class Prism {
     void Send(object message) {}
     static void Main(string[] args) {
         var source=new Usage(args[0]);
+        if (args.Length==3 && args[2]=="cancel") {
+            var initial=source.Overview();
+            var addition=json.Serialize(new {type="event_msg",timestamp="2026-12-14T08:01:00Z",
+                payload=new {type="token_count",info=new {total_token_usage=new {total_tokens=20}}}});
+            System.IO.File.AppendAllText(args[1],addition+"\n"+new string('x',1024*1024)+"\n");
+            int checks=0;
+            var cancelled=source.Overview(()=>++checks<6);
+            var resumed=source.Overview();
+            Console.WriteLine(json.Serialize(new {initial,cancelled,resumed,cached=source.Overview()}));
+            return;
+        }
         if (args.Length==2) {
             Console.WriteLine(json.Serialize(source.Thread("Test",args[1])));
             return;

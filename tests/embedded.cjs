@@ -44,10 +44,10 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
       assert.equal(exceptionDetails,undefined,exceptionDetails?.exception?.description);
       return result.value;
     };
-    const bundle=mac?require('../macos/bundle.cjs').bundle({winter:true,language:'zh-CN',theme:'obsidian',accent:'iris'}):
+    const bundle=mac?require('../macos/bundle.cjs').bundle({winter:true,wallpaper:true,language:'zh-CN',theme:'obsidian',accent:'iris'}):
       execFileSync('powershell.exe',['-NoProfile','-Command',`[Console]::OutputEncoding=[Text.Encoding]::UTF8
       $a=[Reflection.Assembly]::LoadFrom((Resolve-Path 'build/Prism.Windows/Prism.Windows.exe'))
-      $a.GetType('Embedded').GetMethod('Bundle',[Reflection.BindingFlags]'Static,NonPublic').Invoke($null,@((Resolve-Path 'build/Prism.Windows').Path,'{"winter":true,"language":"zh-CN","theme":"obsidian","accent":"iris"}'))`],{encoding:'utf8',maxBuffer:8000000});
+      $a.GetType('Embedded').GetMethod('Bundle',[Reflection.BindingFlags]'Static,NonPublic').Invoke($null,@((Resolve-Path 'build/Prism.Windows').Path,'{"winter":true,"wallpaper":true,"language":"zh-CN","theme":"obsidian","accent":"iris"}'))`],{encoding:'utf8',maxBuffer:8000000});
     assert.ok(bundle.length>50000,'The runtime must supply its real packaged renderer');
     const prior=await cdp.send('Page.createIsolatedWorld',{frameId:frameTree.frame.id,worldName:'prism-prior'});
     assert.equal(await evaluate(bundle,prior.executionContextId),true);
@@ -103,6 +103,55 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
       return false;
     }).length);
     assert.equal(await paintedPets(),4);
+    // Count work inside the isolated world, not the editor's own layout and selection reads.
+    const work=await evaluate(`(async()=>{
+      const input=document.querySelector('.ProseMirror'), timeline=document.querySelector('[data-app-action-timeline-scroll]');
+      const feed=document.createElement('section');timeline.prepend(feed);
+      const rect=Range.prototype.getBoundingClientRect, query=Element.prototype.querySelector;
+      let carets=0,searches=0;
+      Range.prototype.getBoundingClientRect=function(){carets++;return rect.call(this)};
+      Element.prototype.querySelector=function(s){if (feed.contains(this)) searches++;return query.call(this,s)};
+      const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      try {
+        input.focus();document.getSelection().collapse(input,0);
+        await tick();
+        for(let i=0;i<200;i++) {
+          const item=document.createElement('article');item.append(document.createElement('span'));feed.append(item);
+        }
+        await tick();
+        input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+        for(let i=0;i<4;i++) {
+          input.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
+          await tick();
+        }
+        const composing=carets;
+        input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'字'}));
+        input.dispatchEvent(new InputEvent('input',{bubbles:true}));
+        await tick();
+        return {searches,composing,committed:carets-composing};
+      } finally {Range.prototype.getBoundingClientRect=rect;Element.prototype.querySelector=query;feed.remove();}
+    })()`);
+    console.log('History and IME work:',work);
+    const scrolling=await evaluate(`(async()=>{
+      const timeline=document.querySelector('[data-app-action-timeline-scroll]');
+      const probe=document.createElement('video');probe.muted=true;
+      const source=document.createElement('canvas');
+      const stream=source.captureStream(1);
+      probe.srcObject=stream;
+      document.querySelector('prism-ambient').shadowRoot.getElementById('wall').append(probe);
+      try {
+        probe.play().catch(()=>{});
+        source.getContext('2d').fillRect(0,0,8,8);
+        document.getElementById('side').dispatchEvent(new Event('scroll'));
+        const sidebar=probe.paused;
+        timeline.dispatchEvent(new Event('scroll'));
+        const chat=probe.paused;
+        await new Promise(resolve=>setTimeout(resolve,450));
+        return {sidebar,chat,resumed:!probe.paused};
+      } finally {probe.remove();stream.getTracks().forEach(track=>track.stop());}
+    })()`);
+    assert.deepEqual(scrolling,{sidebar:false,chat:true,resumed:true},'Freeze video only on conversation scroll and resume without a click');
+    assert.deepEqual(work,{searches:0,composing:0,committed:1});
     await evaluate(`Object.defineProperty(document,'hidden',{value:true,configurable:true});
       document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'))`);
     assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'1','A focus event must not wake a hidden scene');

@@ -57,12 +57,28 @@ async function mountPrism(assets) {
     ...(typeof opts==='boolean'?{capture:opts}:opts),signal:signal.signal
   });
   let editor,area,body,header,waiting,home,previous,raf,caretFrame,serial=0,statsMode='off',layoutKey,pathname;
-  let lastActivity,resizeCheck;
+  let lastActivity,resizeCheck,composing=false;
+  function cancelInput() {
+    cancelAnimationFrame(caretFrame);caretFrame=0;
+    if (composing) dispatch({type:'interaction',kind:'end'});
+    composing=false;
+  }
+  function queueTyping() {
+    if (caretFrame || !bridge.typing) return;
+    caretFrame=requestAnimationFrame(()=>{
+      caretFrame=0;
+      if (!editor?.isConnected || composing) return;
+      const selection=document.getSelection();
+      const rect=selection?.rangeCount && editor.contains(selection.focusNode) ? selection.getRangeAt(0).getBoundingClientRect():null;
+      dispatch({type:'typing',x:rect?.height ? rect.x:undefined});
+    });
+  }
   function syncActivity() {
     const hidden=document.hidden, value=!hidden && document.hasFocus();
     const state=hidden?'hidden':value?'focused':'blurred';
     if (state===lastActivity) return;
     lastActivity=state;
+    if (!value) cancelInput();
     if (assets.platform==='darwin') post(value?'activity:on':'activity:off');
     dispatch({type:'active',value,hidden});
   }
@@ -126,9 +142,12 @@ async function mountPrism(assets) {
     if (raf) return;
     if (pathname!==location.pathname || (editor && !editor.isConnected) || (area && !area.isConnected)) return queue();
     for (const r of records) {
-      if (r.attributeName==='data-app-shell-active-page' || r.target===area || r.target===editor || r.target.contains(area) ||
+      if (r.attributeName==='data-app-shell-active-page' || r.target===area || (r.target===editor && r.type==='attributes') || r.target.contains(area) ||
           (body?.contains(r.target) && !editor.contains(r.target)) || r.target.closest?.('.text-conversation-title')) return queue();
       if (editor?.contains(r.target)) continue;
+      // Streaming replies and virtualized history cannot replace a still-connected composer.
+      // ResizeObserver already covers layout changes, including multiline editor input.
+      if (editor && r.target.closest?.('[data-app-action-timeline-scroll]')) continue;
       if (r.type==='attributes' && r.target.matches(editorSelector)) return queue();
       for (const n of r.addedNodes) if (n.nodeType===1 && (n.matches('.ProseMirror,.text-conversation-title') ||
           n.querySelector('.ProseMirror,.text-conversation-title'))) return queue();
@@ -155,6 +174,7 @@ async function mountPrism(assets) {
     const container=composerBox(candidate,region);
     seat(pane);
     if (editor!==candidate || pane!==area || header!==bar || body!==container || waiting!==pending) {
+      if (editor!==candidate) cancelInput();
       editor=candidate;area=pane;header=bar;body=container;waiting=pending;
       resize.disconnect();
       for (const node of [area,editor,body,header,waiting]) if (node) resize.observe(node);
@@ -165,6 +185,7 @@ async function mountPrism(assets) {
       document.querySelector('.text-conversation-title')?.textContent?.trim().slice(0,512)||'' : '';
     const key=JSON.stringify([!!editor,home,title,pathname,statsMode]);
     if (key!==layoutKey) {
+      cancelInput();
       layoutKey=key;
       syncNavigation();
       // Only a validated local rollout ID or its unique title is needed, never editor content.
@@ -302,14 +323,25 @@ async function mountPrism(assets) {
         if (ev.button===0 && area?.contains(ev.target) && !body?.contains(ev.target) && !ev.target.closest?.(overlaySelector+','+interactiveSelector))
           dispatch({type:'pointer',x:ev.clientX,y:ev.clientY,burst:true});
       },true);
+      listen('scroll',ev=>{
+        if (area?.contains(ev.target) && !body?.contains(ev.target) && !ev.target.closest?.(overlaySelector))
+          dispatch({type:'interaction',kind:'scroll'});
+      },{capture:true,passive:true});
+      listen('compositionstart',ev=>{
+        if (!editor?.contains(ev.target)) return;
+        cancelInput();composing=true;
+        dispatch({type:'interaction',kind:'compose'});
+      },true);
+      listen('compositionend',ev=>{
+        if (!composing || !editor?.contains(ev.target)) return;
+        cancelInput();
+        if (ev.data) queueTyping();
+      },true);
+      listen('focusout',ev=>{if (editor?.contains(ev.target)) cancelInput();},true);
       listen('input',ev=>{
-        if (caretFrame || !editor?.contains(ev.target)) return;
-        caretFrame=requestAnimationFrame(()=>{
-          caretFrame=0;
-          const selection=document.getSelection();
-          const rect=selection?.rangeCount && editor?.contains(selection.focusNode) ? selection.getRangeAt(0).getBoundingClientRect():null;
-          dispatch({type:'typing',x:rect?.height ? rect.x:undefined});
-        });
+        if (composing || ev.isComposing || !editor?.contains(ev.target)) return;
+        dispatch({type:'interaction',kind:'type'});
+        queueTyping();
       },true);
       listen('resize',viewportResize);listen('popstate',queue);
       window.visualViewport?.addEventListener('resize',viewportResize,{signal:signal.signal});
