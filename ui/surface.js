@@ -1,6 +1,7 @@
-// Codex surface adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Codex surface adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const embedded=typeof prismMode==='object' ? prismMode : null;
+const macOS=embedded?.assets.platform==='darwin';
 const $ = id => embedded ? embedded.root.getElementById(id) || embedded.background.getElementById(id) : document.getElementById(id);
 const bridge = embedded?.bridge || window.chrome?.webview;
 const send = message => bridge?.postMessage(message);
@@ -517,7 +518,7 @@ function apply(name) {
   app.dataset.agCsPalette = warm ? 'warm':'obsidian';
   app.lang = prefs.language;
   const dockName=text('Prism 控制坞','Prism Dock');
-  trigger.title=dockName+' (Alt+Shift+P)';
+  trigger.title=dockName+(macOS?' (Option+Shift+P)':' (Alt+Shift+P)');
   trigger.setAttribute('aria-label',dockName);
   sheet.setAttribute('aria-label',dockName);
   app.style.setProperty('--accent',ink);

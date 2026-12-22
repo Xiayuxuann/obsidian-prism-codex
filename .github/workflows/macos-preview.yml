@@ -1,0 +1,19 @@
+# Mac preview checks, 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+name: macOS preview checks
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check installer and Launch Services with a temporary app
+        run: node --test tests/macos.test.cjs
+      - name: Build source preview
+        run: npm run build
+      - name: Check archive contents
+        run: tar -tzf dist/obsidian-prism-codex-macos-preview.tar.gz

@@ -1,4 +1,4 @@
-// Codex settings adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Codex settings adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 let usage, pendingModel, lastRequest=0, vials=[], vialFrame, vialTime, pendingTheme=false;
 let themeTimer, writingTheme, queuedTheme, savedTheme=prefs.theme;
@@ -179,6 +179,7 @@ function modelWidget() {
   return form;
 }
 function checkLanguage(force=false) {
+  if (macOS) return;
   if (!bridge || languageResult?.status==='pending' || (!force && Date.now()-languageCheckedAt<5000)) return;
   languageCheckedAt=Date.now();
   send(force?'refreshLanguage':'checkLanguage');
@@ -237,10 +238,10 @@ function codexControls() {
   ]);
   const pages=[['general','常规','General'],['appearance','外观','Appearance'],['notifications','通知','Notifications'],['personalization','个性化','Personalization'],['keys','键盘快捷键','Keyboard shortcuts']];
   section('system',text('语言','Language'),[
-    ['appLanguage','',languageWidget,'中文 简体 English language 语言'],
+    ...macOS ? [] : [['appLanguage','',languageWidget,'中文 简体 English language 语言']],
     pick('language','仅 Prism 界面','Prism only',languages)
   ]);
-  section('system',text('Codex 全局设置','Codex settings'),[
+  if (!macOS) section('system',text('Codex 全局设置','Codex settings'),[
     commands('settings',pages.map(([id,zh,en])=>[zh,en,()=>{
       if (!bridge) {toast(text('仅桌面版可用','Desktop only'));return;}
       toggle(false);send('settings:'+id);
@@ -260,7 +261,7 @@ function applyTheme(value) {
     update('theme',value);
     syncThemeControls();
   }
-  if (!bridge) return;
+  if (!bridge || macOS) return;
   queuedTheme=value;
   clearTimeout(themeTimer);
   themeTimer=setTimeout(flushTheme,110);

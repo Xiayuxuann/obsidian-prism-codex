@@ -33,6 +33,7 @@ internal static class SetupTests {
         string folder=Path.GetFullPath("mock-install"),link=Path.GetFullPath("existing.lnk");
         var fresh=Setup.Inspect(folder,link,true,true);
         Check(fresh.Ready && fresh.SuggestShortcut && !fresh.CanRemove && !fresh.Installed);
+        Check(fresh.InitialMode(true)==true && fresh.InitialMode(false)==false);
         File.WriteAllText(link,"foreign");
         Check(!Setup.Inspect(folder,link,true,true).SuggestShortcut);
         File.Delete(link);
@@ -52,14 +53,46 @@ internal static class SetupTests {
         File.WriteAllText(Path.Combine(folder,".prism-codex-managed"),"Xiayuxuann/obsidian-prism-codex");
         var upgrade=Setup.Inspect(folder,link,true,true);
         Check(upgrade.Installed && upgrade.CanRemove && !upgrade.SuggestShortcut);
+        Check(upgrade.InitialMode(true)==null && upgrade.InitialMode(false)==null);
         foreach (var state in new[]{Setup.Inspect(folder,link,false,true),Setup.Inspect(folder,link,true,false)})
             Check(!state.Ready && state.CanRemove);
         File.Delete(program);
         File.WriteAllText(Path.Combine(folder,"WebView2Loader.dll"),"fixture");
         var damaged=Setup.Inspect(folder,link,false,false);
         Check(!damaged.Installed && damaged.CanRemove && !damaged.SuggestShortcut);
+        Check(damaged.InitialMode(true)==null);
         File.Delete(Path.Combine(folder,"WebView2Loader.dll"));
         Check(!Setup.Inspect(folder,link,true,true).CanRemove);
+    }
+    static void FirstLaunch() {
+        string folder=Directory.CreateDirectory("first-run").FullName;
+        string link=Path.Combine(folder,"Prism.lnk"), program=Path.Combine(folder,"Prism.Windows.exe");
+        var policy=new LaunchPolicy(folder);
+        bool activated=false;
+        try {
+            Setup.WithInitialMode(true,policy,link,program,()=>{
+                Check(policy.ShortcutOnly && Setup.ShortcutAt(link,program,ShortcutAction.Inspect));
+                throw new IOException("Simulated sign-in preference failure");
+            });
+            Check(false);
+        } catch (IOException) {}
+        Check(!File.Exists(link) && !policy.ShortcutOnly);
+        Setup.ShortcutAt(link,program+".foreign",ShortcutAction.Add);
+        try {
+            Setup.WithInitialMode(true,policy,link,program,()=>activated=true);
+            Check(false);
+        } catch (IOException) {}
+        Check(!activated && !policy.ShortcutOnly && Setup.ShortcutAt(link,program+".foreign",ShortcutAction.Inspect));
+        Setup.ShortcutAt(link,program+".foreign",ShortcutAction.Remove);
+        Setup.WithInitialMode(true,policy,link,program,()=>activated=true);
+        Check(activated && policy.ShortcutOnly && !policy.ShouldStart(false) && policy.ShouldStart(true));
+        Check(Setup.ShortcutAt(link,program,ShortcutAction.Inspect));
+        Check(!File.Exists(Path.Combine(folder,"embedded-consent-v1")));
+        Setup.WithInitialMode(null,policy,link,program,()=>Check(policy.ShortcutOnly));
+        Setup.ShortcutAt(link,program,ShortcutAction.Remove);
+        Setup.WithInitialMode(false,policy,link,program,()=>Check(!policy.ShortcutOnly));
+        Setup.WithInitialMode(null,policy,link,program,()=>Check(!policy.ShortcutOnly));
+        Check(!File.Exists(link));
     }
     static void InstallerControls() {
         foreach (var state in new[]{new Setup.SetupState {Codex=true,WebView=true},
@@ -89,8 +122,17 @@ internal static class SetupTests {
                     bool supported=state.LocalVersion!=null && state.LocalVersion>=new Version(0,1,8,0);
                     Check(form.Controls["create"].Visible==(!supported && !state.NameTaken));
                     Check(form.Controls["shortcut"].Visible==(supported && !state.NameTaken));
-                    string action=state.Installed ? (index==0?"更新 / 修复":"Update / repair") : (index==0?"安装并启动":"Install and start");
+                    string action=state.Installed ? (index==0?"更新 / 修复":"Update / repair") : state.SuggestShortcut ? (index==0?"安装 Prism":"Install Prism") : (index==0?"安装并启动":"Install and start");
                     Check(form.Controls["install"].Text==action);
+                    if (state.SuggestShortcut) {
+                        var create=(CheckBox)form.Controls["create"];
+                        Check(!form.Controls["login"].Enabled && create.Text.Contains(index==0?"内嵌":"Embedded"));
+                        create.Checked=false;
+                        Check(form.Controls["login"].Enabled==state.Ready);
+                        Check(form.Controls["install"].Text==(index==0?"安装并启动":"Install and start"));
+                        create.Checked=true;
+                        Check(!form.Controls["login"].Enabled);
+                    }
                     foreach (Control control in form.Controls) if (control.Visible) Check(form.ClientRectangle.Contains(control.Bounds));
                 }
             }
@@ -99,6 +141,7 @@ internal static class SetupTests {
     [STAThread] static void Main() {
         Application.EnableVisualStyles();
         Preflight();
+        FirstLaunch();
         InstallerControls();
         string link=Path.GetFullPath("Codex (Prism).lnk"),app=Path.GetFullPath("Prism.Windows.exe");
         Setup.ShortcutAt(link,app,ShortcutAction.Refresh);

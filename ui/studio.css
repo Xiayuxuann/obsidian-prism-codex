@@ -53,10 +53,10 @@
 #studio .daily-ranges button[aria-pressed=true] { color:var(--tag); background:var(--surface); font-weight:600 }
 .studio-view .daily { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); grid-template-rows:repeat(var(--rows),1fr); gap:3px; height:96px; margin:6px 0 5px }
 #studio :is(.daily-cell,.daily-legend i) { min-width:0; padding:0; background:var(--line); border-radius:2px; color:var(--ink); font-size:10px; opacity:1; cursor:default }
-#studio [data-level="1"] { background:color-mix(in srgb,var(--accent) 24%,var(--line)) }
-#studio [data-level="2"] { background:color-mix(in srgb,var(--accent) 48%,var(--line)) }
-#studio [data-level="3"] { background:color-mix(in srgb,var(--accent) 74%,var(--line)); color:var(--surface) }
-#studio [data-level="4"] { background:var(--accent); color:var(--surface) }
+#studio :is(.daily,.daily-legend) [data-level="1"] { background:color-mix(in srgb,var(--accent) 24%,var(--line)) }
+#studio :is(.daily,.daily-legend) [data-level="2"] { background:color-mix(in srgb,var(--accent) 48%,var(--line)) }
+#studio :is(.daily,.daily-legend) [data-level="3"] { background:color-mix(in srgb,var(--accent) 74%,var(--line)); color:var(--surface) }
+#studio :is(.daily,.daily-legend) [data-level="4"] { background:var(--accent); color:var(--surface) }
 #studio .daily-cell:enabled { cursor:pointer }
 #studio .daily-cell:is(:hover,:focus-visible,[aria-pressed=true]) { outline:1px solid var(--ink); outline-offset:1px }
 .daily-axis,.daily-legend { display:flex; align-items:center; justify-content:space-between; gap:3px; color:var(--muted); font-size:10px }

@@ -1,10 +1,14 @@
 # Port and attribution record
 
+**2026-12-22, macOS source preview (unreleased).** Xiayuxuann added a user-local Mac launcher, a private child pipe, scoped app-server and usage adapters, and Mac-specific controls in the shared renderer. The launcher follows the app identity check in [OpenAI's Mac launcher](https://github.com/openai/codex/blob/main/codex-rs/cli/src/desktop_app/mac.rs). It can use the verified local app's icon; no OpenAI artwork is distributed. The CLI, package metadata, guides and tests were updated. No upstream files changed. Native validation is pending.
+
+**2026-12-15, unreleased installer changes.** Xiayuxuann made the embedded Start menu launcher the default for fresh Windows and source installs. Existing installations retain their mode. Setup neither starts Codex nor grants local debugging consent.
+
 **2026-12-15, unreleased Windows changes.** Xiayuxuann added a shortcut-only startup preference, installer recovery, reduced idle window scans and a fresh helper when switching from WebView2 to embedded mode. Upstream files and launch consent are unchanged.
 
 **2026-12-18, v0.1.8 setup.** Xiayuxuann added local dependency checks, optional Start menu shortcut creation during installation, recovery for incomplete installations and a manual release link after failed updates. The shortcut is preselected for fresh interactive installs only. Embedded mode still requires a separate launch and consent.
 
-**Modified distribution, 2026-12-15.** Obsidian Prism for Codex is an independent Windows community port maintained by Xiayuxuann. It is neither an official Obsidian Prism release nor an OpenAI product. No endorsement is implied.
+**Modified distribution, 2026-12-15.** Obsidian Prism for Codex is an independent community port maintained by Xiayuxuann. It is neither an official Obsidian Prism release nor an OpenAI product. No endorsement is implied.
 
 **2026-12-18, v0.1.8.** Xiayuxuann added an experimental opt-in Start menu launcher and isolated Codex renderer, a persistent usage settings entry, local thread ID matching and Canvas2D vials. The Codex adapter synchronizes the desktop palette, uses the original `conv-aura.js` optics and adapts interaction profiles from RMvdesi's `home-ripple-host.js` to the composer and conversation. Design references: [Codex Prism](https://github.com/XiGuaOhh/codex-prism), [Prism Facets](https://github.com/SgAlice/codexhost-prism-facets) and [Miku-Long](https://github.com/Just-Miku094/Miku-Long). The added upstream file is unmodified.
 

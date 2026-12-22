@@ -4,15 +4,17 @@
 
 # Obsidian Prism for Codex
 
-**An optical UI suite for Codex Desktop on Windows**
+**An optical UI suite for Codex Desktop on Windows and macOS (preview)**
 
 **English** · [简体中文](docs/README.zh-CN.md)
 
 Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quotas · Context and cache meter
 
-**[Download for Windows x64 (stable installer)](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)** · [SHA-256](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt)
+**[Windows x64: install the latest embedded build](#install-from-source)** · **[macOS: embedded preview](macos/README.md)**
 
-<sub>Unsigned community build · No Git or Node.js required · [Experimental launcher](#embedded-mode-experimental-v018)</sub>
+Open **Codex (Prism)** directly. Fresh Windows installs from `main` default to embedded mode. The macOS preview is embedded only and awaits hardware verification.
+
+<sub>[Windows stable installer](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe) · [SHA-256](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt) · Unsigned · v0.1.8 starts in compatibility mode</sub>
 
 [Quick Start](#quick-start) · [Watch the film](assets/demo/prism-codex.mp4) · [Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [Issues](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](LICENSE)
 
@@ -24,7 +26,7 @@ Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quota
 
 </div>
 
-After [installation](#quick-start), open the top-right prism or press **Alt+Shift+P**. To switch just Prism to English, use **系统 → 仅 Prism 界面 → English**. To change both interfaces, use **系统 → Codex 与 Prism 语言 → English**.
+After [installation](#quick-start), open the top-right prism or press **Alt+Shift+P** (**Option+Shift+P** on Mac). To switch just Prism to English, use **系统 → 仅 Prism 界面 → English**. On Windows, change both interfaces with **系统 → Codex 与 Prism 语言 → English**.
 
 This independent community port is based on [Obsidian Prism by RMvdesi and contributors](https://github.com/RMvdesi/obsidian-prism). Xiayuxuann adapted it for Codex Desktop on December 15, 2026. Neither OpenAI nor the upstream project endorses this port.
 
@@ -64,47 +66,74 @@ Codex supplies the pool names, time windows and reset times. Several models may 
 
 ## Quick Start
 
-Use the **Windows x64 [Store build of Codex Desktop](https://apps.microsoft.com/detail/9plm9xgg6vks)** and [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download). Prism installs under `~/.gemini/config/plugins/obsidian-prism`. You keep your original app, files and shortcut.
+### Install from source
+
+For the latest **Windows x64 embedded build**, use the [Store build of Codex Desktop](https://apps.microsoft.com/detail/9plm9xgg6vks), [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download), Git, Node.js 22+ and the Windows .NET Framework 4.x tools. Run in PowerShell:
+
+```powershell
+git clone https://github.com/Xiayuxuann/obsidian-prism-codex.git
+cd obsidian-prism-codex
+npm run install:plugin
+```
+
+Fully quit Codex and open **Codex (Prism)** from Start. Review the [local debugging prompt](#embedded-and-compatibility-modes) on first launch. Run `npm run status` to check for `"attached": true` and `"mode": "embedded"`. Updates preserve the previous mode. [Setup options and status](#windows-source-options).
+
+### macOS source preview
+
+Install the official desktop app and Node.js 22+ with npm. Quit Codex with **Command+Q**. From the source root containing `macos/`, run:
+
+```sh
+npm run install:plugin
+open "$HOME/Applications/Codex (Prism).app"
+```
+
+Keep **Codex (Prism)** in the Dock. The launcher uses the installed client and requests permission for a private debugging pipe. No TCP debugging port or changes to the app bundle. The preview supports one main window; it has no Windows overlay, desktop language automation or EXE updater. [Mac setup, limitations and removal](macos/README.md). The remaining installation and maintenance instructions cover Windows.
+
+### Windows launchers
+
+Prism installs under `~/.gemini/config/plugins/obsidian-prism`. You keep your original app, files and shortcut.
+
+**Open Codex (Prism) directly.** You don't need to start Codex first. Search for `Codex (Prism)` in Start and pin that shortcut to the taskbar for one-click access. Both shortcuts use the same Codex installation, projects and chats.
 
 | How to open Codex | What to expect |
 | --- | --- |
-| Original **Codex** shortcut | **Compatibility mode.** Start Prism once or enable sign-in startup. A separate WebView2 layer follows the window. No debugging port. |
-| Start menu → **Codex (Prism)** | **Experimental embedded mode.** Quit Codex completely before switching. Prism uses the existing renderer for smoother resizing and theme changes. Requires local debugging consent on a trusted PC. |
+| Start menu → **Codex (Prism)** | **Embedded mode (recommended).** Uses the existing renderer for smoother resizing and theme changes. Requires local debugging consent on a trusted PC. |
+| Original **Codex** shortcut | Plain Codex with [shortcut-only startup](#shortcut-only). In compatibility mode, a running Prism helper follows the window with a separate WebView2 layer. No debugging port. |
 
-Both options are in the **v0.1.8** installer. The optional [shortcut-only setting](#shortcut-only) is on `main`, not in the v0.1.8 download. It changes when Prism runs, not which copy of Codex you use.
+**Version difference:** Fresh installs from `main` default to the embedded launcher. Updates and repairs preserve your existing mode. The **v0.1.8** download includes the launcher but starts in compatibility mode and does not have the shortcut-only switch.
 
-### Windows installer
+### Windows stable installer
+
+This unsigned installer requires the Windows x64 Store build of Codex and WebView2, but no Git or Node.js.
 
 1. Download [obsidian-prism-codex-installer.exe](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe) and [SHA256SUMS.txt](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt). The community build is unsigned. Compare the published checksum with `Get-FileHash .\obsidian-prism-codex-installer.exe -Algorithm SHA256`.
 2. Double-click the installer. Choose English or 简体中文. If Codex or WebView2 is missing, copy its download link into a browser, install the component and select **Check again**.
-3. Choose **Install and start**, or **Update / repair** if Prism is already installed. Open Codex normally for compatibility mode, or follow the embedded steps below.
-4. Open **Prism Dock → System → Maintenance** to check the active mode. The shortcut name alone does not confirm that Prism connected in embedded mode.
+3. Leave **Add Codex (Prism) to Start** checked. Select **Install and start** (**Install Prism** on a fresh source build), or **Update / repair** if already installed.
+4. If Codex is already running, save your work and quit it completely. Open **Codex (Prism)** from Start. Review the local debugging prompt on first use. Open the top-right prism and check **System → Maintenance** for the active mode.
 
-**Start Prism at sign-in** is optional. Without it, use **Start Prism** in the installer after signing back in to Windows. Updates preserve your sign-in choice, preferences and wallpaper.
+**Prefer not to allow debugging?** Clear the launcher checkbox on a fresh install, choose **Install and start**, then use the original Codex shortcut. In compatibility mode, enable **Start Prism at sign-in** or choose **Start Prism** in setup after signing back in to Windows.
 
-For unattended installation, run `./obsidian-prism-codex-installer.exe --install --start` in PowerShell. Add `--startup` to enable sign-in startup. Setup checks WebView2 before replacing files and rolls back failed replacements.
+For unattended installation, run `./obsidian-prism-codex-installer.exe --install --start` in PowerShell. v0.1.8 starts the overlay. A fresh source build creates the embedded shortcut and waits for you to open it. Setup never grants debugging permission.
 
-### Embedded mode (experimental, v0.1.8)
+<a id="embedded-mode-experimental-v018"></a>
 
-The Windows installer includes both modes. It does not install a second Codex or enable debugging during setup.
+### Embedded and compatibility modes
 
-1. Leave **Add Codex (Prism) to Start** selected on a fresh install. If you updated from an earlier version and the shortcut is missing, reopen the v0.1.8 installer and select that option. You don't need to reinstall.
-2. Fully quit Codex, then open **Codex (Prism)** from Start. Only approve local debugging on a trusted PC.
-3. Open the top-right prism and check **System → Maintenance** for the active mode.
+**Missing shortcut?** Reopen the installer and select **Add Codex (Prism) to Start**. You don't need to reinstall. Setup will not overwrite someone else's shortcut with the same name.
 
 Setup uses the locally installed ChatGPT icon for this shortcut when available. It chooses a light or dark variant for the Windows Start menu at install time. Updates preserve custom shortcut icons.
 
-If that launch falls back to the overlay, open **Codex (Prism)** again to retry without closing your window. This only works for an authorized window started with the embedded launch options.
+**Switching from the original shortcut?** Fully quit Codex first. If the window was already launched through **Codex (Prism)** with your consent, you can open the same shortcut again to retry without closing your window.
 
 Embedded mode runs the UI in the Codex renderer, follows the composer using DOM layout events and applies the palette to the desktop window immediately. It skips the separate WebView2 renderer; actual memory savings depend on the workload. The first run imports available overlay preferences. Subsequent settings and local wallpaper storage are separate in each mode.
 
-**Trusted PCs only:** this optional launcher enables an ephemeral loopback debugging port for the lifetime of Codex. Other local software could read or control the window. Prism checks the Store process, port owner and main page, then uses an isolated scripting context. If the connection fails, Prism normally falls back to the overlay. Quitting Prism alone does not close the port. Fully quit Codex and open the original shortcut to run without debugging. Login startup never requests a debug port.
+**Trusted PCs only:** this launcher enables an ephemeral loopback debugging port for the lifetime of Codex. Other local software could read or control the window. Prism checks the Store process, port owner and main page, then uses an isolated scripting context. A failed connection falls back to the overlay only on v0.1.8 or when shortcut-only startup is off. Quitting Prism alone does not close the port. Fully quit Codex and open the original shortcut to run without debugging. Login startup never requests a debug port.
 
 <a id="shortcut-only"></a>
 
 ### Run Prism on demand (source build)
 
-In [a build from `main`](#install-from-source), open **Codex (Prism)** and enable **System → Maintenance → Only start with Codex (Prism)**. This switch is off by default and only appears in embedded mode.
+In [a build from `main`](#install-from-source), open **Codex (Prism)** and check **System → Maintenance → Only start with Codex (Prism)**. Fresh embedded installs enable it by default. Upgrading users can turn it on here. The switch only appears in embedded mode.
 
 - The original shortcut opens plain Codex. Prism skips sign-in monitoring, exits when the embedded window closes and does not load WebView2 if the connection fails.
 - To restore automatic attachment, turn the switch off in the Dock or select **Enable overlay** in the installer built from the same checkout. Fully quit Codex before switching back to the original shortcut.
@@ -128,24 +157,15 @@ Compatibility mode slows input polling when idle and requests a lower WebView2 m
 
 Leaving a chat for another page or minimizing Codex pauses the scene and schedules effect buffer release after three seconds. In compatibility mode, Prism also releases the WebView2 surface after 45 seconds minimized and reconnects when the window returns. Turning off the wallpaper releases its media resources without deleting the saved file. If quotas require sign-in, automatic checks slow to once every ten minutes. Manual refresh remains available.
 
-### Install from source
+### Windows source options
 
-With Git, Node.js 22+ and the Windows .NET Framework 4.x tools installed, run these commands in PowerShell.
-
-```powershell
-git clone https://github.com/Xiayuxuann/obsidian-prism-codex.git
-cd obsidian-prism-codex
-npm run install:plugin
-```
-
-For embedded mode, add the Start menu shortcut once. The CLI does not create it automatically. After running the first command below, fully quit Codex, open **Codex (Prism)** and run the status check:
+Fresh installs automatically create the Start menu shortcut. Fully quit any running copy of Codex, open **Codex (Prism)** and check the connection. If the shortcut is missing after an upgrade, run `.\dist\obsidian-prism-codex-installer.exe --shortcut` to add it.
 
 ```powershell
-.\dist\obsidian-prism-codex-installer.exe --shortcut
 npm run status
 ```
 
-The build downloads the pinned WebView2 SDK from NuGet and verifies its SHA-256. No `npm install` is needed. Use `npm run install:plugin -- --startup` to enable sign-in startup or `--no-startup` to disable it. With neither flag, the installer preserves your existing choice.
+The build downloads the pinned WebView2 SDK from NuGet and verifies its SHA-256. No `npm install` is needed. For a fresh compatibility install, use `npm run install:plugin -- --overlay`, or replace `--overlay` with `--startup` to also start Prism at sign-in. Use `--no-startup` to disable sign-in startup. Updates keep the existing mode.
 
 `attached: true` means Prism found the active Codex window. `mode` is `embedded`, `overlay` or `null` when not attached to a renderer. `shortcutOnly: true` takes precedence over the saved `startAtLogin` entry. With this setting, `daemonAlive: false` is normal after you close Codex.
 
@@ -176,6 +196,8 @@ To remove Prism, its startup entry and its own shortcut, run `npm run uninstall:
 
 ## Data and compatibility
 
+The following describes Windows. See [Mac data sources and privacy](macos/README.md#what-runs) for the preview.
+
 **Where does usage come from?** The installed Codex app-server supplies model options, defaults, account activity and quotas where available. The local heatmap covers the 100 most recently modified indexed session logs in `CODEX_HOME` or `~/.codex`. It groups changes in `token_count` by local date and `turn_context` model. Repeated totals are counted once. Only dates, model names and counters reach the view. Summaries stay in memory. The embedded meter uses the local thread ID when available. Without an ID, both modes require a unique conversation title. Disable local reading under **AI → Read local session statistics**. When local history is unavailable, the chart can use up to 30 days of labeled account activity, without model splits.
 
 **How does compatibility mode work?** A Windows helper draws a transparent WebView2 surface over the existing window. Windows UI Automation measures the chat, composer and free space between buttons. The meter shrinks or moves beside the composer when that space is unavailable. The original shortcut needs no DOM changes or debugging port. Fast resizing may still show a delay. Client updates can affect positioning and theme controls.
@@ -184,6 +206,6 @@ To remove Prism, its startup entry and its own shortcut, run `npm run uninstall:
 
 ## License and credits
 
-Updated by Xiayuxuann on December 18, 2026 for v0.1.8. This community port adds an optional embedded launcher, discoverable usage controls and a lightweight vial renderer.
+Updated by Xiayuxuann on December 22, 2026. The current source defaults to the embedded launcher on Windows and includes an embedded macOS preview.
 
 Copyright (C) 2026 RMvdesi and upstream contributors. Modified for Codex Desktop by Xiayuxuann on December 15, 2026. Distributed under [GPL-3.0-only](LICENSE). See [NOTICE](NOTICE), [third-party notices](THIRD_PARTY_NOTICES.md) and the [port record](PORT.md) for the upstream revision, source and attribution requirements.

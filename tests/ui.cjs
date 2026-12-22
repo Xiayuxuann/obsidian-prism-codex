@@ -261,6 +261,21 @@ async function checkUsageRecovery(browser) {
   });
   assert.equal(await page.locator('.daily-cell').count(),182);
   assert.match(await page.locator('#studio').innerText(),/218[\s\S]*ChatGPT/);
+  const legend=()=>page.locator('.daily-legend i').evaluateAll(items=>items.map(el=>getComputedStyle(el).backgroundColor));
+  const peak=page.locator('.daily-cell[data-level="4"]');
+  await page.evaluate(()=>update('theme','obsidian'));
+  const iris=await legend();
+  assert.equal(new Set(iris).size,5,'The heatmap must distinguish empty days and four usage levels');
+  assert.equal(iris[4],'rgb(188, 155, 255)');
+  await peak.hover();
+  assert.equal(await peak.evaluate(el=>getComputedStyle(el).backgroundColor),iris[4]);
+  await page.evaluate(()=>update('accent','amber'));
+  const amber=await legend();
+  assert.equal(amber[0],iris[0]);
+  assert.ok(amber.slice(1).every((color,i)=>color!==iris[i+1]));
+  assert.equal(await peak.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(239, 181, 101)');
+  await page.evaluate(()=>update('theme','crystal'));
+  assert.equal(await peak.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(150, 88, 23)');
   await page.evaluate(()=>{
     fromHost({...homeLayout,revision:3,home:false,composer:{x:510,y:806,w:640,h:32}});
     fromHost({type:'stats',revision:3,stats:{last:{input:200,cached:100,total:218},window:1000}});
@@ -507,6 +522,10 @@ async function checkHost(browser) {
   assert.equal(await studio.locator('.studio-effort').innerText(),'推理 · 高');
   assert.equal(await studio.locator('.daily-range').first().innerText(),'7 天');
   assert.equal(await studio.locator('.daily-cell').count(),182);
+  assert.ok(await studio.evaluate(root=>{
+    const colors=Array.from(root.querySelectorAll('.daily-legend i'),el=>getComputedStyle(el).backgroundColor);
+    return Array.from(root.querySelectorAll('.daily-cell')).every(el=>getComputedStyle(el).backgroundColor===colors[el.dataset.level]);
+  }),'Every day uses the same shade as its legend entry');
   await studio.screenshot({path:'build/home-heat.png'});
   await studio.locator('.daily-cell').last().click();
   assert.equal(await studio.locator('.metric b').first().innerText(),'3k');

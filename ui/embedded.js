@@ -1,4 +1,4 @@
-// Isolated Codex renderer adapter, 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Isolated Codex renderer adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 async function mountPrism(assets) {
   if (!document.body || window.prismDispose) return null;
   if (document.querySelector('prism-codex')) {
@@ -63,6 +63,7 @@ async function mountPrism(assets) {
     const state=hidden?'hidden':value?'focused':'blurred';
     if (state===lastActivity) return;
     lastActivity=state;
+    if (assets.platform==='darwin') post(value?'activity:on':'activity:off');
     dispatch({type:'active',value,hidden});
   }
   function viewportResize() {
@@ -160,7 +161,7 @@ async function mountPrism(assets) {
     }
     const track=!home && editor && (statsMode==='on' || statsMode==='thread');
     const id=track ? pathname.match(/^\/(?:local|thread|conversation)\/([a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})\/?$/i)?.[1] : undefined;
-    const title=track && !id ?
+    const title=track && !id && assets.platform!=='darwin' ?
       document.querySelector('.text-conversation-title')?.textContent?.trim().slice(0,512)||'' : '';
     const key=JSON.stringify([!!editor,home,title,pathname,statsMode]);
     if (key!==layoutKey) {

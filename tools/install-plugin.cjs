@@ -1,5 +1,10 @@
-// Codex adapter for the Prism CLI workflow, 2026-12-15. GPL-3.0-only.
+// Codex CLI adapter modified 2026-12-22 by Xiayuxuann for macOS. GPL-3.0-only.
 'use strict';
+if (process.platform==='darwin') {
+  try { require('../macos/install.cjs').cli(process.argv.slice(2)); }
+  catch (error) { console.error(error.message);process.exitCode=1; }
+  return;
+}
 const { existsSync,readFileSync }=require('node:fs');
 const { spawn,spawnSync }=require('node:child_process');
 const { join,resolve }=require('node:path');
@@ -8,7 +13,7 @@ const root=resolve(__dirname,'..');
 const folder=join(homedir(),'.gemini','config','plugins','obsidian-prism');
 const binary=join(folder,'Prism.Windows','Prism.Windows.exe');
 const status=join(folder,'Prism.Data','status.txt');
-const shortcutOnly=existsSync(join(folder,'Prism.Data','shortcut-only'));
+const shortcutOnly=()=>existsSync(join(folder,'Prism.Data','shortcut-only'));
 const installer=join(root,'dist','obsidian-prism-codex-installer.exe');
 const mode=process.argv[2];
 const run=(file,args,opts={})=>{
@@ -30,13 +35,14 @@ if (mode==='--status') {
   const info=installed && state.daemonAlive && existsSync(status)?readFileSync(status,'utf8').trim():'';
   const parent=Number(info.match(/(?:Ready child=\d+|Embedded) parent=(\d+)/)?.[1]);
   const mode=parent ? (info.includes('Embedded parent=')?'embedded':'overlay'):null;
-  console.log(JSON.stringify({installed,...state,shortcutOnly,attached:!!parent && parent===state.codexWindow,mode,folder,info},null,2));
+  console.log(JSON.stringify({installed,...state,shortcutOnly:shortcutOnly(),attached:!!parent && parent===state.codexWindow,mode,folder,info},null,2));
 } else if (['--install','--uninstall','--build'].includes(mode)) {
   if(mode!=='--uninstall'||!existsSync(installer)) run('powershell.exe',['-NoProfile','-File',join(root,'build.ps1')]);
   const startup=process.argv.slice(3).filter(a=>['--startup','--no-startup'].includes(a));
   if (startup.length>1) throw Error('Choose one startup mode');
+  if (mode==='--install' && process.argv.includes('--overlay')) startup.push('--overlay');
   if(mode!=='--build') run(installer,[mode,...startup]);
-  if(mode==='--install' && shortcutOnly) console.log('Prism installed. Open Codex (Prism) from Start.');
+  if(mode==='--install' && shortcutOnly()) console.log('Prism installed. Fully quit Codex, then open Codex (Prism) from Start.');
   else if(mode==='--install') {
     const child=spawn(binary,process.argv.includes('--verify')?['--verify']:[],{stdio:'ignore',detached:true,cwd:folder});
     child.unref();

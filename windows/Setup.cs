@@ -35,7 +35,10 @@ internal static class Setup {
         internal bool Codex, WebView, Installed, CanRemove, HasShortcut, NameTaken, ShortcutOnly;
         internal Version LocalVersion;
         internal bool Ready { get { return Codex && WebView; } }
-        internal bool SuggestShortcut { get { return !Installed && !CanRemove && !NameTaken; } }
+        internal bool Fresh { get { return !Installed && !CanRemove; } }
+        internal bool SuggestShortcut { get { return Fresh && (!NameTaken || HasShortcut); } }
+        // A missing executable in an otherwise managed installation is a repair, not a first run.
+        internal bool? InitialMode(bool useEmbedded) { return Fresh ? (bool?)useEmbedded : null; }
     }
     internal static SetupState Inspect(string folder,string shortcut,bool codex,bool webView) {
         string program=Path.Combine(folder,"Prism.Windows.exe"),marker=Path.Combine(folder,".prism-codex-managed");
@@ -240,7 +243,25 @@ internal static class Setup {
             throw;
         }
     }
-    static string Deploy(bool remove, bool startup, bool launch) {
+    internal static void WithInitialMode(bool? embedded,LaunchPolicy policy,string shortcut,string program,Action activate) {
+        if (!embedded.HasValue) { activate(); return; }
+        bool previous=policy.ShortcutOnly, added=false;
+        try {
+            // Only disable the overlay once the user has a working way to start Prism.
+            if (embedded.Value) {
+                if (!File.Exists(shortcut)) added=ShortcutAt(shortcut,program,ShortcutAction.Add);
+                if (!ShortcutAt(shortcut,program,ShortcutAction.Inspect))
+                    throw new IOException(L("无法创建 Codex (Prism)，请检查同名快捷方式或改用兼容模式。","Cannot create Codex (Prism). Check the shortcut name or choose compatibility mode."));
+            }
+            policy.SetShortcutOnly(embedded.Value);
+            activate();
+        } catch {
+            policy.SetShortcutOnly(previous);
+            if (added) ShortcutAt(shortcut,program,ShortcutAction.Remove);
+            throw;
+        }
+    }
+    static string Deploy(bool remove, bool startup, bool launch, bool? initialMode=null) {
         Destination(Path.GetFileName(Marker));
         if (Directory.Exists(Folder) && (!File.Exists(Marker) || File.ReadAllText(Marker) != Signature)) throw new IOException("Unmanaged folder: " + Folder);
         if (remove && !Directory.Exists(Folder)) { SetLogin(false);ShortcutAt(Shortcut,Program,ShortcutAction.Remove);return "removed"; }
@@ -288,8 +309,8 @@ internal static class Setup {
                         Directory.CreateDirectory(Folder);
                         File.WriteAllText(Marker,Signature);
                     }
-                    ApplyFiles(files,temp,remove,()=>{
-                        if (launch && !remove && Policy.ShortcutOnly) result="shortcut";
+                    ApplyFiles(files,temp,remove,()=>WithInitialMode(initialMode,Policy,Shortcut,Program,()=>{
+                        if (!remove && Policy.ShortcutOnly) result="shortcut";
                         else if (launch && !remove) {
                             using (Process.Start(Program)) {}
                             launched=true;
@@ -297,8 +318,8 @@ internal static class Setup {
                             if (result=="failed") throw new IOException(L("新版 Prism 未能启动。","The new Prism runtime did not start."));
                         }
                         if (remove) ShortcutAt(Shortcut,Program,ShortcutAction.Remove);
-                        SetLogin(!remove && startup);
-                    },()=>{if (launched) Stop();},ref keepBackup);
+                        SetLogin(!remove && initialMode!=true && startup);
+                    }),()=>{if (launched) Stop();},ref keepBackup);
                 } catch {
                     if (!keepBackup && restart && File.Exists(Program)) using (Process.Start(Program,"--restored")) {}
                     throw;
@@ -330,10 +351,13 @@ internal static class Setup {
                     if (args.Length==1 && args[0]=="--shortcut") {AddShortcut();return 0;}
                     if (args[0] != "--install" && args[0] != "--uninstall") return 3;
                     for (int i=1;i<args.Length;i++)
-                        if (args[0]!="--install" || (args[i]!="--startup" && args[i]!="--no-startup" && args[i]!="--start")) return 3;
+                        if (args[0]!="--install" || (args[i]!="--startup" && args[i]!="--no-startup" && args[i]!="--start" && args[i]!="--overlay")) return 3;
                     if (Array.IndexOf(args,"--startup")>=0 && Array.IndexOf(args,"--no-startup")>=0) return 3;
                     var login = Array.IndexOf(args,"--startup")>=0 || (Array.IndexOf(args,"--no-startup")<0 && StartsAtLogin());
-                    Deploy(args[0]=="--uninstall",login,Array.IndexOf(args,"--start")>=0);
+                    bool remove=args[0]=="--uninstall";
+                    bool? initialMode=remove ? null : Inspect(Folder,Shortcut,true,true).InitialMode(
+                        Array.IndexOf(args,"--overlay")<0 && Array.IndexOf(args,"--startup")<0);
+                    Deploy(remove,login,Array.IndexOf(args,"--start")>=0,initialMode);
                     return 0;
                 }
                 Application.EnableVisualStyles();
@@ -357,10 +381,10 @@ internal static class Setup {
         var webview = new LinkLabel { Name="webview",Left=219,Top=151,Width=188,Height=25,DisabledLinkColor=SystemColors.WindowText };
         var recheck = new LinkLabel { Name="recheck",Left=409,Top=151,Width=122,Height=25,TextAlign=ContentAlignment.TopRight };
         var path = new TextBox { Left=24,Top=181,Width=506,ReadOnly=true,Text=Path.GetDirectoryName(Folder) };
-        var login = new CheckBox { Name="login",Left=24,Top=215,Width=506,Height=28,Checked=StartsAtLogin() };
-        var create = new CheckBox { Name="create",Left=24,Top=248,Width=506,Height=29,Checked=state.SuggestShortcut };
-        var shortcut = new Button { Name="shortcut",Left=24,Top=246,Width=506,Height=32,UseVisualStyleBackColor=true };
-        var existing = new Label { Left=22,Top=249,Width=510,Height=27,TextAlign=ContentAlignment.MiddleLeft };
+        var login = new CheckBox { Name="login",Left=24,Top=248,Width=506,Height=28,Checked=StartsAtLogin() };
+        var create = new CheckBox { Name="create",Left=24,Top=215,Width=506,Height=29,Checked=state.SuggestShortcut };
+        var shortcut = new Button { Name="shortcut",Left=24,Top=213,Width=506,Height=32,UseVisualStyleBackColor=true };
+        var existing = new Label { Left=22,Top=216,Width=510,Height=27,TextAlign=ContentAlignment.MiddleLeft };
         var hint = new Label { Left=22,Top=282,Width=510,Height=44,ForeColor=SystemColors.GrayText };
         var status = new Label { Left=22,Top=330,Width=510,Height=45 };
         var install = new Button { Name="install",Left=348,Top=379,Width=182,Height=39,UseVisualStyleBackColor=true };
@@ -380,25 +404,30 @@ internal static class Setup {
             recheck.Text=L("重新检测","Check again");
             recheck.Visible=!state.Ready;
             recheck.Enabled=!busy;
-            login.Text=state.ShortcutOnly ? L("仅通过 Codex (Prism) 启动，已暂停登录自启动","Only start with Codex (Prism). Sign-in startup paused.") :
+            bool embedded=state.InitialMode(state.SuggestShortcut && create.Checked) ?? state.ShortcutOnly;
+            login.Text=embedded ? L("仅通过 Codex (Prism) 启动，已暂停登录自启动","Only start with Codex (Prism). Sign-in startup paused.") :
                 L("登录 Windows 时启动 Prism，自动跟随 Codex","Start Prism at sign-in and follow Codex automatically");
-            install.Text=installed?L("更新 / 修复","Update / repair"):L("安装并启动","Install and start");
+            install.Text=installed?L("更新 / 修复","Update / repair"):embedded?L("安装 Prism","Install Prism"):L("安装并启动","Install and start");
             remove.Text=L("卸载","Uninstall"); launch.Text=state.ShortcutOnly ? L("恢复兼容模式","Enable overlay") : L("启动 Prism","Start Prism");
             language.Enabled=!busy;
             install.Enabled=launch.Enabled=shortcut.Enabled=create.Enabled=!busy && state.Ready;
-            login.Enabled=install.Enabled && !state.ShortcutOnly;
+            login.Enabled=install.Enabled && !embedded;
             remove.Visible=state.CanRemove;
             remove.Enabled=!busy;
             launch.Visible=installed;
             bool supportsLauncher=state.LocalVersion!=null && state.LocalVersion>=LauncherVersion;
-            create.Visible=!supportsLauncher && !state.NameTaken;
+            create.Visible=state.SuggestShortcut || (!supportsLauncher && !state.NameTaken);
             shortcut.Visible=supportsLauncher && !state.NameTaken;
-            existing.Visible=state.NameTaken;
-            existing.Text=state.HasShortcut?L("开始菜单已有 Codex (Prism) · 实验性内嵌入口","Codex (Prism) is in Start · Experimental embedded mode"):
+            existing.Visible=state.NameTaken && !state.SuggestShortcut;
+            existing.Text=state.HasShortcut?L("开始菜单已有 Codex (Prism) · 内嵌入口","Codex (Prism) is in Start · Embedded launcher"):
                 L("开始菜单已有其他同名快捷方式，不会覆盖。","A different shortcut uses this name. It will not be replaced.");
-            create.Text=shortcut.Text=L("在开始菜单添加 Codex (Prism) · 实验性内嵌入口","Add Codex (Prism) to Start · Experimental embedded mode");
-            hint.Text=state.HasShortcut?L("使用内嵌模式：完全退出 Codex 后，从开始菜单打开 Codex (Prism)。","For embedded mode, fully quit Codex and open Codex (Prism) from Start."):
-                L("仅从内嵌入口启动并授权后才会开启本机调试端口。原快捷方式不变。","Only the optional launcher requests local debugging permission. Your original shortcut stays unchanged.");
+            shortcut.Text=L("在开始菜单添加 Codex (Prism) · 内嵌入口","Add Codex (Prism) to Start · Embedded launcher");
+            create.Text=state.Fresh?L("内嵌模式（推荐）· 在开始菜单添加 Codex (Prism)","Embedded mode (recommended) · Add Codex (Prism) to Start"):shortcut.Text;
+            if (state.Fresh && !embedded)
+                hint.Text=L("兼容模式：用原快捷方式打开 Codex，Prism 通过 WebView2 跟随窗口。","Compatibility mode: open Codex as usual. Prism follows the window using WebView2.");
+            else if (state.HasShortcut)
+                hint.Text=L("完全退出 Codex 后，直接打开 Codex (Prism)。仅在可信电脑上授权本机调试。","Quit Codex fully, then open Codex (Prism) from Start. Allow local debugging only on a trusted PC.");
+            else hint.Text=L("直接打开 Codex (Prism) 即可。授权后才会开启本机调试端口，仅限可信电脑。","Open Codex (Prism) directly. Only allow the local debugging port on a trusted PC.");
             switch(result) {
                 case "busy":status.Text=L("正在处理，请稍候…","Working, please wait…");break;
                 case "removed":status.Text=L("已卸载，个人偏好已保留。完全退出 Codex 后再用原快捷方式打开。","Uninstalled. Preferences kept. Fully quit Codex, then use its original shortcut.");break;
@@ -418,6 +447,7 @@ internal static class Setup {
                     break;
             }
         };
+        create.CheckedChanged+=(s,e)=>render();
         recheck.LinkClicked+=(s,e)=>{ state=Detect();result=null;render(); };
         LinkLabelLinkClickedEventHandler copyLink=(sender,e)=>{
             string url=sender==codex ? "https://apps.microsoft.com/detail/9plm9xgg6vks" : "https://developer.microsoft.com/microsoft-edge/webview2/#download";
@@ -438,6 +468,7 @@ internal static class Setup {
         ui.FormClosing+=(s,e)=>{ if (busy && e.CloseReason==CloseReason.UserClosing) e.Cancel=true; };
         EventHandler action=async (sender,evt)=>{
             bool uninstall=sender==remove, startup=login.Checked, add=sender==install && create.Visible && create.Checked;
+            bool? initialMode=uninstall ? null : state.InitialMode(add);
             if (uninstall && MessageBox.Show(ui,L("卸载 Prism 并移除其快捷方式和自启动项？偏好和壁纸将保留。","Remove Prism, its shortcut and sign-in entry? Preferences and wallpaper will be kept."),Name,MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.OK) return;
             refresh.Stop(); busy=true; result="busy"; render();
             try {
@@ -445,10 +476,10 @@ internal static class Setup {
                     if (state.ShortcutOnly) Policy.SetShortcutOnly(false);
                     result=await Task.Run((Func<string>)StartOrRepair);
                 }
-                else result=await Task.Run(()=>Deploy(uninstall,startup,!uninstall));
+                else result=await Task.Run(()=>Deploy(uninstall,startup,!uninstall,initialMode));
                 if (!uninstall) refresh.Start();
                 login.Checked=StartsAtLogin();
-                if (add) {
+                if (add && !initialMode.HasValue) {
                     try { AddShortcut(); }
                     catch (Exception ex) { MessageBox.Show(ui,L("Prism 已安装，但未创建快捷方式。\n","Prism installed, but the shortcut was not created.\n")+ex.Message,Name); }
                 }

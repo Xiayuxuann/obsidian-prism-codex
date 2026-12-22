@@ -1,4 +1,4 @@
-// Codex Dock adapter modified 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Codex Dock adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const shadow = dock.attachShadow({mode:'open'});
 const tabs = {
@@ -182,6 +182,11 @@ function releaseControls() {
     else window.open('https://github.com/Xiayuxuann/obsidian-prism-codex','_blank','noopener,noreferrer');
   },'project-star','ai'); // Reuse the Dock's five-point star glyph.
   row.append(el('span','release-version','Prism v'+prismVersion));
+  if (macOS) {
+    row.append(el('span','ctrl-desc',text('macOS 预览版','macOS preview')),star);
+    box.append(row);
+    return box;
+  }
   const messages={
     network:text('无法连接 GitHub，请检查网络。','Could not reach GitHub. Check your connection.'),
     limited:text('GitHub 请求过多，请稍后重试。','GitHub rate limit reached. Try again later.'),
@@ -322,7 +327,7 @@ function renderBody() {
   releaseVials();
   releaseEffort();
   main.replaceChildren();
-  section('appearance',text('Codex 全局主题','Codex theme'),[
+  section('appearance',macOS?text('当前窗口主题','Window theme'):text('Codex 全局主题','Codex theme'),[
     ['theme','',themePalette,'外观 配色 深色 暖色 主题 theme'],
     ['theme',text('跟随系统','Follow system'),()=>{
       const b=button(text('跟随系统','Follow system'),()=>applyTheme(prefs.theme==='auto'?(dark?'obsidian':'crystal'):'auto'),'prism-switch');
@@ -365,8 +370,8 @@ function renderBody() {
   const startupLabel=text('仅通过 Codex (Prism) 启动','Only start with Codex (Prism)');
   section('system',text('维护','Maintenance'),[
     ['mode','',()=>el('span','ctrl-desc',embedded ? text('内嵌模式','Embedded mode') : overlayFallback ? text('内嵌连接未成功，正在使用兼容模式','Embedded connection failed. Using compatibility mode.') : text('兼容模式 · WebView2','Compatibility mode · WebView2'))],
-    ...embedded ? [['shortcutOnly',startupLabel,()=>startupSwitch(startupLabel),'内存 内嵌 兼容 memory embedded overlay']] : [],
-    ['release','',releaseControls,'检查更新 升级 版本 星标 update version github star'],
+    ...embedded && !macOS ? [['shortcutOnly',startupLabel,()=>startupSwitch(startupLabel),'内存 内嵌 兼容 memory embedded overlay']] : [],
+    ['release','',releaseControls,macOS?'版本 星标 version github star':'检查更新 升级 版本 星标 update version github star'],
     commands('reset',[
       ['重置 Prism','Reset Prism',()=>{const previous={...prefs};restore({...defaults,theme:prefs.theme});toast(text('设置已重置','Restored defaults'),()=>restore(previous));}],
       ['退出 Prism','Quit Prism',()=>send('stop')]

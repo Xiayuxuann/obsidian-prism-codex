@@ -1,10 +1,11 @@
-// Embedded Windows adapter tests added 2026-12-18 by Xiayuxuann. GPL-3.0-only.
+// Embedded adapter tests modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
+const mac=process.argv.includes('--macos') || process.platform==='darwin';
 
 (async()=>{
-  const browser=await chromium.launch({channel:'msedge'});
+  const browser=await chromium.launch(process.platform==='win32'?{channel:'msedge'}:{});
   try {
     const page=await browser.newPage({viewport:{width:1350,height:910}});
     page.setDefaultTimeout(3500);
@@ -43,7 +44,8 @@ const {execFileSync}=require('node:child_process');
       assert.equal(exceptionDetails,undefined,exceptionDetails?.exception?.description);
       return result.value;
     };
-    const bundle=execFileSync('powershell.exe',['-NoProfile','-Command',`[Console]::OutputEncoding=[Text.Encoding]::UTF8
+    const bundle=mac?require('../macos/bundle.cjs').bundle({winter:true,language:'zh-CN',theme:'obsidian',accent:'iris'}):
+      execFileSync('powershell.exe',['-NoProfile','-Command',`[Console]::OutputEncoding=[Text.Encoding]::UTF8
       $a=[Reflection.Assembly]::LoadFrom((Resolve-Path 'build/Prism.Windows/Prism.Windows.exe'))
       $a.GetType('Embedded').GetMethod('Bundle',[Reflection.BindingFlags]'Static,NonPublic').Invoke($null,@((Resolve-Path 'build/Prism.Windows').Path,'{"winter":true,"language":"zh-CN","theme":"obsidian","accent":"iris"}'))`],{encoding:'utf8',maxBuffer:8000000});
     assert.ok(bundle.length>50000,'The runtime must supply its real packaged renderer');
@@ -56,6 +58,7 @@ const {execFileSync}=require('node:child_process');
     assert.equal(await evaluate(bundle),false,'A second renderer cannot mount on the same page');
     assert.equal(await page.evaluate(()=>typeof window.prismNext),'undefined');
     assert.equal(await evaluate('window.prismNext()'),'stats:on');
+    if (mac) assert.equal(await evaluate('window.prismNext()'),'activity:on');
     assert.equal(JSON.parse((await evaluate('window.prismNext()')).slice(5)).revision,1);
     const scene=page.locator('.prism-body');
     const navLabels=()=>page.evaluate(()=>[...document.querySelectorAll('nav button')].map(b=>b.ariaLabel||b.textContent));
@@ -187,31 +190,43 @@ const {execFileSync}=require('node:child_process');
     await page.locator('#prism').click();
     await page.locator('.rail-btn[data-icon=system]').click();
     const shortcut=page.locator('[data-pref=shortcutOnly] [role=switch]');
-    await send({type:'startup',shortcutOnly:false});
-    assert.equal(await shortcut.getAttribute('aria-checked'),'false');
-    const setStartup=async enabled=>{
-      await shortcut.click();
-      const request=await evaluate(`(async()=>{for(let n=0;n<64;n++){
-        const msg=await window.prismNext();if(msg.startsWith('startup:') || msg==='idle')return msg;
-      }})()`);
-      assert.equal(request,enabled?'startup:shortcut':'startup:auto');
-      assert.equal(await shortcut.getAttribute('aria-checked'),String(!enabled),'Wait for the host to persist the preference');
-      assert.ok(await shortcut.isDisabled());
-    };
-    await setStartup(true);
-    await send({type:'startup',shortcutOnly:false,failed:true});
-    assert.equal(await shortcut.getAttribute('aria-checked'),'false');
-    await setStartup(true);
-    await send({type:'startup',shortcutOnly:true});
-    assert.equal(await shortcut.getAttribute('aria-checked'),'true');
     const search=page.locator('.dock-search-input');
     assert.notEqual(await search.getAttribute('aria-label'),'搜索设置','Do not impersonate native settings in UI Automation');
-    await page.locator('[data-pref=language] select').selectOption('en');
-    assert.equal(await shortcut.getAttribute('aria-checked'),'true');
-    assert.match(await shortcut.getAttribute('aria-label'),/Codex \(Prism\)/);
-    await setStartup(false);
-    await send({type:'startup',shortcutOnly:false});
-    assert.equal(await shortcut.getAttribute('aria-checked'),'false');
+    if (mac) {
+      assert.equal(await shortcut.count(),0);
+      assert.equal(await page.locator('[data-pref=appLanguage]').count(),0);
+      assert.equal(await page.locator('.release button').count(),1);
+      assert.match(await page.locator('.release').innerText(),/macOS/);
+      assert.match(await page.locator('#prism').getAttribute('title'),/Option/);
+      await page.keyboard.press('Alt+Shift+KeyP');
+      assert.equal(await page.locator('#prism').getAttribute('aria-expanded'),'false');
+      await page.keyboard.press('Alt+Shift+KeyP');
+      await page.locator('[data-pref=language] select').selectOption('en');
+    } else {
+      await send({type:'startup',shortcutOnly:false});
+      assert.equal(await shortcut.getAttribute('aria-checked'),'false');
+      const setStartup=async enabled=>{
+        await shortcut.click();
+        const request=await evaluate(`(async()=>{for(let n=0;n<64;n++){
+          const msg=await window.prismNext();if(msg.startsWith('startup:') || msg==='idle')return msg;
+        }})()`);
+        assert.equal(request,enabled?'startup:shortcut':'startup:auto');
+        assert.equal(await shortcut.getAttribute('aria-checked'),String(!enabled),'Wait for the host to persist the preference');
+        assert.ok(await shortcut.isDisabled());
+      };
+      await setStartup(true);
+      await send({type:'startup',shortcutOnly:false,failed:true});
+      assert.equal(await shortcut.getAttribute('aria-checked'),'false');
+      await setStartup(true);
+      await send({type:'startup',shortcutOnly:true});
+      assert.equal(await shortcut.getAttribute('aria-checked'),'true');
+      await page.locator('[data-pref=language] select').selectOption('en');
+      assert.equal(await shortcut.getAttribute('aria-checked'),'true');
+      assert.match(await shortcut.getAttribute('aria-label'),/Codex \(Prism\)/);
+      await setStartup(false);
+      await send({type:'startup',shortcutOnly:false});
+      assert.equal(await shortcut.getAttribute('aria-checked'),'false');
+    }
     assert.deepEqual(await navLabels(),originalLabels,'Prism-only language leaves the host alone');
     assert.notEqual(await search.getAttribute('aria-label'),'Search settings');
     await page.locator('[data-pref=language] select').selectOption('zh-CN');
@@ -268,6 +283,7 @@ const {execFileSync}=require('node:child_process');
     const date=new Date().toLocaleDateString('sv-SE');
     await send({type:'stats',revision:2,stats:{count:1,days:[{date,model:'Test',tokens:21}]}});
     assert.equal(await page.locator('.daily-cell:enabled').count(),1);
+    assert.equal(await page.locator('.daily-cell:enabled').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(113, 68, 188)','Embedded heatmap uses the light iris accent');
     assert.ok(await meter.isHidden());
     assert.equal(await page.locator('.ag-v2-mascot-actor').count(),4);
     const nextView=()=>evaluate(`Promise.race([new Promise(resolve=>setTimeout(()=>resolve(null),1800)),
