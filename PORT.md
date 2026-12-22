@@ -1,5 +1,7 @@
 # Port and attribution record
 
+**2026-12-22, embedded input (unreleased).** Xiayuxuann updated the shared renderer and tests to reuse scroll and typing recovery timers and dispatch a single pointer exit when leaving the conversation. No upstream files changed.
+
 **2026-12-22, adaptive renderer (unreleased).** Xiayuxuann updated the shared renderer, settings, meter, Windows usage reader, tests and guides. The port now paces effects around scroll and composition, skips redundant history searches, stops stale Home log reads and estimates output rate from existing counters. The previously adapted `upstream/dual-mascot-rig.js` now accepts per-kind winter selections and the adapter drives its existing work pose. No new upstream graphics or third-party code were added.
 
 **2026-12-22, launcher name.** Xiayuxuann renamed the managed Windows and macOS shortcuts to `ChatGPT(Prism)` and updated setup, launch prompts, guides and migration tests. The project remains an independent port for Codex Desktop.

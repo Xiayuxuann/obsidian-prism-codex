@@ -152,6 +152,35 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     })()`);
     assert.deepEqual(scrolling,{sidebar:false,chat:true,resumed:true},'Freeze video only on conversation scroll and resume without a click');
     assert.deepEqual(work,{searches:0,composing:0,committed:1});
+    const traffic=await evaluate(`(()=>{
+      const chat=document.querySelector('[data-app-action-timeline-scroll]'), side=document.getElementById('side');
+      const input=document.querySelector('.ProseMirror');
+      const send=EventTarget.prototype.dispatchEvent, schedule=window.setTimeout;
+      const messages=[];
+      let timers=0;
+      EventTarget.prototype.dispatchEvent=function(event){
+        if (event.type==='message' && ['pointer','leave'].includes(event.data?.type))
+          messages.push(event.data.burst?'click':event.data.type);
+        return send.call(this,event);
+      };
+      const move=target=>target.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:320,clientY:240}));
+      try {
+        move(chat);
+        for(let i=0;i<120;i++) move(side);
+        chat.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:320,clientY:240}));
+        window.dispatchEvent(new PointerEvent('pointerout'));
+        move(side);
+        window.setTimeout=(...args)=>{timers++;return schedule(...args)};
+        for(let i=0;i<120;i++) {
+          chat.dispatchEvent(new Event('scroll'));
+          if(i%2===0) input.dispatchEvent(new InputEvent('input',{bubbles:true}));
+        }
+        return {timers,messages};
+      } finally {window.setTimeout=schedule;EventTarget.prototype.dispatchEvent=send;}
+    })()`);
+    console.log('Input burst: timers and pointer messages:',traffic.timers,traffic.messages.length);
+    assert.ok(traffic.timers<=2,'Reuse recovery timers during a scroll and typing burst');
+    assert.deepEqual(traffic.messages,['pointer','leave','click','leave'],'Leave once per exit, including after a click without motion');
     await evaluate(`Object.defineProperty(document,'hidden',{value:true,configurable:true});
       document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'))`);
     assert.equal(await scene.getAttribute('data-ag-cs-win-blur'),'1','A focus event must not wake a hidden scene');

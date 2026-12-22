@@ -311,17 +311,25 @@ async function mountPrism(assets) {
   bridge.postMessage=msg=>{
     if (msg.startsWith('stats:')) {statsMode=msg.slice(6);queue();}
     if (msg==='ready') {
+      let tracking=false;
+      function leave() {
+        if (!tracking) return;
+        tracking=false;
+        dispatch({type:'leave'});
+      }
       listen('pointermove',ev=>{
-        if (ev.target!==host && area?.contains(ev.target) && !ev.target.closest?.(overlaySelector))
-          dispatch({type:'pointer',x:ev.clientX,y:ev.clientY,foreground:body?.contains(ev.target) || !!ev.target.closest?.(interactiveSelector)});
-        else dispatch({type:'leave'});
+        if (ev.target===host || !area?.contains(ev.target) || ev.target.closest?.(overlaySelector)) return leave();
+        tracking=true;
+        dispatch({type:'pointer',x:ev.clientX,y:ev.clientY,foreground:body?.contains(ev.target) || !!ev.target.closest?.(interactiveSelector)});
       },{passive:true});
-      listen('pointerout',ev=>{if (!ev.relatedTarget) dispatch({type:'leave'});});
+      listen('pointerout',ev=>{if (!ev.relatedTarget) leave();});
       listen('pointerdown',ev=>{
         if (ev.composedPath().includes(host)) return;
         dispatch({type:'outside'});
-        if (ev.button===0 && area?.contains(ev.target) && !body?.contains(ev.target) && !ev.target.closest?.(overlaySelector+','+interactiveSelector))
+        if (ev.button===0 && area?.contains(ev.target) && !body?.contains(ev.target) && !ev.target.closest?.(overlaySelector+','+interactiveSelector)) {
+          tracking=true;
           dispatch({type:'pointer',x:ev.clientX,y:ev.clientY,burst:true});
+        }
       },true);
       listen('scroll',ev=>{
         if (area?.contains(ev.target) && !body?.contains(ev.target) && !ev.target.closest?.(overlaySelector))

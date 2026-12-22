@@ -247,30 +247,43 @@ function syncVisibility(value) {
   if (active && pane) refreshStudio();
   syncScene();
 }
-let scrollTimer,typingTimer,ime=false;
-const held=()=>prefs.adaptive && !!(scrollTimer || ime);
+// Extend the deadline on each event, but only reschedule when the timer wakes up.
+function interactionCooldown(delay) {
+  let timer,deadline;
+  function check() {
+    const remaining=deadline-performance.now();
+    if (remaining>0) {timer=setTimeout(check,Math.ceil(remaining));return;}
+    timer=null;
+    resumeInteraction();
+  }
+  return {
+    get active() {return !!timer;},
+    extend() {
+      deadline=performance.now()+delay;
+      timer??=setTimeout(check,delay);
+    },
+    clear() {clearTimeout(timer);timer=null;}
+  };
+}
+const scrollCooldown=interactionCooldown(150),typingCooldown=interactionCooldown(280);
+let ime=false;
+const held=()=>prefs.adaptive && (scrollCooldown.active || ime);
 function syncVideo() {
   const video=$('wall').querySelector('video');
   if (!video) return;
   if (!pane || minimized || (!active && prefs.pause) || still || !prefs.wallpaper || prefs.hideWallpaper ||
-      held() || (prefs.adaptive && typingTimer)) video.pause();
+      held() || (prefs.adaptive && typingCooldown.active)) video.pause();
   else if (video.paused) video.play().catch(error=>{if (error.name!=='AbortError') fail(error);});
 }
 function clearInteraction() {
-  clearTimeout(scrollTimer);clearTimeout(typingTimer);
-  scrollTimer=typingTimer=null;ime=false;
+  scrollCooldown.clear();typingCooldown.clear();ime=false;
 }
 function interaction(kind) {
   if (!prefs.adaptive || !pane || !active || still) return;
-  const wasHeld=held(),wasBusy=wasHeld || typingTimer;
+  const wasHeld=held(),wasBusy=wasHeld || typingCooldown.active;
   if (kind==='compose' || kind==='end') ime=kind==='compose';
-  else if (kind==='scroll') {
-    clearTimeout(scrollTimer);
-    scrollTimer=setTimeout(()=>{scrollTimer=null;resumeInteraction();},150);
-  } else if (kind==='type') {
-    clearTimeout(typingTimer);
-    typingTimer=setTimeout(()=>{typingTimer=null;resumeInteraction();},280);
-  }
+  else if (kind==='scroll') scrollCooldown.extend();
+  else if (kind==='type') typingCooldown.extend();
   if (!wasBusy || (!wasHeld && held())) syncVideo();
   if (!wasHeld && held()) {
     pointer=null;
@@ -448,7 +461,7 @@ function canPaint() {
 let lastFrame=0,nextPaint=0,budget=1,windowMs=0,samples=0,misses=0,healthy=0,baseline=16.67;
 function effectRate() {
   if (!prefs.adaptive) return prefs.fps;
-  return Math.max(15,Math.min(prefs.fps*budget,typingTimer ? 20 : Infinity));
+  return Math.max(15,Math.min(prefs.fps*budget,typingCooldown.active ? 20 : Infinity));
 }
 function effectDue(now,force) {
   const dt=now-lastFrame;
