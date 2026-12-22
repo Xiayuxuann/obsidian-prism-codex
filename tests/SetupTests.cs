@@ -40,6 +40,15 @@ internal static class SetupTests {
         var program=Path.Combine(folder,"Prism.Windows.exe");
         File.WriteAllText(program,"fixture");
         Check(!Setup.Inspect(folder,link,true,true).CanRemove);
+        var policy=new LaunchPolicy(Path.Combine(Path.GetDirectoryName(folder),"Prism.Data"));
+        Check(policy.ShouldStart(false) && policy.ShouldStart(true));
+        policy.SetShortcutOnly(true);
+        Check(!policy.ShouldStart(false) && policy.ShouldStart(true));
+        var repair=Setup.Inspect(folder,link,true,true);
+        Check(repair.ShortcutOnly);
+        Check(!File.Exists(Path.Combine("Prism.Data","embedded-consent-v1")));
+        policy.SetShortcutOnly(false);
+        Check(!Setup.Inspect(folder,link,true,true).ShortcutOnly && policy.ShouldStart(false));
         File.WriteAllText(Path.Combine(folder,".prism-codex-managed"),"Xiayuxuann/obsidian-prism-codex");
         var upgrade=Setup.Inspect(folder,link,true,true);
         Check(upgrade.Installed && upgrade.CanRemove && !upgrade.SuggestShortcut);
@@ -56,6 +65,7 @@ internal static class SetupTests {
         foreach (var state in new[]{new Setup.SetupState {Codex=true,WebView=true},
             new Setup.SetupState {Codex=true,WebView=true,Installed=true,CanRemove=true,LocalVersion=new Version(0,1,7,0)},
             new Setup.SetupState {Codex=true,WebView=true,Installed=true,CanRemove=true,LocalVersion=new Version(0,1,8,0)},
+            new Setup.SetupState {Codex=true,WebView=true,Installed=true,CanRemove=true,HasShortcut=true,NameTaken=true,ShortcutOnly=true,LocalVersion=new Version(0,1,8,0)},
             new Setup.SetupState {Codex=true,WebView=true,NameTaken=true},
             new Setup.SetupState {Codex=false,WebView=true,CanRemove=true},
             new Setup.SetupState {Codex=true,WebView=false}}) {
@@ -66,6 +76,11 @@ internal static class SetupTests {
                 foreach (int index in new[]{0,1}) {
                     ((ComboBox)form.Controls["language"]).SelectedIndex=index;
                     Check(form.Controls["install"].Enabled==state.Ready);
+                    if (state.ShortcutOnly) {
+                        var restore=form.Controls["launch"];
+                        Check(restore.Visible && restore.Enabled && !form.Controls["login"].Enabled);
+                        Check(restore.Text.Contains(index==0?"兼容":"overlay"));
+                    }
                     Check(form.Controls["remove"].Visible==state.CanRemove);
                     Check(form.Controls["recheck"].Visible!=state.Ready);
                     Check(form.Controls["codex"].Enabled!=state.Codex);

@@ -18,10 +18,26 @@ internal sealed class RenderRecovery {
         if (recovering) sinceRecovery = Stopwatch.StartNew();
     }
 
-    public static bool Enter(Mutex instance, bool recovering) {
-        // The replacement may arrive before the failed process releases its mutex.
-        try { return instance.WaitOne(recovering ? 8000 : 0); }
+    public static bool Enter(Mutex instance, bool replacement) {
+        // The replacement may arrive before the previous helper releases its mutex.
+        try { return instance.WaitOne(replacement ? 8000 : 0); }
         catch (AbandonedMutexException) { return true; }
+    }
+
+    static void StartReplacement(string argument) {
+        var start = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, argument) {
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
+        };
+        using (Process.Start(start)) {}
+    }
+
+    public bool TryHandoff() {
+        if (stop.WaitOne(0) || Interlocked.Exchange(ref restarting,1)!=0) return false;
+        try { StartReplacement("--handoff"); return true; }
+        catch (System.ComponentModel.Win32Exception) {
+            Interlocked.Exchange(ref restarting,0);
+            return false;
+        }
     }
 
     public void OnError(Exception error) {
@@ -37,10 +53,7 @@ internal sealed class RenderRecovery {
                 return;
             }
             status("Restarting Prism after render failure: " + failure);
-            var start = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "--recover") {
-                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
-            };
-            using (Process.Start(start)) {}
+            StartReplacement("--recover");
         } catch (System.ComponentModel.Win32Exception ex) { status("Prism restart failed: " + ex.Message); }
         finally { Environment.Exit(1); }
     }

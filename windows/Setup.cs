@@ -25,19 +25,21 @@ internal static class Setup {
     const string Signature = "Xiayuxuann/obsidian-prism-codex";
     static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".gemini", "config", "plugins", "obsidian-prism", "Prism.Windows");
     static readonly string Program = Path.Combine(Folder, "Prism.Windows.exe");
+    static readonly LaunchPolicy Policy=PolicyFor(Folder);
+    static LaunchPolicy PolicyFor(string folder) { return new LaunchPolicy(Path.Combine(Path.GetDirectoryName(folder),"Prism.Data")); }
     static readonly string Marker = Path.Combine(Folder, ".prism-codex-managed");
     static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Codex (Prism).lnk");
     const string IconFile = @"assets\chatgpt.ico";
     static readonly Version LauncherVersion=new Version(0,1,8,0);
     internal sealed class SetupState {
-        internal bool Codex, WebView, Installed, CanRemove, HasShortcut, NameTaken;
+        internal bool Codex, WebView, Installed, CanRemove, HasShortcut, NameTaken, ShortcutOnly;
         internal Version LocalVersion;
         internal bool Ready { get { return Codex && WebView; } }
         internal bool SuggestShortcut { get { return !Installed && !CanRemove && !NameTaken; } }
     }
     internal static SetupState Inspect(string folder,string shortcut,bool codex,bool webView) {
         string program=Path.Combine(folder,"Prism.Windows.exe"),marker=Path.Combine(folder,".prism-codex-managed");
-        var state=new SetupState { Codex=codex,WebView=webView,NameTaken=File.Exists(shortcut) };
+        var state=new SetupState { Codex=codex,WebView=webView,NameTaken=File.Exists(shortcut),ShortcutOnly=PolicyFor(folder).ShortcutOnly };
         try {
             if (File.Exists(marker) && File.ReadAllText(marker)==Signature) {
                 state.Installed=File.Exists(program);
@@ -277,7 +279,8 @@ internal static class Setup {
                         } catch (IOException) {File.Delete(staged);} catch (UnauthorizedAccessException) {File.Delete(staged);}
                     }
                 }
-                var restart=RuntimeStatus()!="failed";
+                var previous=RuntimeStatus();
+                var restart=previous!="failed" && previous!="shortcut";
                 Stop();
                 bool launched=false;
                 try {
@@ -286,7 +289,8 @@ internal static class Setup {
                         File.WriteAllText(Marker,Signature);
                     }
                     ApplyFiles(files,temp,remove,()=>{
-                        if (launch && !remove) {
+                        if (launch && !remove && Policy.ShortcutOnly) result="shortcut";
+                        else if (launch && !remove) {
                             using (Process.Start(Program)) {}
                             launched=true;
                             result=StartupStatus();
@@ -353,7 +357,7 @@ internal static class Setup {
         var webview = new LinkLabel { Name="webview",Left=219,Top=151,Width=188,Height=25,DisabledLinkColor=SystemColors.WindowText };
         var recheck = new LinkLabel { Name="recheck",Left=409,Top=151,Width=122,Height=25,TextAlign=ContentAlignment.TopRight };
         var path = new TextBox { Left=24,Top=181,Width=506,ReadOnly=true,Text=Path.GetDirectoryName(Folder) };
-        var login = new CheckBox { Left=24,Top=215,Width=506,Height=28,Checked=StartsAtLogin() };
+        var login = new CheckBox { Name="login",Left=24,Top=215,Width=506,Height=28,Checked=StartsAtLogin() };
         var create = new CheckBox { Name="create",Left=24,Top=248,Width=506,Height=29,Checked=state.SuggestShortcut };
         var shortcut = new Button { Name="shortcut",Left=24,Top=246,Width=506,Height=32,UseVisualStyleBackColor=true };
         var existing = new Label { Left=22,Top=249,Width=510,Height=27,TextAlign=ContentAlignment.MiddleLeft };
@@ -361,7 +365,7 @@ internal static class Setup {
         var status = new Label { Left=22,Top=330,Width=510,Height=45 };
         var install = new Button { Name="install",Left=348,Top=379,Width=182,Height=39,UseVisualStyleBackColor=true };
         var remove = new Button { Name="remove",Left=24,Top=379,Width=125,Height=39,UseVisualStyleBackColor=true };
-        var launch = new Button { Left=161,Top=379,Width=175,Height=39,UseVisualStyleBackColor=true };
+        var launch = new Button { Name="launch",Left=161,Top=379,Width=175,Height=39,UseVisualStyleBackColor=true };
         bool busy=false;
         string result=null;
         Action render=()=>{
@@ -376,11 +380,13 @@ internal static class Setup {
             recheck.Text=L("重新检测","Check again");
             recheck.Visible=!state.Ready;
             recheck.Enabled=!busy;
-            login.Text=L("登录 Windows 时启动 Prism，自动跟随 Codex","Start Prism at sign-in and follow Codex automatically");
+            login.Text=state.ShortcutOnly ? L("仅通过 Codex (Prism) 启动，已暂停登录自启动","Only start with Codex (Prism). Sign-in startup paused.") :
+                L("登录 Windows 时启动 Prism，自动跟随 Codex","Start Prism at sign-in and follow Codex automatically");
             install.Text=installed?L("更新 / 修复","Update / repair"):L("安装并启动","Install and start");
-            remove.Text=L("卸载","Uninstall"); launch.Text=L("启动 Prism","Start Prism");
+            remove.Text=L("卸载","Uninstall"); launch.Text=state.ShortcutOnly ? L("恢复兼容模式","Enable overlay") : L("启动 Prism","Start Prism");
             language.Enabled=!busy;
-            install.Enabled=login.Enabled=launch.Enabled=shortcut.Enabled=create.Enabled=!busy && state.Ready;
+            install.Enabled=launch.Enabled=shortcut.Enabled=create.Enabled=!busy && state.Ready;
+            login.Enabled=install.Enabled && !state.ShortcutOnly;
             remove.Visible=state.CanRemove;
             remove.Enabled=!busy;
             launch.Visible=installed;
@@ -397,6 +403,7 @@ internal static class Setup {
                 case "busy":status.Text=L("正在处理，请稍候…","Working, please wait…");break;
                 case "removed":status.Text=L("已卸载，个人偏好已保留。完全退出 Codex 后再用原快捷方式打开。","Uninstalled. Preferences kept. Fully quit Codex, then use its original shortcut.");break;
                 case "attached":status.Text=L("Prism 已启动并连接到 Codex。","Prism is running and connected to Codex.");break;
+                case "shortcut":status.Text=L("已就绪。请从开始菜单打开 Codex (Prism)。","Ready. Open Codex (Prism) from Start.");break;
                 case "sleeping":status.Text=L("Prism 已休眠，恢复 Codex 窗口后会自动连接。","Prism is asleep. It will reconnect when you restore Codex.");break;
                 case "waiting":status.Text=L("Prism 已就绪，正在等待 Codex。","Prism is ready and waiting for Codex.");break;
                 case "failed":status.Text=L("未确认 Prism 已连接。请检查 Codex 和 WebView2 运行时，再尝试修复。","Connection unconfirmed. Check Codex and WebView2 Runtime, then try repair.");break;
@@ -434,7 +441,10 @@ internal static class Setup {
             if (uninstall && MessageBox.Show(ui,L("卸载 Prism 并移除其快捷方式和自启动项？偏好和壁纸将保留。","Remove Prism, its shortcut and sign-in entry? Preferences and wallpaper will be kept."),Name,MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.OK) return;
             refresh.Stop(); busy=true; result="busy"; render();
             try {
-                if (sender==launch) result=await Task.Run((Func<string>)StartOrRepair);
+                if (sender==launch) {
+                    if (state.ShortcutOnly) Policy.SetShortcutOnly(false);
+                    result=await Task.Run((Func<string>)StartOrRepair);
+                }
                 else result=await Task.Run(()=>Deploy(uninstall,startup,!uninstall));
                 if (!uninstall) refresh.Start();
                 login.Checked=StartsAtLogin();
@@ -467,7 +477,7 @@ internal static class Setup {
     }
     static string RuntimeStatus() {
         EventWaitHandle handle;
-        if (!EventWaitHandle.TryOpenExisting(Instance+".Stop",out handle)) return "failed";
+        if (!EventWaitHandle.TryOpenExisting(Instance+".Stop",out handle)) return Policy.ShortcutOnly ? "shortcut" : "failed";
         handle.Dispose();
         try {
             string line=File.ReadAllText(Path.Combine(Path.GetDirectoryName(Folder),"Prism.Data","status.txt"));

@@ -41,7 +41,7 @@ foreach ($name in $files) {
 }
 $flags = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', '/win32manifest:windows/prism.manifest', "/win32icon:$WindowsIcon")
 $refs = 'WindowsBase','PresentationCore','PresentationFramework','UIAutomationClient','UIAutomationTypes' | ForEach-Object { "/r:$framework\WPF\$_.dll" }
-& $compiler @flags @refs /r:System.Xaml.dll /r:System.Web.Extensions.dll /r:System.Management.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.Wpf.dll" "/out:$out\Prism.Windows.exe" windows\CodexWindow.cs windows\Prism.cs windows\RenderRecovery.cs windows\Surface.cs windows\Settings.cs windows\Account.cs windows\Usage.cs windows\Updates.cs windows\Embedded.cs
+& $compiler @flags @refs /r:System.Xaml.dll /r:System.Web.Extensions.dll /r:System.Management.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.Wpf.dll" "/out:$out\Prism.Windows.exe" windows\CodexWindow.cs windows\Prism.cs windows\RenderRecovery.cs windows\Surface.cs windows\Settings.cs windows\Account.cs windows\Usage.cs windows\Updates.cs windows\Embedded.cs windows\LaunchPolicy.cs
 if ($LASTEXITCODE) { throw 'Prism build failed.' }
 if ($RuntimeOnly) { return }
 $payload = Join-Path $build 'payload.zip'
@@ -53,7 +53,7 @@ try {
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $out $name),$name)
     }
 } finally { $zip.Dispose() }
-& $compiler @flags /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$payload,prism.zip" /out:dist\obsidian-prism-codex-installer.exe windows\Setup.cs
+& $compiler @flags /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$payload,prism.zip" /out:dist\obsidian-prism-codex-installer.exe windows\Setup.cs windows\LaunchPolicy.cs
 if ($LASTEXITCODE) { throw 'Installer build failed.' }
 $installerName = 'obsidian-prism-codex-installer.exe'
 $digest = Get-PrismDigest (Join-Path $PSScriptRoot "dist\$installerName")

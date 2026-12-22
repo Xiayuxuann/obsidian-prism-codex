@@ -1,5 +1,7 @@
 # Port and attribution record
 
+**2026-12-15, unreleased Windows changes.** Xiayuxuann added a shortcut-only startup preference, installer recovery, reduced idle window scans and a fresh helper when switching from WebView2 to embedded mode. Upstream files and launch consent are unchanged.
+
 **2026-12-18, v0.1.8 setup.** Xiayuxuann added local dependency checks, optional Start menu shortcut creation during installation, recovery for incomplete installations and a manual release link after failed updates. The shortcut is preselected for fresh interactive installs only. Embedded mode still requires a separate launch and consent.
 
 **Modified distribution, 2026-12-15.** Obsidian Prism for Codex is an independent Windows community port maintained by Xiayuxuann. It is neither an official Obsidian Prism release nor an OpenAI product. No endorsement is implied.

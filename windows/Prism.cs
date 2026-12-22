@@ -23,6 +23,7 @@ internal sealed partial class Prism {
     const string Instance = @"Local\ObsidianPrism.Codex";
     static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
     static readonly string State = Path.Combine(Root, "..", "Prism.Data");
+    static readonly LaunchPolicy Policy = new LaunchPolicy(State);
     static readonly string Downloads = Path.Combine(State, "Updates");
     static readonly string Preferences = Path.Combine(State,"overlay-preferences.json");
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -41,7 +42,7 @@ internal sealed partial class Prism {
     uint launchId;
     DateTime launched;
     DateTime retryAfter;
-    bool fallback;
+    bool fallback, usedOverlay, handingOff;
     static RenderRecovery recovery;
 
     static void Status(string text) {
@@ -57,13 +58,18 @@ internal sealed partial class Prism {
             return;
         }
         bool recovering = args.Length == 1 && args[0] == "--recover";
+        bool handoff = args.Length == 1 && args[0] == "--handoff";
+        bool shortcut = args.Length == 1 && args[0] == "--launch";
+        // Shortcut-only installs do not keep a dispatcher or window scanner at sign-in.
+        if (!Policy.ShouldStart(shortcut || handoff)) return;
         using (var mutex = new Mutex(false, Instance))
         using (launch = new EventWaitHandle(false, EventResetMode.AutoReset, Instance + ".Launch"))
         using (stop = new EventWaitHandle(false, EventResetMode.ManualReset, Instance + ".Stop")) {
-            if (args.Length==1 && args[0]=="--launch") launch.Set();
-            if (!RenderRecovery.Enter(mutex, recovering)) return;
+            if (shortcut) launch.Set();
+            if (!RenderRecovery.Enter(mutex, recovering || handoff)) return;
             try {
-                if (recovering && stop.WaitOne(500)) return;
+                if (stop.WaitOne(recovering ? 500 : 0)) return;
+                if (handoff) launch.Set();
                 Directory.CreateDirectory(State);
                 if (Directory.Exists(Downloads)) {
                     var started=DateTime.UtcNow;
@@ -78,7 +84,7 @@ internal sealed partial class Prism {
                 app.DispatcherUnhandledException += (s,e) => recovery.OnError(e.Exception);
                 var prism = new Prism();
                 if (Array.IndexOf(args,"--restored")>=0) prism.updateStatus="restored";
-                app.Exit += (s,e) => { stop.Set(); prism.Detach(); };
+                app.Exit += (s,e) => { if (!prism.handingOff) stop.Set(); prism.Detach(); };
                 prism.watch.Interval = TimeSpan.FromMilliseconds(900);
                 prism.watch.Tick += (s,e) => prism.CheckHost();
                 prism.frame.Tick += (s,e) => prism.Update();
@@ -95,6 +101,15 @@ internal sealed partial class Prism {
     static string Localized(string zh,string en) {
         return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="zh" ? zh:en;
     }
+    bool FreshHelper() {
+        // Disposing a WebView does not unload its native graphics stack. Only recycle
+        // after an explicit shortcut request, never during an update or a settings write.
+        if (!usedOverlay || updateBusy || accountBusy || applying || !recovery.TryHandoff()) return false;
+        handingOff=true;
+        watch.Stop();
+        Application.Current.Shutdown();
+        return true;
+    }
     async Task LaunchEmbedded() {
         if (launchId!=0 && (DateTime.UtcNow-launched).TotalSeconds<30) return;
         var consent=Path.Combine(State,"embedded-consent-v1");
@@ -104,6 +119,7 @@ internal sealed partial class Prism {
             uint pid;
             Native.GetWindowThreadProcessId(current,out pid);
             if (File.Exists(consent) && await Task.Run(()=>Embedded.CanRetry(pid)) && Native.FindCodex()==current) {
+                if (FreshHelper()) return;
                 if (child!=null) Detach();
                 launched=DateTime.UtcNow;launchId=pid;
                 return;
@@ -112,6 +128,7 @@ internal sealed partial class Prism {
                 "Codex is running. Quit it completely before opening Codex (Prism). Your current window will stay open."),"Codex (Prism)");
             return;
         }
+        if (FreshHelper()) return;
         if (!File.Exists(consent)) {
             if (MessageBox.Show(Localized("内嵌模式会在本次 Codex 运行期间打开本机调试端口。其他本机程序也可能通过它读取或控制窗口。仅在受信任的电脑上使用。继续并记住选择？",
                 "Embedded mode opens a local debugging port for the lifetime of Codex. Other local programs could read or control the window. Only use this on a trusted PC. Continue and remember this choice?"),
@@ -127,10 +144,12 @@ internal sealed partial class Prism {
         }
     }
     async void CheckHost() {
-        if (attaching) return;
+        if (attaching || handingOff) return;
         if (launch.WaitOne(0)) {
             attaching=true;
             try {await LaunchEmbedded();} finally {attaching=false;}
+            if (handingOff || stop.WaitOne(0)) return;
+            if (launchId==0 && embedded==null && Policy.ShortcutOnly) { stop.Set(); return; }
         }
         if (embedded!=null) {
             if (Native.IsWindow(host) && embedded.Connected) {
@@ -141,11 +160,17 @@ internal sealed partial class Prism {
             fallback=Native.IsWindow(host);
             if (fallback) retryAfter=DateTime.UtcNow.AddMilliseconds(Embedded.LeaseMs);
             Detach();
+            if (launchId==0 && Policy.ShortcutOnly) { stop.Set(); return; }
+        }
+        if (launchId!=0 && DateTime.UtcNow-launched>=TimeSpan.FromMinutes(2)) {
+            launchId=0;
+            if (Policy.ShortcutOnly) { stop.Set(); return; }
         }
         if (DateTime.UtcNow<retryAfter) return;
         if (child != null && !child.IsDisposed && Native.IsWindow(host)) return;
         if (child != null) Detach();
         if (host!=IntPtr.Zero && Native.IsWindow(host) && (!Native.IsWindowVisible(host) || Native.IsIconic(host))) return;
+        if (host==IntPtr.Zero && launchId==0 && !pace.ScanWhenIdle(DateTime.UtcNow,Native.GetForegroundWindow())) return;
         var previous=host;
         host=Native.FindCodex();
         if (host==IntPtr.Zero) {
@@ -153,6 +178,7 @@ internal sealed partial class Prism {
             watch.Interval=TimeSpan.FromMilliseconds(900);
             return;
         }
+        pace.ResetScan();
         if (!Native.IsWindowVisible(host) || Native.IsIconic(host)) { Status("Sleeping while Codex is hidden"); return; }
         attaching = true;
         try {
@@ -174,7 +200,7 @@ internal sealed partial class Prism {
                         return;
                     } catch (Exception) {
                         renderer.Dispose();embedded=null;
-                        if (renderer.MountStarted) {
+                        if (renderer.MountStarted && !Policy.ShortcutOnly) {
                             // Let an unacknowledged mount expire before drawing a second interface.
                             fallback=true;retryAfter=DateTime.UtcNow.AddMilliseconds(Embedded.LeaseMs);
                             Status("Waiting for renderer cleanup");
@@ -183,6 +209,12 @@ internal sealed partial class Prism {
                     }
                 }
                 fallback=true;
+            }
+            if (Policy.ShortcutOnly) {
+                MessageBox.Show(Localized("内嵌连接未成功。请重试 Codex (Prism)，或在安装器中恢复兼容模式。",
+                    "Embedded connection failed. Retry Codex (Prism) or enable the overlay in setup."),"Codex (Prism)");
+                stop.Set();
+                return;
             }
             await Attach(); watch.Interval = TimeSpan.FromMilliseconds(900);
         }
@@ -198,6 +230,7 @@ internal sealed partial class Prism {
         watch.Interval=TimeSpan.FromMilliseconds(180);
     }
     async Task Attach() {
+        usedOverlay=true;
         // An owned surface stays over Chromium's DirectComposition content, without
         // making Prism topmost over other apps or adding an Alt-Tab entry.
         Native.Rect r;

@@ -151,6 +151,19 @@ function commands(keys, list) {
 const prismVersion='0.1.8';
 let releaseState={status:'idle'};
 let overlayFallback=false;
+let shortcutOnly, savingStartup=false;
+function startupSwitch(label) {
+  const b=button(label,()=>{
+    savingStartup=true;
+    b.disabled=true;
+    send(shortcutOnly?'startup:auto':'startup:shortcut');
+  },'prism-switch');
+  b.textContent='';
+  b.setAttribute('role','switch');
+  b.setAttribute('aria-checked',String(!!shortcutOnly));
+  b.disabled=savingStartup || shortcutOnly==null;
+  return b;
+}
 function syncUpdateBadge() {
   const system=rail.querySelector('.rail-btn[data-icon=system]');
   if (!system) return;
@@ -229,6 +242,14 @@ function releaseControls() {
   return box;
 }
 bridge?.addEventListener('message',({data})=>{
+  if (embedded && data.type==='startup') {
+    shortcutOnly=data.shortcutOnly;
+    savingStartup=false;
+    const b=main.querySelector('[data-pref=shortcutOnly] button');
+    if (b) { b.disabled=false; b.setAttribute('aria-checked',String(shortcutOnly)); }
+    if (data.failed) toast(text('未能保存启动方式','Could not save startup preference'));
+    return;
+  }
   if (data.type==='overlayFallback') {overlayFallback=true;return;}
   if (data.type==='linkFailed') return toast(text('无法打开浏览器','Could not open the browser'));
   if (data.type!=='update') return;
@@ -341,8 +362,10 @@ function renderBody() {
     check('pause','失焦时暂停','Pause on blur')
   ]);
   section('system',text('模块管理','Modules'),[check('hideWallpaper','隐藏壁纸模块','Hide wallpaper'),check('hideMascot','隐藏桌宠模块','Hide mascots'),usageToggle]);
+  const startupLabel=text('仅通过 Codex (Prism) 启动','Only start with Codex (Prism)');
   section('system',text('维护','Maintenance'),[
     ['mode','',()=>el('span','ctrl-desc',embedded ? text('内嵌模式','Embedded mode') : overlayFallback ? text('内嵌连接未成功，正在使用兼容模式','Embedded connection failed. Using compatibility mode.') : text('兼容模式 · WebView2','Compatibility mode · WebView2'))],
+    ...embedded ? [['shortcutOnly',startupLabel,()=>startupSwitch(startupLabel),'内存 内嵌 兼容 memory embedded overlay']] : [],
     ['release','',releaseControls,'检查更新 升级 版本 星标 update version github star'],
     commands('reset',[
       ['重置 Prism','Reset Prism',()=>{const previous={...prefs};restore({...defaults,theme:prefs.theme});toast(text('设置已重置','Restored defaults'),()=>restore(previous));}],

@@ -1,6 +1,17 @@
 // Isolated Codex renderer adapter, 2026-12-18 by Xiayuxuann. GPL-3.0-only.
-function mountPrism(assets) {
-  if (!document.body || document.querySelector('prism-codex')) return null;
+async function mountPrism(assets) {
+  if (!document.body || window.prismDispose) return null;
+  if (document.querySelector('prism-codex')) {
+    // A previous helper can exit before its isolated renderer has finished cleanup.
+    // Never remove another renderer or mount two interfaces on the same page.
+    await new Promise(resolve=>{
+      const observer=new MutationObserver(()=>{ if (!document.querySelector('prism-codex')) finish(); });
+      const timeout=setTimeout(finish,assets.leaseMs+250);
+      function finish() { clearTimeout(timeout); observer.disconnect(); resolve(); }
+      observer.observe(document.body,{childList:true});
+    });
+    if (!document.body || document.querySelector('prism-codex')) return null;
+  }
   const host=document.createElement('prism-codex');
   const root=host.attachShadow({mode:'open'});
   const scene=document.createElement('prism-ambient');

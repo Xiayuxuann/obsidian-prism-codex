@@ -154,8 +154,19 @@ internal sealed partial class Prism {
             conversationTitle=view.title;conversationId=view.id;
             ResetStats();ReadStats();
         } else if (msg=="ready") {
+            ReportStartup(false);
             if (updateStatus!="idle") ReportUpdate(updateStatus,updatePercent);
+        } else if (msg=="startup:shortcut" || msg=="startup:auto") {
+            if (!active) { ReportStartup(true); return; }
+            try {
+                Policy.SetShortcutOnly(msg=="startup:shortcut");
+                ReportStartup(false);
+            } catch (IOException) { ReportStartup(true); }
+              catch (UnauthorizedAccessException) { ReportStartup(true); }
         } else ReceiveCommand(msg);
+    }
+    void ReportStartup(bool failed) {
+        Send(new { type="startup",shortcutOnly=Policy.ShortcutOnly,failed });
     }
     void ReceiveCommand(string msg) {
         if (msg=="usage") { nextStats=DateTime.MinValue; ReadAccount(null); }

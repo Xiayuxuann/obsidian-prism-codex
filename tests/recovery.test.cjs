@@ -19,6 +19,11 @@ test('WPF render thread failure restarts once, respects stop and ignores other e
   assert.equal(run('other'),0);
   assert.equal(run('stop'),1);
   assert.ok(!existsSync(log));
+  assert.equal(run('switch'),0);
+  const handoff=join(cwd,'handoff');
+  for(let i=0;i<60 && !existsSync(handoff);i++) await delay(100);
+  assert.equal(readFileSync(handoff,'utf8'),'fresh\n');
+  assert.ok(!existsSync(log),'A normal mode switch is not a render failure');
   assert.equal(run('failure'),1);
   for(let i=0;i<80 && !readFileSync(log,'utf8').includes('stopped');i++) await delay(100);
   assert.deepEqual(readFileSync(log,'utf8').trim().split('\n'),['Restarting Prism after render failure','Render recovery stopped after repeated failure']);

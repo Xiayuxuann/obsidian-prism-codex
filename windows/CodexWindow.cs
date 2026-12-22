@@ -37,8 +37,9 @@ internal static class Native {
 
     public static IntPtr FindCodex() {
         foreach (var name in new [] { "ChatGPT", "Codex" }) {
-            foreach (var p in Process.GetProcessesByName(name)) using (p) {
-                try {
+            var processes=Process.GetProcessesByName(name);
+            try {
+                foreach (var p in processes) try {
                     var hwnd = p.MainWindowHandle;
                     if (hwnd == IntPtr.Zero) continue;
                     var file = p.MainModule.FileName;
@@ -47,7 +48,7 @@ internal static class Native {
                         dir.EndsWith(@"\app", StringComparison.OrdinalIgnoreCase) &&
                         File.Exists(Path.Combine(dir, "resources", "codex.exe"))) return hwnd;
                 } catch (InvalidOperationException) {} catch (System.ComponentModel.Win32Exception) {}
-            }
+            } finally { foreach (var p in processes) p.Dispose(); }
         }
         return IntPtr.Zero;
     }
@@ -55,7 +56,16 @@ internal static class Native {
 
 // Location events still move the window immediately, independently of the fallback timer.
 internal sealed class HostPace {
-    DateTime lastInput;
+    DateTime lastInput,nextScan;
+    IntPtr lastForeground;
+    public void ResetScan() { nextScan=DateTime.MinValue; }
+    public bool ScanWhenIdle(DateTime now,IntPtr foreground) {
+        // Full process enumeration is expensive. Check again on a focus change or a slow fallback tick.
+        if (foreground==lastForeground && now<nextScan) return false;
+        lastForeground=foreground;
+        nextScan=now.AddSeconds(5);
+        return true;
+    }
     public void Touch(DateTime now) { lastInput=now; }
     public int Tick(DateTime now,bool active) {
         return !active ? 150 : (now-lastInput).TotalMilliseconds<1400 ? 16 : 32;

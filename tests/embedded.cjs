@@ -38,8 +38,8 @@ const {execFileSync}=require('node:child_process');
     const cdp=await page.context().newCDPSession(page);
     const {frameTree}=await cdp.send('Page.getFrameTree');
     const {executionContextId:contextId}=await cdp.send('Page.createIsolatedWorld',{frameId:frameTree.frame.id,worldName:'prism-test'});
-    const evaluate=async expression=>{
-      const {result,exceptionDetails}=await cdp.send('Runtime.evaluate',{contextId,expression,returnByValue:true,awaitPromise:true});
+    const evaluate=async (expression,world=contextId)=>{
+      const {result,exceptionDetails}=await cdp.send('Runtime.evaluate',{contextId:world,expression,returnByValue:true,awaitPromise:true});
       assert.equal(exceptionDetails,undefined,exceptionDetails?.exception?.description);
       return result.value;
     };
@@ -47,7 +47,12 @@ const {execFileSync}=require('node:child_process');
       $a=[Reflection.Assembly]::LoadFrom((Resolve-Path 'build/Prism.Windows/Prism.Windows.exe'))
       $a.GetType('Embedded').GetMethod('Bundle',[Reflection.BindingFlags]'Static,NonPublic').Invoke($null,@((Resolve-Path 'build/Prism.Windows').Path,'{"winter":true,"language":"zh-CN","theme":"obsidian","accent":"iris"}'))`],{encoding:'utf8',maxBuffer:8000000});
     assert.ok(bundle.length>50000,'The runtime must supply its real packaged renderer');
-    assert.equal(await evaluate(bundle),true);
+    const prior=await cdp.send('Page.createIsolatedWorld',{frameId:frameTree.frame.id,worldName:'prism-prior'});
+    assert.equal(await evaluate(bundle,prior.executionContextId),true);
+    await evaluate('setTimeout(()=>window.prismDispose(),400);true',prior.executionContextId);
+    assert.equal(await evaluate(bundle),true,'An upgrade must wait for the preceding renderer to leave');
+    assert.equal(await page.locator('prism-codex').count(),1);
+    assert.equal(await evaluate('typeof window.prismNext',prior.executionContextId),'undefined');
     assert.equal(await evaluate(bundle),false,'A second renderer cannot mount on the same page');
     assert.equal(await page.evaluate(()=>typeof window.prismNext),'undefined');
     assert.equal(await evaluate('window.prismNext()'),'stats:on');
@@ -181,9 +186,32 @@ const {execFileSync}=require('node:child_process');
     assert.ok(await page.locator('#telemetry').isHidden());
     await page.locator('#prism').click();
     await page.locator('.rail-btn[data-icon=system]').click();
+    const shortcut=page.locator('[data-pref=shortcutOnly] [role=switch]');
+    await send({type:'startup',shortcutOnly:false});
+    assert.equal(await shortcut.getAttribute('aria-checked'),'false');
+    const setStartup=async enabled=>{
+      await shortcut.click();
+      const request=await evaluate(`(async()=>{for(let n=0;n<64;n++){
+        const msg=await window.prismNext();if(msg.startsWith('startup:') || msg==='idle')return msg;
+      }})()`);
+      assert.equal(request,enabled?'startup:shortcut':'startup:auto');
+      assert.equal(await shortcut.getAttribute('aria-checked'),String(!enabled),'Wait for the host to persist the preference');
+      assert.ok(await shortcut.isDisabled());
+    };
+    await setStartup(true);
+    await send({type:'startup',shortcutOnly:false,failed:true});
+    assert.equal(await shortcut.getAttribute('aria-checked'),'false');
+    await setStartup(true);
+    await send({type:'startup',shortcutOnly:true});
+    assert.equal(await shortcut.getAttribute('aria-checked'),'true');
     const search=page.locator('.dock-search-input');
     assert.notEqual(await search.getAttribute('aria-label'),'搜索设置','Do not impersonate native settings in UI Automation');
     await page.locator('[data-pref=language] select').selectOption('en');
+    assert.equal(await shortcut.getAttribute('aria-checked'),'true');
+    assert.match(await shortcut.getAttribute('aria-label'),/Codex \(Prism\)/);
+    await setStartup(false);
+    await send({type:'startup',shortcutOnly:false});
+    assert.equal(await shortcut.getAttribute('aria-checked'),'false');
     assert.deepEqual(await navLabels(),originalLabels,'Prism-only language leaves the host alone');
     assert.notEqual(await search.getAttribute('aria-label'),'Search settings');
     await page.locator('[data-pref=language] select').selectOption('zh-CN');

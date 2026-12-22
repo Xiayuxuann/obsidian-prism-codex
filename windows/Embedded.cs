@@ -162,6 +162,8 @@ internal sealed class Embedded : IDisposable {
         context=(int)world["executionContextId"];
         var script=await Task.Run(()=>Bundle(root,prefs));
         MountStarted=true;
+        // Only an overlapping upgrade needs the previous renderer's cleanup lease.
+        cancel.CancelAfter(LeaseMs+12000);
         if (!Object.Equals(await Evaluate(script),true)) throw new InvalidOperationException("Prism mount failed");
         script=null;
         cancel.CancelAfter(Timeout.Infinite);
@@ -208,7 +210,7 @@ internal sealed class Embedded : IDisposable {
         var code=new StringBuilder("(async()=>{\n'use strict';\n");
         code.AppendLine("if(!document.body && document.readyState==='loading') await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));");
         code.AppendLine(read("ui/embedded.js"));
-        code.Append("const prismMode=mountPrism(").Append(assets).AppendLine(");if(!prismMode)return false;try{");
+        code.Append("const prismMode=await mountPrism(").Append(assets).AppendLine(");if(!prismMode)return false;try{");
         code.AppendLine("window.__agCodexEffortSliderDisableAutoBoot=true;");
         foreach (var script in new[]{"vendor/prism-dock/dock-host-trigger","src/runtime/mascot-bond-core","src/runtime/mascot-bond-i18n",
             "src/runtime/mascot-codex-ui","src/runtime/mascot-hop-transition","src/runtime/mascot-winter-decor","src/runtime/holiday-snow-enhancer",
