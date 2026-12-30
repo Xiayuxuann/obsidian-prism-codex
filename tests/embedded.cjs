@@ -1,4 +1,4 @@
-// Embedded adapter tests modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Embedded adapter tests modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
@@ -463,6 +463,97 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     assert.equal(await page.locator('.daily-cell:enabled').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(113, 68, 188)','Embedded heatmap uses the light iris accent');
     assert.ok(await meter.isHidden());
     assert.equal(await page.locator('.ag-v2-mascot-actor').count(),4);
+    const unobstructed=async()=>{
+      const {heading,studio,pets,box,chart}=await page.evaluate(async()=>{
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        const root=document.querySelector('prism-codex').shadowRoot;
+        const bounds=node=>{
+          const {top,bottom,height}=node.getBoundingClientRect();
+          return {top,bottom,height};
+        };
+        return {heading:bounds(document.querySelector('#welcome')),studio:bounds(root.querySelector('#studio')),
+          pets:bounds(root.querySelector('#companions')),box:bounds(document.querySelector('.box')),chart:bounds(root.querySelector('.daily'))};
+      });
+      assert.ok(studio.height>=90 && studio.bottom<=pets.top && pets.bottom<=box.top,JSON.stringify({studio,pets,box}));
+      for (const block of [studio,pets]) assert.ok(block.bottom<=heading.top-8 || block.top>=heading.bottom+8,
+        `Leave space for the native new chat greeting: ${JSON.stringify({block,heading})}`);
+      assert.ok(chart.height>=40 && chart.top>=studio.top && chart.bottom<=studio.bottom,
+        `Keep the heatmap in view on short windows: ${JSON.stringify({studio,chart})}`);
+    };
+    await page.evaluate(()=>{
+      const title=document.createElement('h1');
+      title.id='welcome';title.textContent='我们要构建什么？';
+      title.style.cssText='position:absolute;bottom:calc(38% + 215px);margin:0;left:15%;width:70%;line-height:44px;text-align:center';
+      document.querySelector('main').prepend(title);
+    });
+    await unobstructed();
+    await page.locator('#welcome').evaluate(node=>node.style.bottom='calc(38% + 170px)');
+    await unobstructed();
+    await page.locator('#welcome').evaluate(node=>{
+      const wrapper=document.createElement('div');
+      wrapper.id=node.id;wrapper.style.cssText=node.style.cssText;
+      wrapper.style.bottom='calc(38% + 215px)';
+      wrapper.innerHTML='<span>What should we build?</span>';
+      node.replaceWith(wrapper);
+    });
+    await page.setViewportSize({width:950,height:770});
+    await unobstructed();
+    await page.locator('#welcome').evaluate(node=>node.append(document.createElement('br'),'A second line'));
+    await unobstructed();
+    await page.locator('#welcome').evaluate(node=>{
+      node.replaceChildren();
+      node.style.cssText='position:absolute;inset:0 0 58%;pointer-events:none';
+    });
+    await page.setViewportSize({width:1170,height:910});
+    await page.waitForFunction(()=>document.querySelector('prism-codex').shadowRoot.getElementById('studio').offsetHeight===282);
+    await page.locator('#welcome').evaluate(node=>node.remove());
+    assert.equal(await page.locator('.daily-cell:enabled').count(),1,'Preserve history through title changes');
+    const marquee=page.locator('#composer-marquee');
+    const target=page.locator('.ProseMirror');
+    const hover=async x=>target.hover({position:{x,y:14}});
+    await hover(75);
+    assert.equal(await marquee.isVisible(),false);
+    await page.locator('#prism').click();
+    const follow=page.locator('[data-pref=marquee] [role=switch]');
+    assert.equal(await follow.getAttribute('aria-checked'),'false');
+    await follow.click();
+    await page.locator('#prism').click();
+    await hover(75);
+    await marquee.waitFor();
+    const glowAt=async()=>{
+      const {x,y,width}=await marquee.boundingBox();
+      const png=await page.screenshot({clip:{x,y,width,height:4}});
+      return page.evaluate(async data=>{
+        const img=await createImageBitmap(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/png'}));
+        const ctx=new OffscreenCanvas(img.width,img.height).getContext('2d');
+        ctx.drawImage(img,0,0);img.close();
+        return [75,460].map(x=>{
+          const rgba=ctx.getImageData(x-40,0,80,4).data;
+          let count=0;
+          for(let i=0;i<rgba.length;i+=4) if(rgba[i+2]-rgba[i+1]>65 && rgba[i]-rgba[i+1]>18) count++;
+          return count;
+        });
+      },png.toString('base64'));
+    };
+    assert.notEqual(await marquee.evaluate(el=>getComputedStyle(el).maskImage),'none');
+    assert.deepEqual(await marquee.boundingBox(),await page.locator('.box').boundingBox());
+    assert.equal(await marquee.evaluate(el=>getComputedStyle(el).color),'rgb(113, 68, 188)');
+    assert.ok(await marquee.evaluate(el=>el.getAnimations({subtree:true}).length>0));
+    const left=await glowAt();
+    await hover(460);
+    const right=await glowAt();
+    console.log('Marquee accent pixels:',{left,right});
+    assert.ok(left[0]>40 && left[1]<5 && right[0]<5 && right[1]>40,'The accent follows the pointer across the border');
+    await target.click({position:{x:40,y:15}});
+    assert.equal(await target.evaluate(el=>document.activeElement===el),true);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await marquee.waitFor({state:'hidden'});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.waitForFunction(()=>document.querySelector('prism-codex').shadowRoot.querySelector('.prism-body').dataset.agCsMotion==='ultra');
+    await hover(120);
+    await marquee.waitFor();
+    await page.locator('#side').hover();
+    await marquee.waitFor({state:'hidden'});
     const nextView=()=>evaluate(`Promise.race([new Promise(resolve=>setTimeout(()=>resolve(null),1800)),
       (async()=>{for(;;){const msg=await window.prismNext();if(msg.startsWith('view:'))return JSON.parse(msg.slice(5));}})()])`);
     assert.equal((await nextView()).home,true);
@@ -473,6 +564,11 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     },id);
     await meter.waitFor();
     assert.equal((await nextView()).id,id);
+    await hover(70);
+    await marquee.waitFor();
+    await send({type:'active',value:false});
+    assert.equal(await marquee.isHidden(),true);
+    await send({type:'active',value:true});
     await page.evaluate(()=>history.pushState(null,'','/local/01234567-89ab-4cde-8901-234567890124'));
     assert.equal((await nextView())?.id,'01234567-89ab-4cde-8901-234567890124');
     await send({type:'stats',revision:3,stats:{last:{total:450},window:1000}});

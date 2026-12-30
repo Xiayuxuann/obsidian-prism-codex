@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Community port for Codex modified 2026-12-17 by Xiayuxuann. GPL-3.0-only. -->
+<!-- Community port for Codex modified 2026-12-30 by Xiayuxuann. GPL-3.0-only. -->
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -12,6 +12,13 @@
 <body>
   <div id="conversation" hidden>
     <div id="light" aria-hidden="true"><div id="wall"></div><canvas id="horizon"></canvas><canvas id="waves"></canvas></div>
+    <div id="composer-marquee" aria-hidden="true" hidden>
+      <svg width="100%" height="100%" fill="none" stroke="currentColor" focusable="false">
+        <rect stroke-width="4" opacity=".18"/>
+        <rect stroke-width="1.5" opacity=".58"/>
+        <rect stroke-width="2.5" stroke-linecap="round" stroke-dasharray="14 10"/>
+      </svg>
+    </div>
     <div id="companions" class="ag-cs-dual-stage"></div>
     <div id="snow" hidden><div data-testid="holiday-snow-overlay"></div></div>
     <section id="studio" hidden></section>

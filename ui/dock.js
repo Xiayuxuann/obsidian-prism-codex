@@ -1,4 +1,4 @@
-// Codex Dock adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Codex Dock adapter modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const shadow = dock.attachShadow({mode:'open'});
 const tabs = {
@@ -152,7 +152,7 @@ function commands(keys, list) {
     return row;
   },list.flat().filter(v=>typeof v==='string').join(' ')];
 }
-const prismVersion='0.1.9';
+const prismVersion='0.1.10';
 let releaseState={status:'idle'};
 function syncUpdateBadge() {
   const system=rail.querySelector('.rail-btn[data-icon=system]');
@@ -317,6 +317,7 @@ function renderBody() {
   section('appearance',text('光效与动效','Light & motion'),[
     ['motion glow ripple ambient fps enabled','',scenePresets,'预设 沉浸 专注 省电 preset ultra focus eco'],
     check('glow','地平线辉光','Horizon glow'), check('ripple','字符涟漪','Glyph ripples'),
+    check('marquee','输入框跟随跑马灯','Cursor-following composer marquee'),
     pick('darkAuraStyle','暗色光谱','Dark spectrum',{prism:text('棱镜','Prism'),neon:text('霓虹','Neon')}),
     pick('darkAura','暗色辉光','Dark glow',{subtle:text('柔和','Subtle'),balanced:text('均衡','Balanced'),vivid:text('鲜明','Vivid')}),
     pick('convRipple','对话涟漪','Chat ripples',{off:text('关闭','Off'),subtle:text('轻微','Subtle'),medium:text('适中','Medium'),full:text('完整','Full')}),

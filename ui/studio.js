@@ -1,4 +1,4 @@
-// Codex Studio adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Codex Studio adapter modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const studio=$('studio'), meter=$('meter'), telemetry=$('telemetry');
 let stats, studioTab='overview', average=false, usageRange=182, statsEnabled, selectedDay;
@@ -73,6 +73,21 @@ function closeTelemetry() {
   meter.setAttribute('aria-expanded','false');
   reportZones();
 }
+// Bands are measured from the bottom up. Fit the dashboard in the largest clear gap.
+function studioSpace(y) {
+  let end=Math.min(y-12,pets.hidden ? y-12 : petY-10);
+  let start=9,space=0;
+  for (const band of measured?.bands || []) {
+    const below=band.bottom+12;
+    if (end-below>space) {start=below;space=end-below;}
+    end=Math.min(end,band.top-12);
+  }
+  if (end-9>=space) {start=9;space=end-9;}
+  const room=Math.max(94,y-(pets.hidden?66:117));
+  const height=Math.min(282,room,space);
+  const top=Math.min(start+space-height,Math.max(start,Math.min(44,(room-height)/2)));
+  return {top,height};
+}
 function positionStudio() {
   const box=composerBox || editor;
   const anchor=editor || box;
@@ -80,7 +95,8 @@ function positionStudio() {
   const visible=pane && box && anchor && !prefs.hideAI && !open &&
     anchor.x>=pane.x-inset && anchor.x+anchor.w<=pane.x+pane.w+inset &&
     anchor.y>=pane.y-inset && anchor.y+anchor.h<=pane.y+pane.h+inset && box.y>pane.y;
-  studio.hidden=!(visible && home && prefs.dashboard && pane.w>=266 && box.y-pane.y>=144);
+  const space=visible && home && prefs.dashboard && pane.w>=266 ? studioSpace(box.y-pane.y) : null;
+  studio.hidden=!space || space.height<90;
   if (studio.hidden && (prefs.hideAI || !prefs.dashboard || !prefs.localStats) && studio.childElementCount) {
     overviewState=tabState=null;
     studio.replaceChildren();
@@ -93,9 +109,7 @@ function positionStudio() {
   const clamp=(n,w)=>Math.max(8,Math.min(n,pane.w-w-8));
   if (!studio.hidden) {
     const w=Math.min(Math.max(420,box.w),700,pane.w-24);
-    const room=Math.max(94,y-(pets.hidden?66:117));
-    const height=Math.min(282,room);
-    const top=Math.max(9,Math.min(44,(room-height)/2));
+    const {height,top}=space;
     Object.assign(studio.style,{width:w+'px',height:height+'px',left:centered(clamp(x+(box.w-w)/2,w),pane.w),top:top+'px'});
   }
   if (meter.hidden) return;

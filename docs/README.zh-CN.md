@@ -12,7 +12,7 @@
 
 **[下载 Windows x64 安装器](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)** · [SHA-256 校验值](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt) · **[macOS 源码预览版](../macos/README.md#中文安装说明)**
 
-**v0.1.9 只提供内嵌模式。** 使用 Prism 时直接打开 **ChatGPT(Prism)**，不用 Prism 时打开原版 Codex。macOS 仍是预览版，待 Mac 真机验证。
+**v0.1.10 只提供内嵌模式。** 使用 Prism 时直接打开 **ChatGPT(Prism)**，不用 Prism 时打开原版 Codex。macOS 仍是预览版，待 Mac 真机验证。
 
 [快速安装指南](#快速安装指南) · [观看演示](../assets/demo/prism-codex.mp4) · [版本下载](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [反馈问题](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](../LICENSE)
 
@@ -30,7 +30,8 @@
 
 ## 功能亮点
 
-- **新聊天看板** 支持近 7 天、30 天、90 天或 26 周的用量热力图。点击日期方格查看当天各模型用量，切到「模型」查看完整排行和推理档位。
+- **新聊天看板** 会避让 Codex 的欢迎标题，窗口变矮时优先显示热力图。支持近 7 天、30 天、90 天或 26 周的用量。点击日期方格查看当天各模型用量，切到「模型」查看完整排行和推理档位。
+- **输入框跟随跑马灯** 默认关闭。在「外观 → 光效与动效」中开启后，靠近鼠标的一段输入框边缘会以当前强调色流动发光。鼠标移出或窗口失焦时停止。
 - **输入框用量条** 在原生按钮之间显示剩余额度、缓存命中率和上下文水位。点击可打开动态试管，比较最近一次与会话平均缓存命中率。
 - **像素伙伴** 常驻输入框上方，支持拖动、切换阵容、加入迷你伙伴，还可以开启冬日装扮和打字落雪。启用「指针回应」时，负责工作的伙伴会在 Codex 生成期间做出书写动作。
 - **对话区光效** 只在聊天区域显示。新聊天以字符潮汐入场，在「外观」中可调整对话涟漪档位、暗色辉光和光谱。显示壁纸时隐藏字符层。内嵌模式下，生成期间字符暂停，底部辉光跟随任务状态变化。
@@ -74,7 +75,7 @@
 
 **固定到任务栏（可选）：** 在开始菜单搜索 **ChatGPT(Prism)**，右键点击搜索结果，选择「固定到任务栏」。请固定启动器，不要固定正在运行的 Codex 窗口。若有旧版图标，请先取消固定再重新添加。
 
-**已安装 v0.1.9 源码版？** 更新器只提示更高的版本。要切换到正式构建，请手动运行一次安装器，选择「更新 / 修复」。
+**已安装 Prism？** 打开「系统 → 维护 → 检查更新」。更新器只提示更高的版本。从相同版本的源码构建切换到正式版时，请手动运行一次安装器，选择「更新 / 修复」。
 
 <a id="source-install"></a>
 

@@ -1,4 +1,4 @@
-// Codex surface adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Codex surface adapter modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const embedded=typeof prismMode==='object' ? prismMode : null;
 const macOS=embedded?.assets.platform==='darwin';
@@ -20,7 +20,7 @@ const defaults = Object.freeze({
   enabled:true, roster:'quad', habitat:'auto', winter:false, outfits:'clawd cat dragon whale minis', typing:true,
   wallpaper:false, wallpaperTone:false, opacity:14, blur:0, fit:'cover', language:'zh-CN', pause:true,
   tint:0, reaction:true, hideMascot:false, hideWallpaper:false, hideAI:false,
-  dashboard:true, meter:true, localStats:true
+  dashboard:true, meter:true, localStats:true, marquee:false
 });
 const key = 'prism.codex.v1';
 let saved = {};
@@ -40,6 +40,7 @@ const trigger = $('prism');
 const pets = $('companions');
 const light = $('light');
 const conversation = $('conversation');
+const marquee = $('composer-marquee');
 const darkMedia = matchMedia('(prefers-color-scheme:dark)');
 const reduceMedia = matchMedia('(prefers-reduced-motion:reduce)');
 const colors = { default:'#71a7fa', cobalt:'#3284f6', iris:'#9370eb', amber:'#d89232', mono:'#999999', warm:'#dd7451' };
@@ -114,6 +115,7 @@ function viewportChanged() {
 // A CSS anchor also tracks the frame between a compositor resize and the JS resize event.
 const centered=(value,extent)=>`calc(50% + ${value-extent/2}px)`;
 function locate(viewportResize=false) {
+  if (!marquee.hidden) marquee.hidden=true;
   trigger.style.right = `min(max(${prefs.inset}px, var(--prism-caption-width, 0px) + 4px), ${Math.max(0, innerWidth-30)}px)`;
   const area = thread ?? (bridge ? null : {x:0,y:32,w:innerWidth,h:innerHeight-32});
   const width = area && Math.min(area.w,innerWidth-area.x);
@@ -144,6 +146,9 @@ function locate(viewportResize=false) {
   pets.style.width = `${w}px`;
   petX=Math.max(0,Math.min(width-w,x+prefs.shift));
   petY=Math.max(0,Math.min(height-84,y-84+prefs.offset));
+  if (home && !pets.hidden) for (const band of measured?.bands || []) {
+    if (petY<band.bottom+10 && petY+84>band.top-10) petY=Math.max(0,band.top-94);
+  }
   pets.style.left=centered(petX,width);
   pets.style.bottom=home?centered(height-petY-84,height):`${height-petY-84}px`;
   const snow = $('snow');
@@ -254,6 +259,7 @@ function syncVisibility(value) {
   const resumed=value && !active;
   active = value;
   if (!active) {
+    marquee.hidden=true;
     pauseVials();
     resetOutputRate();
     syncStudioRefresh();
@@ -555,13 +561,31 @@ function scheduleGlow() {
   },delay);
 }
 function leaveField() {
+  if (!marquee.hidden) marquee.hidden=true;
   if (pointer) { pointer=null;field?.invalidate();animate(80); }
 }
-function motion(x,y,burst = false,foreground = false) {
-  if (!active || !pane || held()) return;
+function followComposer(x,y) {
+  const box=composerBox;
+  if (!box || x<box.x || y<box.y || x>=box.x+box.w || y>=box.y+box.h) {
+    marquee.hidden=true;
+    return;
+  }
+  if (marquee.hidden) {
+    const radius=embedded?.composerRadius();
+    marquee.style.setProperty('--edge-radius',radius && radius!=='0px' ? radius : '16px');
+    marquee.style.setProperty('--reach',`${Math.max(136,box.h*.85)}px`);
+    Object.assign(marquee.style,{left:`${box.x-pane.x}px`,top:`${box.y-pane.y}px`,width:`${box.w}px`,height:`${box.h}px`});
+  }
+  marquee.style.setProperty('--spot',`${Math.round(x-box.x)}px ${Math.round(y-box.y)}px`);
+  if (marquee.hidden) marquee.hidden=false;
+}
+function motion(x,y,burst = false,foreground = false,inComposer = false) {
+  if (!active || !pane || held()) return leaveField();
   if (open && x >= innerWidth-prefs.width) return leaveField();
   const localX=x-pane.x, localY=y-pane.y;
   if (localX < 0 || localY < 0 || localX >= pane.w || localY >= pane.h) return leaveField();
+  if (prefs.marquee && inComposer && !still) followComposer(x,y);
+  else if (!marquee.hidden) marquee.hidden=true;
   const time = performance.now();
   const near=stage && Math.abs(localY-petY-42)<140;
   if (near && bridge && !embedded) {
@@ -717,7 +741,7 @@ bridge?.addEventListener('message', ({data}) => {
     case 'outside': closeUnpinned(); closeTelemetry(); break;
     case 'typing': typing(false,data.x); break;
     case 'interaction': interaction(data.kind);break;
-    case 'pointer': motion(data.x,data.y,data.burst,data.foreground); break;
+    case 'pointer': motion(data.x,data.y,data.burst,data.foreground,data.inComposer); break;
     case 'leave': leaveField();break;
   }
 });

@@ -1,4 +1,4 @@
-// Isolated Codex renderer adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Isolated Codex renderer adapter modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
 async function mountPrism(assets) {
   if (!document.body || window.prismDispose) return null;
   if (document.querySelector('prism-codex')) {
@@ -57,7 +57,7 @@ async function mountPrism(assets) {
     ...(typeof opts==='boolean'?{capture:opts}:opts),signal:signal.signal
   });
   let editor,area,body,header,waiting,home,previous,raf,caretFrame,serial=0,statsMode='off',layoutKey,pathname;
-  let lastActivity,resizeCheck,composing=false;
+  let lastActivity,resizeCheck,composing=false,neighbors=[];
   function cancelInput() {
     cancelAnimationFrame(caretFrame);caretFrame=0;
     if (composing) dispatch({type:'interaction',kind:'end'});
@@ -83,7 +83,7 @@ async function mountPrism(assets) {
     if (hidden) {
       clearTimeout(resizeCheck);
       cancelAnimationFrame(raf);raf=0;
-      mutations.disconnect();resize.disconnect();
+      mutations.disconnect();resize.disconnect();homeStyles.disconnect();
     }
     // Resolve an editor or route replaced during sleep before painting the first visible frame.
     if (restoring) observeLayout();
@@ -135,6 +135,27 @@ async function mountPrism(assets) {
     const {x,y,width:w,height:h}=el.getBoundingClientRect();
     return {x,y,w,h};
   };
+  // Codex can render its greeting as a plain sibling rather than a heading. Look only
+  // along the Home composer branch, without reading native strings or editor content.
+  function homeNeighbors(container,pane) {
+    const nodes=new Set(pane.querySelectorAll('h1,h2,[role=heading]'));
+    for (let branch=container;branch && branch!==pane;branch=branch.parentElement) {
+      for (const node of branch.parentElement.children) {
+        if (node!==branch && node!==scene && !node.matches(overlaySelector)) nodes.add(node);
+      }
+    }
+    return [...nodes].filter(node=>node.hasChildNodes() && !container.contains(node) && !node.closest(overlaySelector));
+  }
+  function homeBands(thread,box) {
+    const bands=[];
+    for (const node of neighbors) {
+      const b=node.getBoundingClientRect();
+      if (b.height<10 || b.width<1 || b.right<=box.x || b.left>=box.x+box.w ||
+          b.top<thread.y-1 || b.bottom>box.y+1 || !node.checkVisibility({visibilityProperty:true})) continue;
+      bands.push({top:b.top-thread.y,bottom:b.bottom-thread.y});
+    }
+    return bands.sort((a,b)=>b.bottom-a.bottom);
+  }
   function slot(input,box) {
     if (home || !box || !input) return null;
     const buttons=Array.from(body.querySelectorAll(controlSelector),rect)
@@ -152,6 +173,7 @@ async function mountPrism(assets) {
   const measureFrame=()=>measure(false);
   const queue=()=>{if (!raf && !signal.signal.aborted && !document.hidden) raf=requestAnimationFrame(measureFrame);};
   const resize=new ResizeObserver(queue);
+  const homeStyles=new MutationObserver(queue);
   const mutations=new MutationObserver(records=>{
     if (raf) return;
     if (pathname!==location.pathname || (editor && !editor.isConnected) || (area && !area.isConnected)) return queue();
@@ -159,6 +181,7 @@ async function mountPrism(assets) {
       if (r.attributeName==='data-app-shell-active-page' || r.target===area || (r.target===editor && r.type==='attributes') || r.target.contains(area) ||
           (body?.contains(r.target) && !editor.contains(r.target)) || r.target.closest?.('.text-conversation-title')) return queue();
       if (editor?.contains(r.target)) continue;
+      if (home && area?.contains(r.target)) return queue();
       // Streaming replies and virtualized history cannot replace a still-connected composer.
       // ResizeObserver already covers layout changes, including multiline editor input.
       if (editor && r.target.closest?.('[data-app-action-timeline-scroll]')) continue;
@@ -193,11 +216,15 @@ async function mountPrism(assets) {
     const bar=document.querySelector('.shell-header-controls');
     const container=composerBox(candidate,region);
     seat(pane);
-    if (reconnect || editor!==candidate || pane!==area || header!==bar || body!==container || waiting!==pending) {
+    const next=home ? homeNeighbors(container,pane) : [];
+    if (reconnect || editor!==candidate || pane!==area || header!==bar || body!==container || waiting!==pending ||
+        next.length!==neighbors.length || next.some((node,i)=>node!==neighbors[i])) {
       if (editor!==candidate) cancelInput();
       editor=candidate;area=pane;header=bar;body=container;waiting=pending;
-      resize.disconnect();
-      for (const node of [area,editor,body,header,waiting]) if (node) resize.observe(node);
+      neighbors=next;
+      resize.disconnect();homeStyles.disconnect();
+      for (const node of [area,editor,body,header,waiting,...neighbors]) if (node) resize.observe(node);
+      for (const node of neighbors) homeStyles.observe(node,{attributeFilter:['style']});
     }
     const track=!home && editor && (statsMode==='on' || statsMode==='thread');
     const id=track ? pathname.match(/^\/(?:local|thread|conversation)\/([a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})\/?$/i)?.[1] : undefined;
@@ -215,6 +242,7 @@ async function mountPrism(assets) {
     const thread=rect(area),composer=rect(editor),box=rect(body);
     running=!home && isRunning(body);
     const data={type:'layout',home,thread,composer,box,footer:slot(composer,box),running,revision:serial,viewport:{w:innerWidth,h:innerHeight,dpr:devicePixelRatio}};
+    if (neighbors.length) data.bands=homeBands(thread,box);
     const signature=JSON.stringify(data);
     if (!running && stopUntil) {
       data.stopped=performance.now()<stopUntil;
@@ -321,7 +349,7 @@ async function mountPrism(assets) {
   function dispose() {
     if (signal.signal.aborted) return;
     clearTimeout(wake);clearTimeout(expiry);clearTimeout(resizeCheck);
-    signal.abort();mutations.disconnect();nativeTheme.disconnect();resize.disconnect();cancelAnimationFrame(raf);cancelAnimationFrame(caretFrame);
+    signal.abort();mutations.disconnect();nativeTheme.disconnect();homeStyles.disconnect();resize.disconnect();cancelAnimationFrame(raf);cancelAnimationFrame(caretFrame);
     close.dispatchEvent(new Event('pagehide'));
     restoreNavigation();
     for (const [name,value] of previousAttrs) {
@@ -346,9 +374,11 @@ async function mountPrism(assets) {
       listen('pointermove',ev=>{
         if (ev.target===host || !area?.contains(ev.target) || ev.target.closest?.(overlaySelector)) return leave();
         tracking=true;
-        dispatch({type:'pointer',x:ev.clientX,y:ev.clientY,foreground:body?.contains(ev.target) || !!ev.target.closest?.(interactiveSelector)});
+        const inComposer=ev.pointerType!=='touch' && body?.contains(ev.target);
+        dispatch({type:'pointer',x:ev.clientX,y:ev.clientY,inComposer,foreground:inComposer || !!ev.target.closest?.(interactiveSelector)});
       },{passive:true});
       listen('pointerout',ev=>{if (!ev.relatedTarget) leave();});
+      listen('pointercancel',leave);
       // Capture activation before Codex swaps Stop for Send. Expire unconfirmed clicks.
       listen('click',ev=>{
         if (!running || !body?.contains(ev.target)) return;
@@ -395,6 +425,7 @@ async function mountPrism(assets) {
     if (!msg.startsWith('zones:') && !msg.startsWith('error:') && msg!=='drag' && msg!=='release') post(msg);
   };
   return {assets,root,background,app,bridge,palette,host,signal:signal.signal,
+    composerRadius:()=>body && getComputedStyle(body).borderTopLeftRadius,
     syncSleep:value=>setRoot('data-ag-cs-win-blur',value),
     listen:(name,fn,opts)=>name==='pagehide'?close.addEventListener(name,fn):listen(name,fn,opts)};
 }

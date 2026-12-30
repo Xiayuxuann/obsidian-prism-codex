@@ -1,4 +1,4 @@
-// Embedded-only Codex installer modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Embedded-only Codex installer modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Obsidian Prism for Codex Setup")]
 [assembly: AssemblyProduct("Prism for Codex - Community Port")]
-[assembly: AssemblyVersion("0.1.9.0")]
+[assembly: AssemblyVersion("0.1.10.0")]
 [assembly: AssemblyCopyright("2026 Xiayuxuann. Based on Obsidian Prism by RMvdesi and contributors. GPL-3.0-only.")]
 
 internal enum ShortcutAction { Add, Refresh, Remove, Inspect }

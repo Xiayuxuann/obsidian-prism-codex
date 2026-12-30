@@ -1,7 +1,15 @@
-/* Codex stage styles modified 2026-12-18 by Xiayuxuann. GPL-3.0-only. */
+/* Codex stage styles modified 2026-12-30 by Xiayuxuann. GPL-3.0-only. */
 html, body { margin:0; width:100%; height:100%; overflow:hidden; background:transparent; font:13px 'Segoe UI','Microsoft YaHei UI',sans-serif; user-select:none }
 body { pointer-events:none }
 #conversation { position:absolute; overflow:hidden; contain:paint; pointer-events:none }
+#composer-marquee {
+  position:absolute; pointer-events:none; z-index:20; color:var(--accent); contain:strict;
+  mask-image:radial-gradient(ellipse 178px var(--reach) at var(--spot), #000 12%, #000b 46%, transparent);
+}
+#composer-marquee svg { display:block }
+#composer-marquee rect { x:1.5px; y:1.5px; width:calc(100% - 3px); height:calc(100% - 3px); rx:var(--edge-radius,16px) }
+#composer-marquee:not([hidden]) rect:last-child { animation:prism-marquee .5s linear infinite }
+@keyframes prism-marquee { to { stroke-dashoffset:-24px } }
 [hidden] { display:none!important }
 #light, #wall, #wall>* , #horizon, #waves { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
 #waves, #horizon { object-fit:fill }

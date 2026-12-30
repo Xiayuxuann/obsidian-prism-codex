@@ -12,7 +12,7 @@ Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quota
 
 **[Download for Windows x64](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)** · [SHA-256](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt) · **[macOS source preview](macos/README.md)**
 
-**v0.1.9 runs inside Codex only.** Open **ChatGPT(Prism)** directly to use Prism, or the original Codex shortcut to work without it. The Mac preview still needs hardware verification.
+**v0.1.10 runs inside Codex only.** Open **ChatGPT(Prism)** directly to use Prism, or the original Codex shortcut to work without it. The Mac preview still needs hardware verification.
 
 [Quick Start](#quick-start) · [Watch the film](assets/demo/prism-codex.mp4) · [Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [Issues](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](LICENSE)
 
@@ -30,7 +30,8 @@ This independent community port is based on [Obsidian Prism by RMvdesi and contr
 
 ## Highlights
 
-- **Home Studio** shows daily token use for 7, 30 or 90 days or 26 weeks. Select a square for that day's model breakdown. The Models tab lists all recorded models and the available reasoning levels.
+- **Home Studio** leaves room for the native New Chat greeting and adapts to shorter windows. Select a day in the 7-, 30-, 90-day or 26-week heatmap for a model breakdown. The Models tab lists recorded models and available reasoning levels.
+- **Cursor-following composer marquee** is off by default. Enable it under **Appearance → Light & motion**. A short strip of the input border lights up in your accent color as you move the pointer. It stops when the pointer leaves or the window loses focus.
 - **Composer meter** fits between the native buttons. Check remaining quotas, cache reuse and context size while typing. Open the meter for a water vial and a comparison of the latest and average cache hit rates.
 - **Pixel companions** live above the composer. Drag them, change the lineup, add minis or enable winter outfits and typing snow. With pointer responses enabled, the active companions write while Codex works.
 - **Light and motion** stay within the chat pane. New chats open with a tide of glyphs. In conversations, choose a ripple level and a dark glow style under **Appearance**. A visible wallpaper replaces the glyph layer. In embedded mode the bottom glow follows generation while the glyphs pause.
@@ -74,7 +75,7 @@ During generation, **≈ TPS** estimates output tokens per second from changes i
 
 **Pin to the taskbar (optional):** Search for **ChatGPT(Prism)** in Start, right-click the result and select **Pin to taskbar**. Pin the launcher, not the running Codex window. Replace any old Prism pin with this one.
 
-**Already running a v0.1.9 source build?** The updater only offers higher versions. Run the installer once and choose **Update / repair** to switch to the published build.
+**Already using Prism?** Choose **System → Maintenance → Check for updates**. The updater only offers higher versions. To switch from a source build of the same version, run the installer once and choose **Update / repair**.
 
 ### Install from source
 

@@ -1,4 +1,4 @@
-/* Codex Studio modified 2026-12-22 by Xiayuxuann. GPL-3.0-only. */
+/* Codex Studio modified 2026-12-30 by Xiayuxuann. GPL-3.0-only. */
 #conversation {
   --ink:#202735; --muted:#5e6471; --surface:#f4f7fbfa; --line:#23262c1c;
   --subtle:#30394e0d; --good:#167760; --tag:var(--accent); --shadow:#22315212;
@@ -22,7 +22,7 @@
 }
 :is(#studio,#telemetry) button:hover { background:var(--subtle); color:var(--ink) }
 :is(#studio,#telemetry) button:disabled { opacity:.5; cursor:wait }
-#studio { display:flex; flex-direction:column; container-type:inline-size; overflow:hidden }
+#studio { display:flex; flex-direction:column; container-type:size; overflow:hidden }
 .studio-bar,.studio-tabs,:is(#studio,#telemetry) .pair { display:flex; align-items:center; gap:8px; justify-content:space-between; min-width:0 }
 .studio-bar { border-bottom:1px solid var(--line); padding:6px 9px; flex-shrink:0 }
 .studio-tabs { gap:2px; padding:2px; border:1px solid var(--line); border-radius:999px; background:var(--subtle) }
@@ -177,5 +177,20 @@
   .studio-intro { flex-wrap:wrap; gap:4px }
   .studio-intro .scope { margin:0 }
   #studio .studio-tabs button { padding:4px 5px }
+}
+@container (max-height:266px) {
+  #studio .studio-bar { padding-block:3px }
+  #studio .studio-view { padding-block:5px }
+  #studio .daily { height:62px; gap:2px }
+  #studio .studio-intro, #studio .metrics { margin-bottom:3px }
+}
+@container (max-height:214px) {
+  #studio .studio-view:has(.daily), #studio .studio-overview-main:has(.daily) {
+    display:grid; grid-template-columns:minmax(0,1fr); grid-auto-rows:max-content; align-content:start;
+  }
+  #studio .studio-intro, #studio .studio-overview-main .metrics { order:1; margin-top:6px }
+}
+@container (max-height:158px) {
+  #studio .daily { order:-1; height:clamp(40px,100cqh - 56px,62px); margin-top:0 }
 }
 @media (prefers-reduced-motion:reduce) { #meter :is(.meter-track,.meter-vial) i { transition:none } }
