@@ -1,7 +1,7 @@
 // Codex Studio adapter modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const studio=$('studio'), meter=$('meter'), telemetry=$('telemetry');
-let stats, studioTab='overview', average=false, usageRange=182, statsEnabled, selectedDay;
+let stats, nativeFill=null, studioTab='overview', usageRange=182, statsEnabled, selectedDay;
 let contextVial,overviewState,tabState,telemetryState;
 let outputSample,rateExpiry,outputRate='';
 function resetOutputRate() {
@@ -39,14 +39,17 @@ function hitRate(item) {
   return validCount(item?.cached) && validCount(item?.input) && item.input>0 && item.cached<=item.input ?
     `${Math.round(1000*item.cached/item.input)/10}%` : '--';
 }
-const contextFill=()=>validCount(stats?.last?.total) && stats?.window>0 ? Math.min(1,stats.last.total/stats.window) : null;
+const hasCount=()=>validCount(stats?.last?.total) && validCount(stats?.window) && stats.window>0;
+const contextFill=()=>hasCount() ? Math.min(1,stats.last.total/stats.window) : nativeFill;
 const canShowVial=fill=>fill!=null && pane.w>=305;
 function configureStudio() {
+  embedded?.watchMeter(prefs.meter && !prefs.hideAI);
   const enabled=prefs.localStats && !prefs.hideAI &&
     (prefs.dashboard ? (prefs.meter?'on':'home') : (prefs.meter?'thread':false));
   if (statsEnabled!==enabled) {
     statsEnabled=enabled;
     stats=undefined;
+    nativeFill=null;
     resetOutputRate();
     send('stats:'+(enabled||'off'));
   }
@@ -54,6 +57,7 @@ function configureStudio() {
 }
 function clearStudio() {
   stats=undefined;
+  nativeFill=null;
   selectedDay=null;
   overviewState=tabState=null;
   studio.replaceChildren();
@@ -88,6 +92,25 @@ function studioSpace(y) {
   const top=Math.min(start+space-height,Math.max(start,Math.min(44,(room-height)/2)));
   return {top,height};
 }
+// Reserve the vial and percentage first. Fixed field budgets avoid measuring changing text on each sample.
+function fitMeter(inline,space) {
+  const cache=92,quota=62;
+  const width=inline ? Math.min(space,190+(prefs.meterQuota?quota*2:0)+(prefs.meterCache?cache:0)) : space;
+  let free=width-58;
+  function fits(cost) {
+    if (free<cost) return false;
+    free-=cost;
+    return true;
+  }
+  const showCache=prefs.meterCache && (!inline || fits(cache));
+  const showQuota=inline && prefs.meterQuota && fits(quota);
+  meter.classList.toggle('with-cache',showCache);
+  meter.classList.toggle('with-quota',showQuota);
+  meter.classList.toggle('with-second',showQuota && fits(quota));
+  meter.classList.toggle('with-label',!inline || fits(46));
+  meter.classList.toggle('with-detail',inline && fits(80));
+  return width;
+}
 function positionStudio() {
   const box=composerBox || editor;
   const anchor=editor || box;
@@ -117,7 +140,7 @@ function positionStudio() {
   const side=Math.max(x,right);
   const inline=!!footer && footer.w>=78 && footer.h>=18 && footer.x>=box.x && footer.x+footer.w<=box.x+box.w+1 &&
     footer.y>=anchor.y+anchor.h-1 && footer.y+footer.h<=Math.min(box.y+box.h,pane.y+pane.h)+1;
-  const width=inline ? Math.min(406,footer.w-20) : side>=140 ? Math.min(152,side-16):32;
+  const width=fitMeter(inline,inline ? footer.w-20 : side>=140 ? Math.min(152,side-16):32);
   const height=inline ? Math.min(26,footer.h):34;
   const left=inline ? footer.x-pane.x+(footer.w-width)/2 : clamp(x>=width+16 ? x-width-9 : right>=width+16 ? x+box.w+9 : x,width);
   const top=inline ? footer.y-pane.y+(footer.h-height)/2 : Math.min(pane.h-40,Math.max(6,side>=width+16 ? y+box.h-37 : y-38));
@@ -228,6 +251,21 @@ function activityChart(main,initial) {
   }
   const chart=el('div','daily');
   const rows=count===7?1:count===30?3:7;
+  if (count===182) {
+    const months=el('div','daily-months');
+    months.setAttribute('aria-hidden','true');
+    const format=new Intl.DateTimeFormat(prefs.language,{month:'short'});
+    initial.list.forEach(({date},i)=>{
+      if (!date.endsWith('-01')) return;
+      const week=Math.floor(i/rows);
+      const label=el('time','',format.format(new Date(date+'T12:00:00')));
+      label.dateTime=date.slice(0,7);
+      label.style.gridColumn=week>=24 ? '-2' : String(week+1);
+      if (week>=24) label.style.justifySelf='end';
+      months.append(label);
+    });
+    main.append(months);
+  }
   chart.style.setProperty('--rows',rows);
   chart.dataset.days=count;
   chart.setAttribute('role','group');
@@ -242,6 +280,13 @@ function activityChart(main,initial) {
   function describe(day) {
     dates.textContent=day?`${day.date} · ${day.rows.length?tokens(day.tokens)+' Token':text('无记录','No record')}` : `${list[0].date} – ${list.at(-1).date}`;
   }
+  let entry;
+  function tabStop(cell) {
+    if (entry===cell) return;
+    if (entry) entry.tabIndex=-1;
+    entry=cell;
+    if (entry) entry.tabIndex=0;
+  }
   const cells=initial.list.map(({date},i)=>{
     const cell=button('',()=>{
       selectedDay=selectedDay===date ? null : date;
@@ -250,11 +295,24 @@ function activityChart(main,initial) {
     cell.textContent=count===7 ? date.slice(5).replace('-','/') : '';
     cell.dataset.day=date;
     cell.setAttribute('aria-pressed','false');
-    cell.onmouseenter=cell.onfocus=()=>describe(list[i]);
+    cell.tabIndex=-1;
+    cell.onfocus=()=>{tabStop(cell);describe(list[i]);};
+    cell.onmouseenter=()=>describe(list[i]);
     cell.onmouseleave=cell.onblur=()=>describe(focus);
     chart.append(cell);
     return cell;
   });
+  chart.onkeydown=event=>{
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const steps={ArrowLeft:-rows,ArrowRight:rows,ArrowUp:-1,ArrowDown:1,Home:1,End:-1};
+    const key=event.key;
+    if (!Object.hasOwn(steps,key)) return;
+    event.preventDefault();event.stopPropagation();
+    const start=key==='Home' ? -1 : key==='End' ? cells.length : cells.indexOf(event.target);
+    for (let i=start+steps[key];cells[i];i+=steps[key]) {
+      if (!cells[i].disabled) {cells[i].focus();break;}
+    }
+  };
   main.append(chart,axis);
   let selected;
   function update(data) {
@@ -284,6 +342,7 @@ function activityChart(main,initial) {
       const empty=!day.rows.length;
       if (cell.disabled!==empty) cell.disabled=empty;
     });
+    if (!entry || entry.disabled) tabStop(selected || cells.findLast(cell=>!cell.disabled));
   }
   update(initial);
   return update;
@@ -453,11 +512,11 @@ const meterState={};
 function drawMeter() {
   const fill=contextFill();
   const pct=fill==null?'--':Math.round(100*fill)+'%';
-  const cache=hitRate(average?stats?.total:stats?.last);
+  const cache=hitRate(prefs.cacheScope==='session'?stats?.total:stats?.last);
   const label=text('上下文 ','Context ')+pct;
   const hit=text('缓存 ','Cache ')+cache;
   const pool=primaryPool();
-  const windows=[pool?.primary,pool?.secondary].filter(w=>validCount(w?.used));
+  const windows=prefs.meterQuota ? [pool?.primary,pool?.secondary].filter(w=>validCount(w?.used)) : [];
   const limitsKey=prefs.language+windows.map(w=>`${w.minutes}:${w.used}`).join('/');
   let remaining=meterState.remaining;
   if (limitsKey!==meterState.limitsKey) {
@@ -465,7 +524,7 @@ function drawMeter() {
     limits.replaceChildren();
     remaining=[];
     for (const [i,w] of windows.entries()) {
-      const amount=Math.max(0,100-w.used)+'%';
+      const amount=Math.max(0,Math.round((100-w.used)*10)/10)+'%';
       const period=w.minutes%1440===0 && w.minutes ? `${w.minutes/1440}d` : w.minutes%60===0 && w.minutes ? `${w.minutes/60}h` : w.minutes ? `${w.minutes}m` : text('余','Left');
       const cell=el('span','',period+' ');
       cell.append(el('b','',amount));limits.append(cell);
@@ -487,11 +546,13 @@ function drawMeter() {
     setReading(meterState.summary,hit);
     if (meterState.pct!==pct) meterState.context.data=pct;
   }
-  const size=fill==null ? '' : `${tokens(stats.last.total)} / ${tokens(stats.window)}`;
+  const size=hasCount() ? `${tokens(stats.last.total)} / ${tokens(stats.window)}` : '';
+  const rate=prefs.meterSpeed ? outputRate : '';
   const detail=meter.querySelector('.meter-size');
-  if (detail.textContent!==(outputRate || size)) detail.textContent=outputRate || size;
-  detail.classList.toggle('rate',!!outputRate);
-  const title=[label,size,hit,outputRate,...(remaining.length?[pool.name,...remaining]:[text('配额不可用','Quota unavailable')])].filter(Boolean).join(' · ');
+  if (detail.textContent!==(rate || size)) detail.textContent=rate || size;
+  detail.classList.toggle('rate',!!rate);
+  const quotas=prefs.meterQuota ? (remaining.length?[pool.name,...remaining]:[text('配额不可用','Quota unavailable')]) : [];
+  const title=[label,size || (fill!=null && 'Codex'),prefs.meterCache && hit,rate,...quotas].filter(Boolean).join(' · ');
   if (meter.title!==title) {meter.title=title;meter.setAttribute('aria-label',title);}
   const pace=fill>=.9?'low':fill>=.75?'tight':'ok';
   if (meterState.pace!==pace) meter.dataset.pace=pace;
@@ -501,7 +562,7 @@ function drawMeter() {
   }
   Object.assign(meterState,{limitsKey,remaining,pct,pace});
 }
-function buildTelemetry(key,title,available,signature) {
+function buildTelemetry(key,title,available,signature,native) {
   if (contextVial) {releaseVials();contextVial=null;}
   const head=el('div','pair');
   telemetry.setAttribute('aria-label',title);
@@ -509,16 +570,22 @@ function buildTelemetry(key,title,available,signature) {
   const details=el('div','reading');
   telemetry.replaceChildren(head,details);
   const state={key};
-  if (available) {
+  if (available || native) {
     const line=el('div','pair');
     state.size=el('span');
-    state.sample=button('',()=>{average=!average;drawStudio();},'sample');
-    line.append(state.size,state.sample);
+    line.append(state.size);
     const breakdown=el('div','breakdown');
     if (signature) {
       contextVial={canvas:el('canvas','context-vial')};
       breakdown.append(contextVial.canvas);
     }
+    if (!available) {
+      breakdown.append(state.size);
+      details.append(breakdown);
+      return state;
+    }
+    state.sample=button('',()=>update('cacheScope',prefs.cacheScope==='session'?'latest':'session'),'sample');
+    line.append(state.sample);
     state.grid=el('div','metrics');
     breakdown.append(state.grid);
     state.speed=el('div','pair output-rate');
@@ -538,10 +605,12 @@ function drawTelemetry() {
   const title=text('上下文用量','Context usage');
   const fill=contextFill();
   const available=!!(stats?.last || stats?.total);
-  const signature=canShowVial(fill) ? [stats.window,dark,still,app.dataset.agCsAccent].join(':') : null;
+  const native=fill!=null && !hasCount();
+  const capacity=native ? 100 : stats?.window;
+  const signature=canShowVial(fill) ? [capacity,dark,still,app.dataset.agCsAccent].join(':') : null;
   // Keep the focused controls and the mounted water simulation in place between samples.
-  const key=[prefs.language,prefs.localStats,available,signature].join(':');
-  if (telemetryState?.key!==key) telemetryState=buildTelemetry(key,title,available,signature);
+  const key=[prefs.language,prefs.localStats,available,native,signature].join(':');
+  if (telemetryState?.key!==key) telemetryState=buildTelemetry(key,title,available,signature,native);
   const state=telemetryState;
   if (!state.quota || state.usage!==usage) {
     state.quota?.remove();
@@ -553,8 +622,21 @@ function drawTelemetry() {
   }
   const disabled=usage?.status==='loading' || !bridge || !!pendingModel;
   if (state.refresh.disabled!==disabled) state.refresh.disabled=disabled;
+  if (!available && !native) return;
+  setReading(state.size,native ? `Codex · ${Math.round(fill*100)}%` : `${tokens(stats.last?.total)} / ${tokens(stats.window)} Token`);
+  if (contextVial) {
+    const canvas=contextVial.canvas;
+    const label=`${title} · ${Math.round(fill*100)}%`;
+    if (canvas.title!==label) {canvas.title=label;canvas.setAttribute('aria-label',label);}
+    if (!contextVial.engine) contextVial.engine=fillVial(canvas,fill,capacity);
+    else if (contextVial.fill!==fill) {
+      contextVial.engine.setLevel(fill);
+      if (still) contextVial.engine.step(.016);
+    }
+    contextVial.fill=fill;
+  }
   if (!available) return;
-  setReading(state.size,`${tokens(stats.last?.total)} / ${tokens(stats.window)} Token`);
+  const average=prefs.cacheScope==='session';
   setReadingButton(state.sample,average?text('会话平均','Average'):text('最近一次','Latest'));
   const record=average?stats.total:stats.last;
   drawMetrics(state.grid,[[text('缓存命中','Cache hit'),hitRate(record)],[text('缓存读取','Cached input'),record?.cached],
@@ -571,17 +653,6 @@ function drawTelemetry() {
     row.title=`${item.cached.toLocaleString(prefs.language)} / ${item.input.toLocaleString(prefs.language)}`;
     setReading(row.lastElementChild,hitRate(item));
   });
-  if (contextVial) {
-    const canvas=contextVial.canvas;
-    const label=`${title} · ${Math.round(fill*100)}%`;
-    if (canvas.title!==label) {canvas.title=label;canvas.setAttribute('aria-label',label);}
-    if (!contextVial.engine) contextVial.engine=fillVial(contextVial.canvas,fill,stats.window);
-    else if (contextVial.fill!==fill) {
-      contextVial.engine.setLevel(fill);
-      if (still) contextVial.engine.step(.016);
-    }
-    contextVial.fill=fill;
-  }
 }
 meter.onclick=()=>{
   if (!telemetry.hidden) return closeTelemetry();
@@ -592,7 +663,16 @@ meter.onclick=()=>{
 addEventListener('keydown',e=>{if(e.key==='Escape') closeTelemetry();});
 addEventListener('pointerdown',e=>{const path=e.composedPath();if(!path.includes(meter) && !path.includes(telemetry)) closeTelemetry();},true);
 bridge?.addEventListener('message',({data})=>{
-  if (data.type!=='stats' || data.revision!==revision || !statsEnabled) return;
+  if (data.revision!==revision || !statsEnabled) return;
+  if (data.type==='context' && !home && prefs.meter) {
+    nativeFill=validCount(data.value) && data.value<=1 ? data.value : null;
+    if (!hasCount() && !meter.hidden) {
+      drawMeter();
+      if (!telemetry.hidden) drawTelemetry();
+    }
+    return;
+  }
+  if (data.type!=='stats') return;
   stats=data.stats;
   sampleOutput(stats?.total?.output);
   drawStudio();

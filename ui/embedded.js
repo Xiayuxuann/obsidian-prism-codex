@@ -100,6 +100,8 @@ async function mountPrism(assets) {
   const regionSelector='[class~="group/thread-scroll-layout"],[class~="group/home-composer-layout"]';
   const editorSelector='.ProseMirror[contenteditable=true]';
   const controlSelector='button,[role=button],[role=combobox],select';
+  const gaugeSelector='[aria-label^="上下文用量"],[aria-label^="Context usage" i],[data-context-usage]';
+  const toolbarSelector=controlSelector+','+gaugeSelector+',[data-selected-reasoning-effort],[data-composer-navigation-target]';
   const overlaySelector='aside,[data-side-panel-body],[role=dialog],[role=menu],[role=listbox],.monaco-editor';
   const interactiveSelector='button,a,input,select,textarea,label,summary,[contenteditable=true],[role=button],[role=textbox],[role=menuitem],[role=tab],[role=switch]';
   // Keep the ambience below text, without wrapping or moving any Codex children.
@@ -116,10 +118,6 @@ async function mountPrism(assets) {
     return (b.matches('[data-testid="stop-button"],[data-testid="input-cancel-button"]') ||
       /^(?:stop|interrupt|停止|中断|终止)(?:\b|生成|响应|任务|本轮|输出|$)/i.test(b.ariaLabel||b.title||'')) &&
       !b.closest('[hidden],[aria-hidden=true]') && b.checkVisibility({visibilityProperty:true});
-  }
-  function isRunning(container) {
-    if (container) for (const b of container.querySelectorAll('button')) if (isStopButton(b)) return true;
-    return false;
   }
   function composerBox(input,region) {
     // The rich text editor can be nested in a scroll wrapper, separate from its toolbar.
@@ -156,13 +154,45 @@ async function mountPrism(assets) {
     }
     return bands.sort((a,b)=>b.bottom-a.bottom);
   }
-  function slot(input,box) {
-    if (home || !box || !input) return null;
-    const buttons=Array.from(body.querySelectorAll(controlSelector),rect)
-      .filter(b=>b.w>0 && b.h>0 && b.y>=input.y+input.h-1 && b.y+b.h<=box.y+box.h+1).sort((a,b)=>a.x-b.x);
+  let watchMeter=false,watched=new Set(),lastContext;
+  const readings=new WeakMap();
+  function nativeContext(node) {
+    const match=node.ariaLabel?.trim().match(/^(?:上下文用量|Context usage)\s*[:：]?\s*(?:已使用|已用)?\s*(\d{1,3}(?:[.,]\d+)?)\s*[%％](?:\s*(?:used|已使用|已用))?$/i);
+    if (!match || !node.checkVisibility({visibilityProperty:true}) || node.closest('[aria-hidden=true]')) return null;
+    const percent=Number(match[1].replace(',','.'));
+    if (percent>100) return null;
+    // Codex may reuse the previous conversation's toolbar before refreshing its label.
+    const prior=readings.get(node);
+    if (prior?.percent===percent && prior.path!==pathname) return null;
+    if (prior?.percent!==percent) readings.set(node,{percent,path:pathname});
+    return percent/100;
+  }
+  function toolbar(input,box,track) {
+    const next=new Set(),buttons=[];
+    let context=null;
+    running=false;
+    if (!home && body) for (const node of body.querySelectorAll(watchMeter ? toolbarSelector : 'button')) {
+      if (editor.contains(node) || node.closest(overlaySelector)) continue;
+      if (node.tagName==='BUTTON' && isStopButton(node)) running=true;
+      if (!watchMeter) continue;
+      next.add(node);
+      if (!watched.has(node)) resize.observe(node,{box:'border-box'});
+      const b=rect(node);
+      if (!b.w || !b.h || b.y<input.y+input.h-1 || b.y+b.h>box.y+box.h+1) continue;
+      buttons.push(b);
+      if (track && context==null && node.matches(gaugeSelector)) context=nativeContext(node);
+    }
+    for (const node of watched) if (!next.has(node)) resize.unobserve(node);
+    watched=next;
+    return {footer:slot(buttons),context};
+  }
+  function slot(buttons) {
     if (buttons.length<2) return null;
-    const y=Math.max(...buttons.map(b=>b.y)), h=Math.min(...buttons.map(b=>b.y+b.h))-y;
-    if (h<18) return null;
+    // A short ring or an extra row of attachments must not collapse the whole gap.
+    const row=buttons.filter(b=>b.h>=18).sort((a,b)=>(b.y+b.h/2)-(a.y+a.h/2))[0];
+    if (!row) return null;
+    const h=Math.min(26,row.h),y=row.y+(row.h-h)/2;
+    buttons=buttons.filter(b=>b.y<y+h && b.y+b.h>y).sort((a,b)=>a.x-b.x);
     let best=null, x=buttons[0].x+buttons[0].w;
     for (const b of buttons.slice(1)) {
       if (b.x-x>=(best?.w||78)) best={x,y,w:b.x-x,h};
@@ -223,6 +253,7 @@ async function mountPrism(assets) {
       editor=candidate;area=pane;header=bar;body=container;waiting=pending;
       neighbors=next;
       resize.disconnect();homeStyles.disconnect();
+      watched.clear();
       for (const node of [area,editor,body,header,waiting,...neighbors]) if (node) resize.observe(node);
       for (const node of neighbors) homeStyles.observe(node,{attributeFilter:['style']});
     }
@@ -240,8 +271,8 @@ async function mountPrism(assets) {
       post('view:'+JSON.stringify({revision:++serial,home,visible:!!editor,title,id}));
     }
     const thread=rect(area),composer=rect(editor),box=rect(body);
-    running=!home && isRunning(body);
-    const data={type:'layout',home,thread,composer,box,footer:slot(composer,box),running,revision:serial,viewport:{w:innerWidth,h:innerHeight,dpr:devicePixelRatio}};
+    const {footer,context}=toolbar(composer,box,track);
+    const data={type:'layout',home,thread,composer,box,footer,running,revision:serial,viewport:{w:innerWidth,h:innerHeight,dpr:devicePixelRatio}};
     if (neighbors.length) data.bands=homeBands(thread,box);
     const signature=JSON.stringify(data);
     if (!running && stopUntil) {
@@ -249,6 +280,10 @@ async function mountPrism(assets) {
       stopUntil=0;
     }
     if (signature!==previous) {previous=signature;dispatch(data);}
+    if (context!==lastContext?.value || (context!=null && serial!==lastContext?.revision)) {
+      lastContext={type:'context',revision:serial,value:context};
+      dispatch(lastContext);
+    }
     syncActivity();
   }
   const html=document.documentElement, previousAttrs=new Map();
@@ -425,6 +460,7 @@ async function mountPrism(assets) {
     if (!msg.startsWith('zones:') && !msg.startsWith('error:') && msg!=='drag' && msg!=='release') post(msg);
   };
   return {assets,root,background,app,bridge,palette,host,signal:signal.signal,
+    watchMeter(value) {if (watchMeter!==value) {watchMeter=value;queue();}},
     composerRadius:()=>body && getComputedStyle(body).borderTopLeftRadius,
     syncSleep:value=>setRoot('data-ag-cs-win-blur',value),
     listen:(name,fn,opts)=>name==='pagehide'?close.addEventListener(name,fn):listen(name,fn,opts)};

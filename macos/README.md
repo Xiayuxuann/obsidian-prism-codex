@@ -19,7 +19,7 @@ No `sudo`, npm dependency install, or second copy of Codex is needed. After inst
 
 - The launcher checks the bundle ID and signing identity, then asks for permission before using a private Electron debugging pipe to the child it starts. This gives the helper control of that window. Only approve trusted code. No TCP debugging port, system startup service, file patch or automatic attachment to running apps. Only one recognized main window is supported. A reload or new window may require quitting and reopening.
 - A small Node helper remains for the life of Codex. **Quit Prism** removes the UI and stops statistics. Do not force-quit the helper: closing the pipe can quit Codex. Quit Codex normally before reinstalling or uninstalling.
-- The bundled Codex app-server supplies available quotas and models. Saving model defaults requires a click. If a method is unavailable, its data is omitted. For local statistics, Prism scans up to 100 recently modified indexed session logs in `CODEX_HOME` (default `~/.codex`), keeping token counts, dates and model names in memory. Thread meters require an exact local thread ID. Disable local reading under **AI → Read local session statistics**. No chat titles are used for matching.
+- The bundled Codex app-server supplies available quotas and models. Saving model defaults requires a click. If a method is unavailable, its data is omitted. For local statistics, Prism scans up to 100 recently modified indexed session logs in `CODEX_HOME` (default `~/.codex`), keeping token counts, dates and model names in memory. Local thread counts require an exact thread ID, never a title. If counts or capacity are missing, the meter can display the native Codex context percentage. Disable both sources under **AI → Read local session statistics**.
 - If startup fails, check Node, fully quit Codex and retry. If the app blocks private pipes or changes its main page, use the ordinary icon. Do not disable macOS security checks or re-sign Codex. The source preview has no overlay fallback.
 
 ## Maintenance
@@ -34,6 +34,6 @@ No `sudo`, npm dependency install, or second copy of Codex is needed. After inst
 
 首次打开会请求允许通过私有调试管道控制本次启动的窗口。仅在信任源码时允许。不开网络调试端口，不连接已在运行的应用，不修改官方安装包。暂时只支持单主窗口，重载后可能需要重新启动。若不兼容，请使用原图标，不要关闭系统安全检查。**退出 Prism** 只撤销界面并停止统计，管道助手会留到 Codex 退出。不要强制结束助手，否则可能同时退出 Codex。
 
-模型和配额由客户端自带的 app-server 提供，模型默认值需要主动保存。本地热图最多汇总 100 个最近修改的已索引会话，仅在内存保留日期、模型与用量计数，试管按会话 ID 匹配。在「AI → 读取本地会话统计」中可以关闭。缺少数据时不显示虚构数值。
+模型和配额由客户端自带的 app-server 提供，模型默认值需要主动保存。本地热图最多汇总 100 个最近修改的已索引会话，仅在内存保留日期、模型与用量计数。本地用量只按会话 ID 匹配，不读取标题。缺少计数或上下文容量时，试管可以显示 Codex 原生上下文百分比。在「AI → 读取本地会话统计」中可以同时关闭这两种读数。
 
 `npm run status` 检查安装文件，不代表已连接。完全退出后在新版本目录重新执行安装命令即可更新，首次启动需要重新授权。`npm run uninstall:plugin` 移除专属目录和启动入口，保留浏览器中的 Prism 偏好与壁纸。Windows 更新器不适用于 Mac。

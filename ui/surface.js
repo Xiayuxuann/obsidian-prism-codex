@@ -20,7 +20,8 @@ const defaults = Object.freeze({
   enabled:true, roster:'quad', habitat:'auto', winter:false, outfits:'clawd cat dragon whale minis', typing:true,
   wallpaper:false, wallpaperTone:false, opacity:14, blur:0, fit:'cover', language:'zh-CN', pause:true,
   tint:0, reaction:true, hideMascot:false, hideWallpaper:false, hideAI:false,
-  dashboard:true, meter:true, localStats:true, marquee:false
+  dashboard:true, meter:true, localStats:true, marquee:false,
+  meterQuota:true, meterCache:true, meterSpeed:true, cacheScope:'latest'
 });
 const key = 'prism.codex.v1';
 let saved = {};
@@ -32,6 +33,7 @@ for (const name of Object.keys(defaults)) {
 }
 prefs.roster = rig.normalizeMascotValue(prefs.roster, 'quad');
 if (!['zh-CN','en'].includes(prefs.language)) prefs.language=defaults.language;
+if (!['latest','session'].includes(prefs.cacheScope)) prefs.cacheScope=defaults.cacheScope;
 const effectRates=[15,30,60,120,144,165,240];
 if (!effectRates.includes(prefs.fps)) prefs.fps=defaults.fps;
 const app = embedded?.app || document.documentElement;
@@ -684,6 +686,11 @@ function update(name,value) {
     return;
   }
   store();
+  if (['meterQuota','meterCache','meterSpeed','cacheScope'].includes(name)) {
+    if (!meter.hidden) {positionStudio();drawMeter();}
+    if (!telemetry.hidden) drawTelemetry();
+    return;
+  }
   apply(name);
 }
 let layoutSave;

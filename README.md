@@ -49,6 +49,8 @@ Under **Mascots → Winter outfit**, select outfits for Clawd, Cat, Dragon and D
 
 ![Local usage and daily activity above the New Chat composer](assets/demo/overview.png)
 
+**Source build:** The 26-week view shows month labels when space permits. Tab into the heatmap once, use the arrow keys to move between recorded days, and press Enter to select or clear a day. Home and End go to the first and last recorded days.
+
 ![Two example quota pools with five-hour and weekly windows](assets/demo/quotas.png)
 
 Codex supplies the pool names, time windows and reset times. Several models may share one pool. If your connection requires ChatGPT sign-in, the Quotas tab shows that status. Missing data appears as `--` or an availability message.
@@ -56,6 +58,10 @@ Codex supplies the pool names, time windows and reset times. Several models may 
 ### Context and cache
 
 ![Context capsule with latest cache hit rate, token counts and quota windows](assets/demo/usage.png)
+
+**Source build:** Under **AI → Composer meter**, choose whether to show remaining quotas, cache hit rate and estimated speed. The meter adapts when native controls change size. Click it for details even when fields are hidden. Changing the cache scope here or in the popup saves it for the next launch.
+
+If a matching local token count or context capacity is missing, Prism can show a clearly labeled percentage from the Codex context ring in English or Chinese. It does not estimate token counts from the ring. Turning off **Read local session statistics** disables this fallback too.
 
 **Latest** uses the most recent token sample. **Average** divides all cached input tokens by all input tokens in this conversation. The cache percentage measures reuse. Account credits, when available, appear separately.
 

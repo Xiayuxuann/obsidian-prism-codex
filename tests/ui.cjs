@@ -1,4 +1,4 @@
-// Codex UI tests modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Codex UI tests modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
@@ -343,6 +343,17 @@ async function checkUsageRecovery(browser) {
   assert.equal(await page.evaluate(()=>events.includes('usage')),false);
   await enable.click();
   assert.equal(await enable.getAttribute('aria-checked'),'true');
+  for (const name of ['meterQuota','meterCache','meterSpeed']) {
+    const control=page.locator(`[data-pref=${name}] [role=switch]`);
+    assert.equal(await control.getAttribute('aria-checked'),'true');
+    await control.click();
+    assert.equal(await control.getAttribute('aria-checked'),'false');
+  }
+  await page.locator('[data-pref=cacheScope] select').selectOption('session');
+  assert.deepEqual(await page.evaluate(()=>{
+    const {meterQuota,meterCache,meterSpeed,cacheScope}=JSON.parse(localStorage.getItem('prism.codex.v1'));
+    return [meterQuota,meterCache,meterSpeed,cacheScope];
+  }),[false,false,false,'session']);
   await page.locator('#prism').click();
   assert.deepEqual(await page.evaluate(()=>[prefs.accent,events.includes('stats:on'),events.includes('usage')]),['iris',true,true]);
   await page.evaluate(()=>{
@@ -668,6 +679,7 @@ async function checkHost(browser) {
     fields:['25%','上下文 65%','缓存 25%']});
   await popup.locator('.sample').click();
   assert.match(await popup.innerText(),/50%/);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('prism.codex.v1')).cacheScope),'session');
   assert.equal(await page.evaluate(()=>vials.length),1);
   await page.keyboard.press('Escape');
   assert.ok(await popup.isHidden());
@@ -708,6 +720,37 @@ async function checkHost(browser) {
   assert.match(await meter.innerText(),/42\.5 TPS/);
   assert.ok(await meter.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await meter.screenshot({path:'build/speed-meter.png'});
+  const combinations=await page.evaluate(()=>{
+    const before={...prefs},slot=footer,source=usage,sample=stats,rate=outputRate;
+    const failures=[];
+    usage={limits:[{name:'Codex',primary:{used:0.1,minutes:300},secondary:{used:0.2,minutes:10080}}]};
+    stats={last:{total:1000000,cached:999,input:1000},window:1000000};outputRate='≈125.5 TPS';
+    try {
+      for (const language of ['zh-CN','en']) for (const meterQuota of [true,false]) for (const meterCache of [true,false]) {
+        Object.assign(prefs,{language,meterQuota,meterCache,cacheScope:'latest'});
+        for (const w of [78,120,160,185,215,240,268,304,334,395,420]) {
+          footer={...slot,w};positionStudio();drawMeter();
+          const r=meter.getBoundingClientRect();
+          const overflow=[...meter.querySelectorAll('b,span')].some(node=>{
+            const b=node.getBoundingClientRect();
+            return b.width && (b.left<r.left || b.right>r.right);
+          });
+          if (overflow || !meter.innerText.includes('100%') || (w===420 && !meter.innerText.includes('TPS')))
+            failures.push({language,meterQuota,meterCache,w,text:meter.innerText});
+        }
+      }
+    } finally {
+      Object.assign(prefs,before);footer=slot;usage=source;stats=sample;outputRate=rate;drawStudio();
+    }
+    return failures;
+  });
+  assert.deepEqual(combinations,[],'Fit the current fields without dropping speed when other fields are off');
+  await page.evaluate(()=>{update('meterQuota',false);update('meterCache',false);update('meterSpeed',false);});
+  assert.ok(await meter.locator('.meter-limits').isHidden());
+  assert.ok(await meter.locator('.meter-cache').isHidden());
+  assert.doesNotMatch(await meter.getAttribute('aria-label'),/5h|82%|缓存|TPS/);
+  assert.match(await meter.innerText(),/50%/);
+  await page.evaluate(()=>{update('meterQuota',true);update('meterCache',true);update('meterSpeed',true);});
   await meter.click();
   assert.ok(await popup.isVisible());
   assert.match(await popup.innerText(),/42\.5 TPS/);
@@ -744,6 +787,28 @@ async function checkHost(browser) {
   assert.equal(await studio.locator('.studio-effort').innerText(),'推理 · 高');
   assert.equal(await studio.locator('.daily-range').first().innerText(),'7 天');
   assert.equal(await studio.locator('.daily-cell').count(),182);
+  const dates=studio.locator('.daily-cell');
+  const activeDate=studio.locator('.daily-cell[tabindex="0"]');
+  assert.equal(await activeDate.count(),1,'One keyboard entry point for the heatmap');
+  await activeDate.focus();
+  const focusedIndex=()=>dates.evaluateAll(cells=>cells.indexOf(document.activeElement));
+  assert.equal(await focusedIndex(),181);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await focusedIndex(),174,'Move one week in the 26-week grid');
+  await page.keyboard.press('ArrowUp');
+  assert.ok(await dates.nth(173).isDisabled());
+  assert.equal(await focusedIndex(),172);
+  await page.keyboard.press('Home');
+  assert.equal(await focusedIndex(),0);
+  await page.keyboard.press('End');
+  assert.equal(await focusedIndex(),181);
+  const monthAxis=studio.locator('.daily-months');
+  assert.ok(await monthAxis.evaluate(axis=>{
+    const chart=axis.nextElementSibling.getBoundingClientRect();
+    const labels=[...axis.children].map(label=>label.getBoundingClientRect());
+    return labels.length>=5 && labels.every((r,i)=>r.width && r.left>=chart.left && r.right<=chart.right+1 &&
+      r.bottom<=chart.top && (!i || r.left>labels[i-1].right));
+  }),'Month labels fit above their weeks without overlapping');
   assert.ok(await studio.evaluate(root=>{
     const colors=Array.from(root.querySelectorAll('.daily-legend i'),el=>getComputedStyle(el).backgroundColor);
     return Array.from(root.querySelectorAll('.daily-cell')).every(el=>getComputedStyle(el).backgroundColor===colors[el.dataset.level]);
@@ -759,10 +824,19 @@ async function checkHost(browser) {
   await studio.locator('.daily-range').first().click();
   assert.equal(await studio.locator('.daily-cell').count(),7);
   assert.equal(await studio.locator('.daily-cell:disabled').count(),1);
+  await activeDate.focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await focusedIndex(),2,'Skip dates with no reading');
+  await page.keyboard.press('Enter');
+  assert.equal(await activeDate.getAttribute('aria-pressed'),'true');
+  await page.keyboard.press('Enter');
   assert.equal(await studio.locator('.clear-day').count(),0);
   await studio.locator('.daily-range').last().click();
   for (const w of [530,296,1132]) {
     await page.evaluate(w=>fromHost({type:'layout',revision:5,home:true,thread:{x:250,y:70,w,h:772},composer:{x:267,y:510,w:Math.min(660,w-34),h:38}}),w);
+    assert.equal(await monthAxis.isVisible(),w>540,'Omit month labels in compact layouts');
     assert.ok(await studio.locator('.studio-view').evaluate(s=>s.clientWidth>=s.scrollWidth),`heatmap at ${w}px`);
   }
   await studio.locator('[data-view=models]').click();

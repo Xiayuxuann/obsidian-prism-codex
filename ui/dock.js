@@ -337,6 +337,12 @@ function renderBody() {
     ...prefs.hideAI ? [] : [check('dashboard','新聊天看板','New chat dashboard'),check('meter','上下文试管','Context vial'),
       check('localStats','读取本地会话统计','Read local session statistics')]
   ]);
+  if (!prefs.hideAI) section('ai',text('输入框用量条','Composer meter'),[
+    check('meterQuota','剩余额度','Remaining quotas'),
+    check('meterCache','缓存命中率','Cache hit rate'),
+    pick('cacheScope','缓存统计范围','Cache scope',{latest:text('最近一次','Latest request'),session:text('会话平均','Session average')}),
+    check('meterSpeed','估算输出速度 (TPS)','Estimated speed (TPS)')
+  ]);
   codexControls();
   section('ai',text('Codex 互动','Codex interactions'),[
     check('typing','打字回应','Typing response'),check('reaction','指针回应','Pointer response'),
