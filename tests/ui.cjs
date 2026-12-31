@@ -5,6 +5,44 @@ const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 const {mkdirSync}=require('node:fs');
 const base=pathToFileURL(resolve('ui/index.html')).href;
+async function checkSettingWork(browser) {
+  const page=await browser.newPage({viewport:{width:1024,height:720},colorScheme:'dark'});
+  await page.goto(base);
+  const result=await page.evaluate(async()=>{
+    toggle(true);
+    const slider=main.querySelector('[data-pref=ambient] input');
+    const original=Storage.prototype.setItem,layout=locate,refresh=refreshStudio;
+    let writes=0,layouts=0,refreshes=0;
+    Storage.prototype.setItem=function(k,v){if(k===key) writes++;return original.call(this,k,v);};
+    locate=(...a)=>{layouts++;return layout(...a);};
+    refreshStudio=()=>{refreshes++;return refresh();};
+    try {
+      for (let i=1;i<=80;i++) {
+        slider.value=i;
+        slider.dispatchEvent(new Event('input'));
+      }
+      const preview=prefs.ambient;
+      await new Promise(r=>setTimeout(r,260));
+      const samples={writes,layouts,refreshes,preview,persisted:JSON.parse(localStorage.getItem(key)).ambient};
+      const buttons=[...main.querySelectorAll('.swatch')];
+      buttons[2].focus();buttons[2].click();
+      samples.retained=buttons.filter(n=>n.isConnected).length;
+      samples.selected=shadow.activeElement===buttons[2] && buttons[2].getAttribute('aria-pressed')==='true';
+      main.scrollTop=80;
+      const scroll=main.scrollTop;
+      update('tint',9);
+      toggle(false);
+      samples.closed=main.querySelectorAll('*').length;
+      samples.savedOnClose=JSON.parse(localStorage.getItem(key)).tint;
+      toggle(true);
+      samples.restored=main.scrollTop===scroll && main.querySelector('[data-pref=tint] input').value==='9';
+      return samples;
+    } finally {Storage.prototype.setItem=original;locate=layout;refreshStudio=refresh;}
+  });
+  console.log('80 slider inputs, accent and close:',result);
+  assert.deepEqual(result,{writes:1,layouts:0,refreshes:0,preview:80,persisted:80,retained:6,selected:true,closed:0,savedOnClose:9,restored:true});
+  await page.close();
+}
 async function checkPacing(browser) {
   const page=await browser.newPage({viewport:{width:520,height:340}});
   await page.goto(base);
@@ -1091,6 +1129,6 @@ async function check(browser,width) {
 (async()=>{
   mkdirSync('build',{recursive:true});
   const browser=await chromium.launch({channel:'msedge',headless:true});
-  try {await checkCompanions(browser);await checkPacing(browser);await checkAmbient(browser);await checkUsageRecovery(browser);await checkTheme(browser);await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
+  try {await checkSettingWork(browser);await checkCompanions(browser);await checkPacing(browser);await checkAmbient(browser);await checkUsageRecovery(browser);await checkTheme(browser);await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
   finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

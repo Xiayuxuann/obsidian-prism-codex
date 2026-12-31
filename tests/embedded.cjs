@@ -194,7 +194,33 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.locator('#snow').waitFor();
     assert.deepEqual(await runInput(),{carets:3,typing:3},'Resume caret effects without remounting Prism');
-    const traffic=await evaluate(`(()=>{
+    const bursts=await evaluate(`(async()=>{
+      const input=document.querySelector('.ProseMirror'),side=document.getElementById('side');
+      const tick=()=>new Promise(r=>requestAnimationFrame(r));
+      await tick();await tick();
+      const fire=EventTarget.prototype.dispatchEvent,rect=input.getBoundingClientRect;
+      const move=(target,x)=>target.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:x,clientY:820}));
+      let messages=0,lastX,reads=0;
+      EventTarget.prototype.dispatchEvent=function(e){
+        if(e.data?.type==='pointer'){messages++;lastX=e.data.x;}
+        return fire.call(this,e);
+      };
+      input.getBoundingClientRect=function(){reads++;return rect.call(this);};
+      try {
+        for (let i=0;i<120;i++) move(input,400+i);
+        await tick();
+        const burst={messages,lastX};
+        move(input,600);move(side,15);
+        await tick();
+        burst.afterExit=messages;
+        reads=0;
+        for (let i=0;i<6;i++) {window.dispatchEvent(new Event('resize'));await tick();}
+        return {...burst,reads};
+      } finally {EventTarget.prototype.dispatchEvent=fire;delete input.getBoundingClientRect;}
+    })()`);
+    console.log('120 pointer moves and 6 resize frames:',bursts);
+    assert.deepEqual(bursts,{messages:1,lastX:519,afterExit:1,reads:6});
+    const traffic=await evaluate(`(async()=>{
       const chat=document.querySelector('[data-app-action-timeline-scroll]'), side=document.getElementById('side');
       const input=document.querySelector('.ProseMirror');
       const send=EventTarget.prototype.dispatchEvent, schedule=window.setTimeout;
@@ -208,6 +234,7 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
       const move=target=>target.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:320,clientY:240}));
       try {
         move(chat);
+        await new Promise(r=>requestAnimationFrame(r));
         for(let i=0;i<120;i++) move(side);
         chat.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:320,clientY:240}));
         window.dispatchEvent(new PointerEvent('pointerout'));
@@ -302,6 +329,26 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     await page.waitForTimeout(170);
     assert.ok(await pixels()>200,'Restore must repaint without pointer input');
     assert.equal(await paintedPets(),4);
+    const dragWork=await evaluate(`(async()=>{
+      const pane=document.querySelector('main'),wave=document.querySelector('prism-ambient').shadowRoot.getElementById('waves');
+      const widths=[],tick=()=>new Promise(r=>requestAnimationFrame(r));
+      const observer=new MutationObserver(()=>widths.push(wave.width));
+      observer.observe(wave,{attributes:true,attributeFilter:['width']});
+      try {
+        for (let i=1;i<=6;i++) {
+          pane.style.right=(i*5)+'px';
+          window.dispatchEvent(new Event('resize'));
+          await tick();
+        }
+        await new Promise(r=>setTimeout(r,190));await tick();
+        return widths;
+      } finally {observer.disconnect();pane.style.removeProperty('right');window.dispatchEvent(new Event('resize'));}
+    })()`);
+    console.log('Glyph buffer widths during edge drag:',dragWork);
+    assert.deepEqual(dragWork,[1080],'Stretch during a small resize burst, rebuild once at the final size');
+    await page.waitForFunction(()=>document.querySelector('prism-ambient').shadowRoot.getElementById('waves').width===1110);
+    await aligned();
+    assert.equal(await paintedPets(),4);
     // A responsive layout can collapse the editor before the next size is available.
     await page.locator('.box').evaluate(async box=>{
       const frames=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -323,6 +370,16 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     await page.locator('#light[data-phase=start],#light[data-phase=running]').waitFor();
     await page.locator('.buttons button').last().evaluate(el=>el.setAttribute('aria-label','Send'));
     await page.locator('#light[data-phase=complete]').waitFor();
+    const runEvents=await evaluate(`(async()=>{
+      const events=[];
+      for (;;) {
+        const msg=await Promise.race([Promise.resolve(window.prismNext()),new Promise(r=>setTimeout(r,500))]);
+        if (!msg) return events;
+        if (msg.startsWith('run:')) events.push(msg);
+        if (msg==='run:off') return events;
+      }
+    })()`);
+    assert.deepEqual(runEvents,['run:on','run:off'],'Notify the usage scheduler only at run boundaries');
     const stop=page.locator('.buttons button').first();
     await stop.evaluate(el=>{el.hidden=true;el.setAttribute('aria-label','停止');});
     await page.waitForTimeout(100);

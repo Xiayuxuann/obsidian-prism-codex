@@ -1,4 +1,4 @@
-// Codex message adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Codex message adapter modified 2026-12-31 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -77,6 +77,7 @@ internal sealed partial class Prism {
         public string title { get; set; }
         public bool home { get; set; }
         public bool visible { get; set; }
+        public bool running { get; set; }
     }
     void EmbeddedMessage(string msg) {
         active=Native.GetForegroundWindow()==host && !Native.IsIconic(host);
@@ -85,9 +86,14 @@ internal sealed partial class Prism {
             if (view==null || view.revision<=embeddedRevision) return;
             embeddedRevision=view.revision;embeddedVisible=view.visible;home=view.home;
             conversationTitle=view.title;conversationId=view.id;
-            ResetStats();ReadStats();
+            ResetStats(view.running);ReadStats();
+        } else if (msg=="run:on" || msg=="run:off") {
+            if (home || !meterEnabled || !embeddedVisible) return;
+            WakeStats(msg=="run:on");
+            ReadStats();
         } else if (msg=="activity:on" || msg=="activity:off") {
             // Treat renderer focus as a wake-up hint; only native foreground state decides.
+            if (msg=="activity:on" && !home) nextStats=DateTime.MinValue;
             ReadStats();
         } else if (msg=="ready") {
             if (updateStatus!="idle") ReportUpdate(updateStatus,updatePercent);
@@ -98,7 +104,8 @@ internal sealed partial class Prism {
         else if (msg=="stats:on" || msg=="stats:off" || msg=="stats:home" || msg=="stats:thread") {
             overviewEnabled=msg=="stats:on" || msg=="stats:home";
             meterEnabled=msg=="stats:on" || msg=="stats:thread";
-            if (!overviewEnabled && !meterEnabled) local=null;
+            // Drop accumulated history when only the single-thread meter remains enabled.
+            if (!overviewEnabled) local=null;
             ResetStats();
         }
         else if (msg.StartsWith("model:") && msg.Length<512) ReadAccount(msg.Substring(6));

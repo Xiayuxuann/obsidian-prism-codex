@@ -12,7 +12,7 @@
 
 **[下载 Windows x64 安装器](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)** · [SHA-256 校验值](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt) · **[macOS 源码预览版](../macos/README.md#中文安装说明)**
 
-**v0.1.11 只提供内嵌模式。** 使用 Prism 时直接打开 **ChatGPT(Prism)**，不用 Prism 时打开原版 Codex。macOS 仍是预览版，待 Mac 真机验证。
+**v0.1.12 只提供内嵌模式。** 使用 Prism 时直接打开 **ChatGPT(Prism)**，不用 Prism 时打开原版 Codex。macOS 仍是预览版，待 Mac 真机验证。
 
 [快速安装指南](#快速安装指南) · [观看演示](../assets/demo/prism-codex.mp4) · [版本下载](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [反馈问题](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](../LICENSE)
 
@@ -137,6 +137,10 @@ open "$HOME/Applications/ChatGPT(Prism).app"
 ### 性能与休眠
 
 Prism 复用 Codex 渲染进程，保留 Windows 辅助进程。切到非聊天页面或最小化 Codex 时暂停场景，3 秒后释放特效缓冲。关闭壁纸会释放媒体资源，保留已保存的文件。
+
+拖动滑块时实时预览，停下或关闭控制坞时保存设置。关闭控制坞会释放控件并记住滚动位置。鼠标移动每帧只处理最后一个位置，点击即时响应。小幅拖动窗口边缘时复用当前光效画面，尺寸稳定后再重绘。
+
+对话空闲时，本地用量检查间隔延长到 12 秒。开始生成或切回窗口时会请求新读数，生成结束后再快速补读 3 次，捕捉稍晚写入的用量。新聊天看板仍以 30 秒为周期检查，关闭看板会释放本地历史缓存。
 
 **系统 → 自适应渲染** 默认开启。连续掉帧时自动降低光效帧率，负载恢复后逐步升回上限。滚动对话或使用中文输入法组词时保留当前背景，普通打字时降低光效帧率并暂停视频壁纸。空闲 5 秒后，底部辉光每秒约更新 4 次。**光效帧率上限** 默认 30，最高可选 240，只影响光效，不改变 Codex 窗口的刷新率。
 

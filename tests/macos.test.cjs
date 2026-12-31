@@ -1,4 +1,4 @@
-// macOS preview tests, 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// macOS preview tests, 2026-12-31 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -169,6 +169,35 @@ test('never mount into multiple main windows or a redirected frame',async()=>{
   await assert.rejects(mount(pipe),/Unexpected main frame/);
   assert.equal(calls.at(-1),'Target.detachFromTarget');
   assert.equal(calls.includes('Runtime.evaluate'),false);
+});
+test('Mac idle reads slow down and wake immediately on generation, completion and focus',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let reads=0;
+  t.mock.method(Usage.prototype,'read',async()=>{reads++;return null;});
+  async function advance(ms) {
+    t.mock.timers.tick(ms);
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  async function* messages() {
+    yield 'stats:on';yield 'activity:on';yield 'view:{"visible":true,"home":false,"revision":1}';
+    await advance(0);
+    for(let i=0;i<3;i++) await advance(1800);
+    assert.equal(reads,4);
+    await advance(11999);assert.equal(reads,4,'Leave an idle thread alone');
+    await advance(1);assert.equal(reads,5);
+    yield 'run:on';await advance(0);assert.equal(reads,6);
+    for(let i=0;i<6;i++) await advance(1800);
+    assert.equal(reads,12,'Keep active output current throughout the run');
+    yield 'run:off';await advance(0);assert.equal(reads,13);
+    for(let i=0;i<3;i++) await advance(1800);
+    await advance(2000);assert.equal(reads,16,'Follow up after completion, then rest');
+    yield 'activity:off';await advance(30000);assert.equal(reads,16);
+    yield 'activity:on';await advance(0);assert.equal(reads,17);
+    yield 'stats:off';yield 'run:on';await advance(30000);assert.equal(reads,17);
+    yield 'stop';
+  }
+  const feed=messages();
+  await serve({next:async()=>(await feed.next()).value,send:async()=>{},dispose:async()=>{}},'unused');
 });
 test('rapid refocus retries a cancelled Mac overview without publishing a blank heatmap',{timeout:4000},async t=>{
   const started=Promise.withResolvers(), first=Promise.withResolvers(), sent=Promise.withResolvers();

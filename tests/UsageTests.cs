@@ -1,4 +1,4 @@
-// Stand-in for the Windows host modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Stand-in for the Windows host modified 2026-12-31 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Web.Script.Serialization;
 internal sealed partial class Prism {
@@ -8,6 +8,23 @@ internal sealed partial class Prism {
     void Send(object message) {}
     static void Main(string[] args) {
         var source=new Usage(args[0]);
+        if (args.Length==3 && args[2]=="pacing") {
+            var host=new Prism();
+            host.ResetStats();
+            int[] delays=new int[6];
+            for (int i=0;i<delays.Length;i++) delays[i]=host.StatsDelay();
+            host.nextStats=DateTime.UtcNow.AddSeconds(12);
+            host.WakeStats(true);
+            bool immediate=host.nextStats==DateTime.MinValue;
+            int[] activeDelays=new int[6];
+            for (int i=0;i<activeDelays.Length;i++) activeDelays[i]=host.StatsDelay();
+            host.WakeStats(false);
+            int[] after=new int[4];
+            for (int i=0;i<after.Length;i++) after[i]=host.StatsDelay();
+            host.home=true;host.ResetStats();
+            Console.WriteLine(json.Serialize(new {delays,immediate,activeDelays,after,overview=host.StatsDelay()}));
+            return;
+        }
         if (args.Length==3 && args[2]=="background") {
             var host=new Prism {home=true,overviewEnabled=true,embeddedVisible=true,readingStats=true};
             int checks=0,revision=host.epoch;

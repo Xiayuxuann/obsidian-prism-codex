@@ -1,4 +1,4 @@
-// Local Codex statistics tests modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Local Codex statistics tests modified 2026-12-31 by Xiayuxuann. GPL-3.0-only.
 const {test}=require('node:test');
 const {execFileSync}=require('node:child_process');
 const {mkdirSync,writeFileSync,mkdtempSync,appendFileSync,utimesSync}=require('node:fs');
@@ -38,6 +38,17 @@ function checkResume({cold,warm,full,cancelled,resumed,rewritten}) {
   assert.deepEqual(rewritten.days.map(d=>[d.model,d.tokens]).sort(),[['beta',24],['gamma',40]]);
   assert.ok(warm<cold*.8,`Resume the interrupted file instead of starting over: ${warm} vs ${cold} scan checks`);
 }
+test('Windows slows down idle conversations without changing Home pacing',{skip:process.platform!=='win32'},()=>{
+  const {sandbox,out,log}=fixture();
+  writeFileSync(log,'{}\n');
+  const data=JSON.parse(execFileSync(out,[sandbox,log,'pacing'],{encoding:'utf8'}));
+  console.log('Windows scheduled intervals (ms):',data);
+  assert.deepEqual(data.delays,[1600,1600,1600,12000,12000,12000]);
+  assert.equal(data.immediate,true);
+  assert.deepEqual(data.activeDelays,Array(6).fill(1600));
+  assert.deepEqual(data.after,[1600,1600,1600,12000]);
+  assert.equal(data.overview,30000);
+});
 test('Windows resumes interrupted Home history at a complete record and invalidates rewritten data',{skip:process.platform!=='win32'},()=>{
   const {sandbox,out,log}=fixture();
   interruptedLog(log);

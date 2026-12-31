@@ -1,4 +1,4 @@
-// Mac embedded launcher, 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Mac embedded launcher, 2026-12-31 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const fs=require('node:fs');
 const {join,basename}=require('node:path');
@@ -56,11 +56,24 @@ function running() {
 async function serve(renderer,cli) {
   const stop=new AbortController();
   let view,local,usage,statsMode='off',active=false,reading=false,busy=false,timer,last;
+  let generating=false,followUps=0;
   const send=data=>{if (!stop.signal.aborted) renderer.send(data).catch(()=>stop.abort());};
   const allowed=()=>active && view?.visible && (statsMode==='on' || statsMode===(view.home?'home':'thread'));
   function refresh(ms=0) {
     clearTimeout(timer);
     if (!reading && allowed() && !stop.signal.aborted) timer=setTimeout(stats,ms);
+  }
+  function wakeThread(running) {
+    generating=running;
+    followUps=3;
+    refresh();
+  }
+  function statsDelay() {
+    if (view.home) return 30000;
+    if (generating) return 1800;
+    if (!followUps) return 12000;
+    followUps--;
+    return 1800;
   }
   async function stats() {
     if (!allowed()) return;
@@ -74,7 +87,7 @@ async function serve(renderer,cli) {
       if (key!==last?.key) send({type:'stats',revision:current.revision,stats:result});
       last={key,result};
     }
-    refresh(current!==view?0:current.home?30000:1800);
+    refresh(current!==view?0:statsDelay());
   }
   async function request(msg) {
     const save=msg!=='usage', type=save?'saved':'usage';
@@ -99,12 +112,14 @@ async function serve(renderer,cli) {
         refresh();
       } else if (/^stats:(on|off|home|thread)$/.test(msg)) {
         statsMode=msg.slice(6);view=null;last=undefined;
-        if (statsMode==='off') local=null;
+        if (statsMode==='off' || statsMode==='thread') local=null;
         refresh();
       } else if (msg.startsWith('view:')) {
         const next=JSON.parse(msg.slice(5));
         if (!Number.isSafeInteger(next?.revision) || next.revision<=(view?.revision||0)) continue;
-        view=next;last=undefined;refresh();
+        view=next;last=undefined;wakeThread(next.running===true);
+      } else if (msg==='run:on' || msg==='run:off') {
+        if (view?.visible && !view.home) wakeThread(msg==='run:on');
       } else if (msg==='usage' || msg.startsWith('model:')) {refresh();void request(msg);}
       else if (msg==='github' && active) spawn('/usr/bin/open',['https://github.com/Xiayuxuann/obsidian-prism-codex'],{stdio:'ignore'}).on('error',()=>{});
     }

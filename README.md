@@ -12,7 +12,7 @@ Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quota
 
 **[Download for Windows x64](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)** · [SHA-256](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt) · **[macOS source preview](macos/README.md)**
 
-**v0.1.11 runs inside Codex only.** Open **ChatGPT(Prism)** directly to use Prism, or the original Codex shortcut to work without it. The Mac preview still needs hardware verification.
+**v0.1.12 runs inside Codex only.** Open **ChatGPT(Prism)** directly to use Prism, or the original Codex shortcut to work without it. The Mac preview still needs hardware verification.
 
 [Quick Start](#quick-start) · [Watch the film](assets/demo/prism-codex.mp4) · [Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [Issues](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](LICENSE)
 
@@ -133,6 +133,10 @@ Opening **System** checks visible navigation or settings labels. In embedded mod
 ### Performance
 
 Prism uses the Codex renderer and a Windows helper. Leaving the chat or minimizing the window pauses the scene and schedules effect buffer release after three seconds. Turning off wallpaper releases media resources without deleting the saved file.
+
+The Dock previews slider changes immediately and saves once you pause or close it. Closing the Dock releases its controls and remembers your scroll position. Mouse movement is sampled once per frame; clicks remain immediate. Small window drags reuse the existing effects until the size settles.
+
+Local usage checks slow to a 12-second interval in idle conversations. Starting a task or returning to the window requests a fresh reading. After a task ends, Prism makes three quick follow-up checks for late token counts. The Home dashboard keeps its 30-second interval. Disabling the dashboard releases its local history cache.
 
 **System → Adaptive rendering** is on by default. It throttles effects after repeated slow frames, then gradually restores the selected frame rate. Scrolling the conversation or composing text with an IME holds the background still. Typing slows down effects and pauses video wallpaper. After five idle seconds, the lower glow updates about four times per second. **Effect FPS limit** defaults to 30 and can be set up to 240. This is a ceiling for effects, not a change to the Codex window's refresh rate.
 

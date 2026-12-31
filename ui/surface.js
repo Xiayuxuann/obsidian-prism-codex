@@ -99,9 +99,9 @@ function scheduleResize(jump=false) {
   if (first) app.dataset.agCsResizing='1';
   clearTimeout(resizeTimer);
   cancelAnimationFrame(settleFrame);
-  // Embedded measurements already run inside an animation frame. Commit a maximize/restore now,
-  // but reuse that texture through a burst of small changes from a window-edge drag.
-  const immediate=embedded && (first || jump);
+  // CSS stretches the existing frame during an edge drag. Repaint jumps, DPI changes
+  // and a restoring window that has not regained focus without waiting for the timer.
+  const immediate=embedded && (jump || (first && !active));
   if (immediate) resizeFX(performance.now());
   resizeTimer=setTimeout(()=>{
     settleFrame=requestAnimationFrame(now=>{
@@ -109,7 +109,7 @@ function scheduleResize(jump=false) {
       if (!immediate) resizeFX(now);
       reportZones();
     });
-  },embedded ? 100 : 24);
+  },embedded ? (first && !immediate ? 55 : 100) : 24);
 }
 function viewportChanged() {
   fitViewport();
@@ -383,13 +383,20 @@ function hasWallpaper() {
   const media=$('wall').firstChild;
   return !$('wall').hidden && prefs.opacity>0 && !!(media?.naturalWidth || media?.videoWidth);
 }
+function syncLit() {
+  embedded?.background.host.toggleAttribute('data-lit',prefs.tint>0 || !$('waves').hidden || !$('horizon').hidden || hasWallpaper());
+}
+function applyTint() {
+  const tint=dark ? (scheme.warm ? '#603c20':'#17264a') : (scheme.warm ? '#fff0ca':'#e4f3ff');
+  light.style.background=tint+Math.round(prefs.tint*2.55).toString(16).padStart(2,'0');
+}
 function resizeFX(now) {
   const wallpaper=hasWallpaper();
   const ripple=prefs.ripple && !wallpaper && (home || (!still && prefs.convRipple!=='off'));
   const horizon=prefs.glow && !(home && wallpaper);
-  embedded?.background.host.toggleAttribute('data-lit',wallpaper || prefs.tint>0 || (prefs.ambient>0 && (ripple || horizon)));
   $('waves').hidden=!ripple || !prefs.ambient;
   $('horizon').hidden=!horizon || !prefs.ambient;
+  syncLit();
   if (!prefs.ambient || (!ripple && !horizon)) {
     if (fxSize) releaseEffects();
     return;
@@ -663,8 +670,7 @@ function apply(name) {
   app.style.setProperty('--trigger', dark ? '#babcc3' : '#71747b');
   dock.style.setProperty('--ag-prism-accent',ink);
   dock.style.setProperty('--ag-dock-user-width', prefs.width+'px');
-  const tint = dark ? (warm ? '#603c20':'#17264a') : (warm ? '#fff0ca':'#e4f3ff');
-  light.style.background = tint + Math.round(prefs.tint*2.55).toString(16).padStart(2,'0');
+  applyTint();
   if (name==='theme' || name==='accent' || name==='darkAura' || name==='darkAuraStyle') {
     field?.invalidate(); glow?.invalidate();
     if (!telemetry.hidden) drawTelemetry();
@@ -679,17 +685,35 @@ function apply(name) {
   if (!name || ['roster','enabled','hideMascot','winter','outfits','motion','reduced','habitat','reaction'].includes(name)) refreshStage();
   if (!name || ['hideAI','meter','dashboard','localStats','language','motion','reduced'].includes(name)) configureStudio();
   locate();
-  if (!name || ['ripple','glow','convRipple','ambient','motion','reduced','wallpaper','hideWallpaper','opacity'].includes(name)) resizeFX();
+  if (!name || ['ripple','glow','convRipple','motion','reduced','wallpaper','hideWallpaper'].includes(name)) resizeFX();
   field?.invalidate(); glow?.invalidate();
   syncVisibility(active);
 }
-function update(name,value) {
-  prefs[name]=value;
-  if (name==='width' || name==='offset' || name==='shift' || name==='inset') {
+const layoutSliders=new Set(['width','offset','shift','inset']);
+const visualSliders=new Set(['ambient','tint','opacity','blur']);
+function previewSlider(name,value,previous) {
+  const crossedZero=(value===0)!==(previous===0);
+  if (layoutSliders.has(name)) {
     if (name==='width') dock.style.setProperty('--ag-dock-user-width',value+'px');
     locate();
-    clearTimeout(layoutSave);
-    layoutSave=setTimeout(store,160);
+  } else if (name==='tint') {
+    applyTint();
+    if (crossedZero) syncLit();
+  } else if (name==='blur') $('wall').style.filter=`blur(${value}px)`;
+  else if (name==='opacity') {
+    $('wall').style.opacity=value/100;
+    if (crossedZero) resizeFX();
+    syncVideo();
+  } else if (!value || !previous) resizeFX();
+  else {field?.invalidate();glow?.invalidate();animate(120);}
+}
+function update(name,value) {
+  const previous=prefs[name];
+  prefs[name]=value;
+  if (layoutSliders.has(name) || visualSliders.has(name)) {
+    previewSlider(name,value,previous);
+    clearTimeout(settingsSave);
+    settingsSave=setTimeout(store,160);
     return;
   }
   store();
@@ -700,10 +724,10 @@ function update(name,value) {
   }
   apply(name);
 }
-let layoutSave;
+let settingsSave;
 function store() {
-  clearTimeout(layoutSave);
-  layoutSave=null;
+  clearTimeout(settingsSave);
+  settingsSave=null;
   const value=JSON.stringify(prefs);
   localStorage.setItem(key,value);
   if (!embedded) send('prefs:'+value);
@@ -724,12 +748,19 @@ function typing(preview=false,caretX) {
   waves.disturb(x/core.RIPPLE.cellWidth,y/core.RIPPLE.cellHeight,{amplitudeScale:.48,radiusScale:.72,duration:.22,loadWeight:.4});
   animate(700);
 }
+let dockScroll=0;
 function toggle(next = !open) {
+  if (open && !next) {
+    if (settingsSave) store();
+    dockScroll=main.scrollTop;
+    releaseVials();releaseEffort();
+    // Reopening already rebuilds these controls from prefs. Keep only the shell and scroll position.
+    main.replaceChildren();head.replaceChildren();rail.replaceChildren();
+  }
   open = next;
   dock.dataset.dockOpen = next ? '1':'0';
   trigger.setAttribute('aria-expanded', String(next));
-  if (next) {renderDock(); if (tab==='system') checkLanguage();}
-  else {releaseVials();releaseEffort();}
+  if (next) {renderDock();main.scrollTop=dockScroll;if (tab==='system') checkLanguage();}
   locate();
   if (!next && pane && active && !prefs.hideAI && (home ? prefs.dashboard : prefs.meter)) readUsage();
 }
@@ -778,4 +809,4 @@ reduceMedia.addEventListener('change',()=>apply(),embedded ? {signal:embedded.si
 darkMedia.addEventListener('change',()=>{
   if (prefs.theme==='auto') { apply('theme'); syncThemeControls(); }
 },embedded ? {signal:embedded.signal}:undefined);
-addEventListener('pagehide', () => { if (layoutSave) store(); stage?.dispose(); snowfall?.destroy(); releaseWallpaper(); cancelAnimationFrame(frame);field?.dispose(); glow?.dispose(); clearTimeout(auraTimer);clearTimeout(timer); clearTimeout(releaseTimer); clearTimeout(resizeTimer); cancelAnimationFrame(settleFrame); });
+addEventListener('pagehide', () => { if (settingsSave) store(); stage?.dispose(); snowfall?.destroy(); releaseWallpaper(); cancelAnimationFrame(frame);field?.dispose(); glow?.dispose(); clearTimeout(auraTimer);clearTimeout(timer); clearTimeout(releaseTimer); clearTimeout(resizeTimer); cancelAnimationFrame(settleFrame); });

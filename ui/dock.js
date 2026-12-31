@@ -56,7 +56,8 @@ function updateCount() {
   if (!pill) return;
   const n = changed().length;
   pill.hidden=!n && !modified;
-  pill.textContent = `${text('已修改','Changed')} ${n}`;
+  const label=`${text('已修改','Changed')} ${n}`;
+  if (pill.textContent!==label) pill.textContent=label;
   pill.classList.toggle('is-active', modified);
 }
 function renderDock() {
@@ -152,7 +153,7 @@ function commands(keys, list) {
     return row;
   },list.flat().filter(v=>typeof v==='string').join(' ')];
 }
-const prismVersion='0.1.11';
+const prismVersion='0.1.12';
 let releaseState={status:'idle'};
 function syncUpdateBadge() {
   const system=rail.querySelector('.rail-btn[data-icon=system]');
@@ -260,6 +261,7 @@ function syncThemeControls() {
     mode.replaceChildren(icon(next,16));
   }
   for (const item of main.querySelectorAll('.theme')) item.setAttribute('aria-pressed',String(item.dataset.value===prefs.theme));
+  for (const item of main.querySelectorAll('.swatch')) item.setAttribute('aria-pressed',String(item.dataset.value===prefs.accent));
   main.querySelector('[data-pref=theme] [role=switch]')?.setAttribute('aria-checked',String(prefs.theme==='auto'));
   updateCount();
 }
@@ -280,7 +282,10 @@ function swatches() {
   const group=el('div','choices');
   const labels={default:'默认',cobalt:'钴蓝',iris:'鸢尾紫',amber:'琥珀',mono:'灰色',warm:'暖橙'};
   for (const [name,color] of Object.entries(colors)) {
-    const b=button(text(labels[name],name),()=>change('accent',name),'swatch'); b.textContent='';
+    const b=button(text(labels[name],name),()=>{
+      if (prefs.accent===name) return;
+      update('accent',name);syncThemeControls();
+    },'swatch'); b.textContent='';b.dataset.value=name;
     b.style.setProperty('--color',color); b.setAttribute('aria-pressed',String(prefs.accent===name));group.append(b);
   }
   return group;

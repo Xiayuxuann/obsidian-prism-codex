@@ -1,4 +1,4 @@
-// Local Codex usage counters modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Local Codex usage counters modified 2026-12-31 by Xiayuxuann. GPL-3.0-only.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -316,9 +316,24 @@ internal sealed partial class Prism {
     DateTime nextStats;
     string previousStats;
     object previousReading;
-    void ResetStats() {
-        ++epoch;
+    bool statsRunning;
+    int followUps;
+    void WakeStats(bool running) {
+        statsRunning=running;
+        followUps=3;
         nextStats=DateTime.MinValue;
+    }
+    int StatsDelay() {
+        if (home) return 30000;
+        // The final token event can land after the Stop button disappears.
+        if (statsRunning) return 1600;
+        if (followUps==0) return 12000;
+        followUps--;
+        return 1600;
+    }
+    void ResetStats(bool running=false) {
+        ++epoch;
+        WakeStats(running);
         previousStats=null;
         previousReading=null;
     }
@@ -341,7 +356,7 @@ internal sealed partial class Prism {
             try { stats=await Task.Run(()=>overview ? source.Overview(()=>revision==epoch) : source.Thread(title,id)); }
             catch (Exception) { /* Missing or changing local files are not zero usage. */ }
             if (revision!=epoch || !ready || !active) return;
-            nextStats=DateTime.UtcNow.AddMilliseconds(overview ? 30000 : 1600);
+            nextStats=DateTime.UtcNow.AddMilliseconds(StatsDelay());
             if (previousStats!=null && Object.ReferenceEquals(previousReading,stats)) return;
             var signature=json.Serialize(stats);
             previousReading=stats;
