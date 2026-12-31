@@ -12,7 +12,7 @@ Prism Dock · Pixel companions · Chat ripples · Live wallpapers · Model quota
 
 **[Download for Windows x64](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/obsidian-prism-codex-installer.exe)** · [SHA-256](https://github.com/Xiayuxuann/obsidian-prism-codex/releases/latest/download/SHA256SUMS.txt) · **[macOS source preview](macos/README.md)**
 
-**v0.1.10 runs inside Codex only.** Open **ChatGPT(Prism)** directly to use Prism, or the original Codex shortcut to work without it. The Mac preview still needs hardware verification.
+**v0.1.11 runs inside Codex only.** Open **ChatGPT(Prism)** directly to use Prism, or the original Codex shortcut to work without it. The Mac preview still needs hardware verification.
 
 [Quick Start](#quick-start) · [Watch the film](assets/demo/prism-codex.mp4) · [Releases](https://github.com/Xiayuxuann/obsidian-prism-codex/releases) · [Issues](https://github.com/Xiayuxuann/obsidian-prism-codex/issues) · [GPL-3.0-only](LICENSE)
 
@@ -33,7 +33,7 @@ This independent community port is based on [Obsidian Prism by RMvdesi and contr
 - **Home Studio** leaves room for the native New Chat greeting and adapts to shorter windows. Select a day in the 7-, 30-, 90-day or 26-week heatmap for a model breakdown. The Models tab lists recorded models and available reasoning levels.
 - **Cursor-following composer marquee** is off by default. Enable it under **Appearance → Light & motion**. A short strip of the input border lights up in your accent color as you move the pointer. It stops when the pointer leaves or the window loses focus.
 - **Composer meter** fits between the native buttons. Check remaining quotas, cache reuse and context size while typing. Open the meter for a water vial and a comparison of the latest and average cache hit rates.
-- **Pixel companions** live above the composer. Drag them, change the lineup, add minis or enable winter outfits and typing snow. With pointer responses enabled, the active companions write while Codex works.
+- **Pixel companions** live above the composer. Drag them, change the lineup or add minis. Choose **Mascots → Task lead** to pick who writes while Codex works. With motion and pointer responses on, another companion takes over if your pick leaves the lineup. Your choice returns when they rejoin.
 - **Light and motion** stay within the chat pane. New chats open with a tide of glyphs. In conversations, choose a ripple level and a dark glow style under **Appearance**. A visible wallpaper replaces the glyph layer. In embedded mode the bottom glow follows generation while the glyphs pause.
 - **Prism Dock** includes three reversible scene presets and a reasoning slider. The sidebar, conversation, panels and Dock change color together without opening Settings. On Windows, Prism adjusts the background behind the native window controls when the host and Prism disagree on light or dark mode. Model changes require an explicit save.
 
@@ -43,13 +43,13 @@ This independent community port is based on [Obsidian Prism by RMvdesi and contr
 
 ![Clawd in a red hat, Cat in pink earmuffs, Dragon wearing an ice crown and Deepy in a knit beanie](assets/demo/winter.png)
 
-Under **Mascots → Winter outfit**, select outfits for Clawd, Cat, Dragon and Deepy individually. The three minis share one scarf switch. Turning off winter mode restores the original sprites and stops the snow without forgetting your choices.
+Under **Mascots → Winter outfit**, select outfits for Clawd, Cat, Dragon and Deepy individually. The three minis share one scarf switch. Turn off **Typing snow** to keep the outfits without the flakes. Snow requires typing responses and motion. Turning off winter mode restores the original sprites without forgetting your choices.
 
 ### Home Studio and model quotas
 
 ![Local usage and daily activity above the New Chat composer](assets/demo/overview.png)
 
-**Source build:** The 26-week view shows month labels when space permits. Tab into the heatmap once, use the arrow keys to move between recorded days, and press Enter to select or clear a day. Home and End go to the first and last recorded days.
+The 26-week view shows month labels when space permits. Tab into the heatmap once, use the arrow keys to move between recorded days, and press Enter to select or clear a day. Home and End go to the first and last recorded days.
 
 ![Two example quota pools with five-hour and weekly windows](assets/demo/quotas.png)
 
@@ -59,7 +59,7 @@ Codex supplies the pool names, time windows and reset times. Several models may 
 
 ![Context capsule with latest cache hit rate, token counts and quota windows](assets/demo/usage.png)
 
-**Source build:** Under **AI → Composer meter**, choose whether to show remaining quotas, cache hit rate and estimated speed. The meter adapts when native controls change size. Click it for details even when fields are hidden. Changing the cache scope here or in the popup saves it for the next launch.
+Under **AI → Composer meter**, choose whether to show remaining quotas, cache hit rate and estimated speed. The meter adapts when native controls change size. Click it for details even when fields are hidden. Changing the cache scope here or in the popup saves it for the next launch.
 
 If a matching local token count or context capacity is missing, Prism can show a clearly labeled percentage from the Codex context ring in English or Chinese. It does not estimate token counts from the ring. Turning off **Read local session statistics** disables this fallback too.
 

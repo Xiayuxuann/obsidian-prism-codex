@@ -1,4 +1,4 @@
-// Isolated Codex renderer adapter modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
+// Isolated Codex renderer adapter modified 2026-12-31 by Xiayuxuann. GPL-3.0-only.
 async function mountPrism(assets) {
   if (!document.body || window.prismDispose) return null;
   if (document.querySelector('prism-codex')) {
@@ -68,7 +68,7 @@ async function mountPrism(assets) {
     caretFrame=requestAnimationFrame(()=>{
       caretFrame=0;
       if (!editor?.isConnected || composing) return;
-      const selection=document.getSelection();
+      const selection=bridge.needsCaret() ? document.getSelection() : null;
       const rect=selection?.rangeCount && editor.contains(selection.focusNode) ? selection.getRangeAt(0).getBoundingClientRect():null;
       dispatch({type:'typing',x:rect?.height ? rect.x:undefined});
     });

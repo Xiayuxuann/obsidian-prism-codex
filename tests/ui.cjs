@@ -1,4 +1,4 @@
-// Codex UI tests modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
+// Codex UI tests modified 2026-12-31 by Xiayuxuann. GPL-3.0-only.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
@@ -106,6 +106,51 @@ async function checkAmbient(browser) {
   await page.waitForFunction(()=>!frame && !auraTimer);
   await page.close();
   console.log('PASS Ambient: original conversation bounds, palette, skimmer, click and zero-cost pause');
+}
+async function checkCompanions(browser) {
+  const page=await browser.newPage({viewport:{width:1090,height:740}});
+  page.setDefaultTimeout(4000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base);
+  await page.locator('#prism').click();
+  await page.locator('.rail-btn[data-icon=mascot]').click();
+  const lead=page.locator('[data-pref=taskLead] select');
+  assert.equal(await lead.count(),1,'Select a task lead from the active companions');
+  assert.equal(await lead.inputValue(),'auto');
+  const actors=await page.evaluateHandle(()=>Array.from(pets.querySelectorAll('.ag-v2-mascot-canvas')));
+  await lead.selectOption('whale');
+  assert.ok(await actors.evaluate(list=>list.length===4 && list.every(c=>c.isConnected)),'Reuse all actor canvases on handoff');
+  const deepy=page.locator('.pet-options button[aria-label=Deepy]');
+  await deepy.click();
+  assert.equal(await lead.locator('option:checked').innerText(),'自动');
+  assert.equal(await page.evaluate(()=>prefs.taskLead),'whale','Remember an absent leader');
+  await deepy.click();
+  assert.equal(await lead.inputValue(),'whale');
+  await page.locator('[data-pref=winter] button').click();
+  const flakes=page.locator('[data-pref=typingSnow] [role=switch]');
+  assert.equal(await flakes.getAttribute('aria-checked'),'true');
+  assert.ok(await page.evaluate(()=>{typing(true);return snowfall.getStatus().particleCount>0;}));
+  await flakes.click();
+  assert.deepEqual(await page.evaluate(()=>[prefs.winter,!!snowfall,$('snow').childElementCount,!!stage]),[true,false,1,true]);
+  await page.reload();
+  const writing=async name=>{
+    await page.evaluate(()=>syncRun(true,false));
+    await page.waitForFunction(name=>stage.getLayoutSnapshot().actors.filter(a=>a.pose==='write').map(a=>a.id).join()===name,name);
+  };
+  assert.deepEqual(await page.evaluate(()=>[prefs.taskLead,prefs.winter,prefs.typingSnow,!!snowfall]),['whale',true,false,false]);
+  await writing('whale');
+  await page.evaluate(()=>update('roster','crab'));
+  await writing('cat');
+  await page.evaluate(()=>update('roster','quad'));
+  await writing('whale');
+  await page.evaluate(()=>{syncRun(false,true);update('typingSnow',true);});
+  assert.ok(await page.evaluate(()=>{typing(true);return snowfall.getStatus().particleCount>0;}));
+  await page.evaluate(()=>update('typing',false));
+  assert.equal(await page.evaluate(()=>!!snowfall),false,'No snow engine when typing reactions are off');
+  assert.deepEqual(errors,[]);
+  console.log('PASS Companions: live task lead, fallback, persistence, canvas reuse and independent snow lifetime');
+  await page.close();
 }
 async function checkWinter(browser) {
   const page=await browser.newPage({viewport:{width:1280,height:760},reducedMotion:'reduce'});
@@ -1046,6 +1091,6 @@ async function check(browser,width) {
 (async()=>{
   mkdirSync('build',{recursive:true});
   const browser=await chromium.launch({channel:'msedge',headless:true});
-  try {await checkPacing(browser);await checkAmbient(browser);await checkUsageRecovery(browser);await checkTheme(browser);await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
+  try {await checkCompanions(browser);await checkPacing(browser);await checkAmbient(browser);await checkUsageRecovery(browser);await checkTheme(browser);await checkUpdates(browser);await checkWinter(browser);await checkResize(browser);await checkGravity(browser);await checkHost(browser);for(const size of [1280,390,320]) await check(browser,size);}
   finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

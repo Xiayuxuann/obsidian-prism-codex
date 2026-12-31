@@ -1,4 +1,4 @@
-// Codex surface adapter modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
+// Codex surface adapter modified 2026-12-31 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const embedded=typeof prismMode==='object' ? prismMode : null;
 const macOS=embedded?.assets.platform==='darwin';
@@ -17,7 +17,7 @@ const icon = (name, size = 18) => window.__agPrismDockHostTrigger.mkIcon(documen
 const defaults = Object.freeze({
   theme:'auto', accent:'default', motion:true, glow:true, ripple:true, ambient:100, convRipple:'medium', darkAura:'subtle', darkAuraStyle:'prism',
   reduced:true, fps:30, adaptive:true, width:420, pinned:false, inset:151, offset:0, shift:0,
-  enabled:true, roster:'quad', habitat:'auto', winter:false, outfits:'clawd cat dragon whale minis', typing:true,
+  enabled:true, roster:'quad', taskLead:'auto', habitat:'auto', winter:false, outfits:'clawd cat dragon whale minis', typing:true, typingSnow:true,
   wallpaper:false, wallpaperTone:false, opacity:14, blur:0, fit:'cover', language:'zh-CN', pause:true,
   tint:0, reaction:true, hideMascot:false, hideWallpaper:false, hideAI:false,
   dashboard:true, meter:true, localStats:true, marquee:false,
@@ -32,6 +32,8 @@ for (const name of Object.keys(defaults)) {
   if (typeof saved[name] === typeof defaults[name]) prefs[name] = saved[name];
 }
 prefs.roster = rig.normalizeMascotValue(prefs.roster, 'quad');
+const leadCamps={auto:'gpt',clawd:'claude',cat:'gemini',dragon:'gpt',whale:'deepseek'};
+if (!Object.hasOwn(leadCamps,prefs.taskLead)) prefs.taskLead='auto';
 if (!['zh-CN','en'].includes(prefs.language)) prefs.language=defaults.language;
 if (!['latest','session'].includes(prefs.cacheScope)) prefs.cacheScope=defaults.cacheScope;
 const effectRates=[15,30,60,120,144,165,240];
@@ -233,19 +235,22 @@ function snowRoot() {
       window.addEventListener(type,fn,opts);
     },removeEventListener:window.removeEventListener.bind(window)};
 }
-function refreshStage() {
-  pets.hidden = !prefs.enabled || prefs.hideMascot || prefs.roster === 'off';
-  $('snow').hidden = pets.hidden || !prefs.winter || still;
+function syncTypingSnow() {
+  $('snow').hidden = pets.hidden || !prefs.winter || !prefs.typing || !prefs.typingSnow || still;
   if ($('snow').hidden) { snowfall?.destroy(); snowfall=null; }
   else snowfall ??= window.__agPrismSnowEnhancerFactory.mountHolidaySnowEnhancer({
     root:snowRoot(),
     measureSnowCoverage:()=>({globalLoad:.85,localLoad:.9})
   });
+}
+function refreshStage() {
+  pets.hidden = !prefs.enabled || prefs.hideMascot || prefs.roster === 'off';
+  syncTypingSnow();
   if (pets.hidden) {
     habitatLight?.disconnect();habitatProp=null;
     stage?.dispose(); stage = null; reserveWidth=undefined; return;
   }
-  const state = {camp:'gpt', mascot:prefs.roster, winter:prefs.winter && new Set(prefs.outfits.split(' ')), reducedMotion:still,
+  const state = {camp:leadCamps[prefs.taskLead], mascot:prefs.roster, winter:prefs.winter && new Set(prefs.outfits.split(' ')), reducedMotion:still,
     streaming:!!runAt && prefs.reaction && !still};
   if (!stage) {
     stage = rig.mountDualMascotStage(pets, state);
@@ -624,6 +629,8 @@ function motion(x,y,burst = false,foreground = false,inComposer = false) {
 }
 function apply(name) {
   if (embedded) bridge.typing=prefs.typing;
+  if (name==='taskLead') {stage?.setState({camp:leadCamps[prefs.taskLead]});return;}
+  if (name==='typingSnow' || name==='typing') {syncTypingSnow();return;}
   scheme=palettes[prefs.theme] || (darkMedia.matches ? palettes.obsidian : palettes.crystal);
   dark = scheme.mode==='dark';
   still = !prefs.motion || (prefs.reduced && reduceMedia.matches);
@@ -701,13 +708,16 @@ function store() {
   localStorage.setItem(key,value);
   if (!embedded) send('prefs:'+value);
 }
+const typingWaveReady=now=>!still && !runAt && active && !!waves && now-typingAt>=70;
+if (embedded) bridge.needsCaret=()=>!!pane && (!!snowfall || typingWaveReady(performance.now()));
 function typing(preview=false,caretX) {
   if (!pane || (!prefs.typing && !preview)) return;
   stage?.onUserType(preview?'!':'');
+  const now=performance.now(),wave=typingWaveReady(now);
+  if (!snowfall && !wave) return;
   const ratio=Number.isFinite(caretX) && editor?.w ? Math.max(0,Math.min(1,(caretX-editor.x)/editor.w)) : .15+Math.random()*.7;
   snowfall?.triggerTypingShed($('snow'), {caretRatio:ratio});
-  const now=performance.now();
-  if (still || runAt || !active || !waves || now-typingAt<70) return;
+  if (!wave) return;
   typingAt=now;
   const x=editor ? editor.x-pane.x+editor.w*ratio : petX+100;
   const y=composerBox ? composerBox.y-pane.y-5 : petY+80;

@@ -1,4 +1,4 @@
-// Codex Dock adapter modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
+// Codex Dock adapter modified 2026-12-31 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 const shadow = dock.attachShadow({mode:'open'});
 const tabs = {
@@ -139,7 +139,7 @@ function pick(k,zh,en,options) {
   return [k,title,()=>{
     const control=el('select');control.setAttribute('aria-label',title);
     for (const [id,option] of Object.entries(options)) control.add(new Option(option,id));
-    control.value=String(prefs[k]);control.onchange=()=>{
+    control.value=String(Object.hasOwn(options,prefs[k]) ? prefs[k] : defaults[k]);control.onchange=()=>{
       if (k==='language') { update(k,control.value);go('system');return; }
       change(k,typeof defaults[k]==='number'?Number(control.value):control.value);
     };
@@ -152,7 +152,7 @@ function commands(keys, list) {
     return row;
   },list.flat().filter(v=>typeof v==='string').join(' ')];
 }
-const prismVersion='0.1.10';
+const prismVersion='0.1.11';
 let releaseState={status:'idle'};
 function syncUpdateBadge() {
   const system=rail.querySelector('.rail-btn[data-icon=system]');

@@ -1,4 +1,4 @@
-// Modified 2026-12-22 by Xiayuxuann for Codex. GPL-3.0-only. Original Obsidian Prism by RMvdesi and contributors.
+// Modified 2026-12-31 by Xiayuxuann for Codex. GPL-3.0-only. Original Obsidian Prism by RMvdesi and contributors.
 (function (root, factory) {
   const api = factory(root);
   if (typeof module === 'object' && module.exports) {
@@ -1439,20 +1439,20 @@
     let camp = normalizeCamp(options.camp);
     let quadEnabled = roster.d > 0 || roster.w > 0;
     const activeMainIds = () => activeIds;
-    const activeMainActors = () => activeIds.map((id) => actors[id]).filter(Boolean);
+    // The roster has at most one actor per kind. Refresh its ordered view only on membership changes.
+    let activeActors = activeIds.map(id => actors[id]);
+    const activeMainActors = () => activeActors;
     const CAMP_TO_KIND = { claude: 'clawd', gemini: 'cat', gpt: 'dragon', deepseek: 'whale' };
     const campActors = (targetCamp = camp) => {
-      const k = CAMP_TO_KIND[targetCamp] || 'cat';
-      return activeMainActors().filter((a) => a.kind === k);
+      const actor = actors[CAMP_TO_KIND[targetCamp] || 'cat'];
+      return actor ? [actor] : [];
     };
+    const leaderActor = () => actors[CAMP_TO_KIND[camp]] || activeActors[0] || null;
+    const isWorkingActor = (a) => Boolean(a && a === leaderActor());
     const workingActors = () => {
-      const matched = campActors(camp);
-      if (matched.length) return matched;
-      const all = activeMainActors();
-      return all.length ? [all[0]] : [];
+      const lead = leaderActor();
+      return lead ? [lead] : [];
     };
-    const isWorkingActor = (a) => Boolean(a && workingActors().includes(a));
-    const leaderActor = () => workingActors()[0] || null;
     const partnerActor = () => {
       const list = activeMainActors();
       if (!list.length) return null;
@@ -3676,6 +3676,7 @@
         }
       }
       activeIds = nextIds;
+      activeActors = activeIds.map(id => actors[id]);
       quadEnabled = roster.d > 0 || roster.w > 0;
       miniPileEnabled = !!roster.minis;
       syncMiniDom(true);

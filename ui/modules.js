@@ -1,4 +1,4 @@
-// Codex companion adapter modified 2026-12-22 by Xiayuxuann. GPL-3.0-only.
+// Codex companion adapter modified 2026-12-31 by Xiayuxuann. GPL-3.0-only.
 'use strict';
 let selectingFile = false, currentMedia = '', mediaUrl, wallpaperAccent;
 // Match the dominant saturated hue to one of the vial's native color families.
@@ -58,19 +58,22 @@ function wardrobe() {
   return row;
 }
 function mascotSettings() {
+  const roster=rig.parseMascotSpec(prefs.roster);
+  const leads={auto:text('自动','Auto')};
+  for (const [key,kind,title] of companionNames()) if (roster[key]) leads[kind]=title;
   const options = {auto:text('自动昼夜','Day & night')};
   const names=['台灯','灯笼','蜡烛','篝火','水晶','星星罐','仙人掌','沙漏','咖啡','书本','黑胶唱机'];
   rig.HABITAT_MODES.forEach((id,i)=>options[id]=text(names[i],id));
   section('mascot',text('像素伙伴','Pixel companions'),[
     check('enabled','显示桌宠','Show companions'),['roster','',lineup,'桌宠 阵容 小紫猫 白龙 Clawd Deepy'],
     commands('roster', [['双宠','Duo',()=>change('roster','crab')],['四宠','Quartet',()=>change('roster','quad')],['加入迷你伙伴','Add minis',()=>change('roster','quad-minis')]]),
+    pick('taskLead','执笔伙伴','Task lead',leads),
     ['roster',text('迷你伙伴','Mini companions'),()=>{
-      const roster=rig.parseMascotSpec(prefs.roster);
       const b=button(text('迷你伙伴','Mini companions'),()=>change('roster',rig.encodeMascotSpec({...roster,minis:!roster.minis})),'prism-switch');
       b.textContent=''; b.setAttribute('role','switch'); b.setAttribute('aria-checked',String(!!roster.minis)); return b;
     }],
     check('winter','冬日装扮','Winter outfit'),
-    ...prefs.winter ? [['outfits','',wardrobe,'冬日装扮 服饰 winter outfits']]:[],
+    ...prefs.winter ? [['outfits','',wardrobe,'冬日装扮 服饰 winter outfits'],check('typingSnow','打字落雪','Typing snow')]:[],
     pick('habitat','像素摆件','Habitat',options)
   ]);
   const interact=fn=>()=>stage?fn():toast(text('请先启用桌宠并选择伙伴','Enable a companion first'));

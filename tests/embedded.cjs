@@ -1,4 +1,4 @@
-// Embedded adapter tests modified 2026-12-30 by Xiayuxuann. GPL-3.0-only.
+// Embedded adapter tests modified 2026-12-31 by Xiayuxuann. GPL-3.0-only.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
@@ -173,6 +173,27 @@ const mac=process.argv.includes('--macos') || process.platform==='darwin';
     })()`);
     assert.deepEqual(scrolling,{sidebar:false,chat:true,resumed:true},'Freeze video only on conversation scroll and resume without a click');
     assert.deepEqual(work,{searches:0,composing:0,committed:1});
+    const runInput=()=>evaluate(`(async()=>{
+      const input=document.querySelector('.ProseMirror');
+      input.focus();document.getSelection().collapse(input,0);
+      const rect=Range.prototype.getBoundingClientRect,fire=EventTarget.prototype.dispatchEvent;
+      let carets=0,typing=0;
+      Range.prototype.getBoundingClientRect=function(){carets++;return rect.call(this)};
+      EventTarget.prototype.dispatchEvent=function(e){if(e.data?.type==='typing') typing++;return fire.call(this,e)};
+      try {
+        for (let i=0;i<3;i++) {
+          input.dispatchEvent(new InputEvent('input',{bubbles:true}));
+          await new Promise(r=>requestAnimationFrame(r));
+        }
+        return {carets,typing};
+      } finally {Range.prototype.getBoundingClientRect=rect;EventTarget.prototype.dispatchEvent=fire;}
+    })()`);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.locator('#snow').waitFor({state:'hidden'});
+    assert.deepEqual(await runInput(),{carets:0,typing:3},'Do not measure the caret for companion-only typing');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.locator('#snow').waitFor();
+    assert.deepEqual(await runInput(),{carets:3,typing:3},'Resume caret effects without remounting Prism');
     const traffic=await evaluate(`(()=>{
       const chat=document.querySelector('[data-app-action-timeline-scroll]'), side=document.getElementById('side');
       const input=document.querySelector('.ProseMirror');
